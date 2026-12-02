@@ -1,0 +1,39 @@
+{
+  "bullet_holes.default": {
+    "sounds": [
+      "arg_weaponry:bullet_holes/impact_default/impact_default_1",
+      "arg_weaponry:bullet_holes/impact_default/impact_default_2",
+      "arg_weaponry:bullet_holes/impact_default/impact_default_3",
+      "arg_weaponry:bullet_holes/impact_default/impact_default_4",
+      "arg_weaponry:bullet_holes/impact_default/impact_default_5"
+    ]
+  },
+  "bullet_holes.wood": {
+    "sounds": [
+      "arg_weaponry:bullet_holes/wood_impact_default/wood_impact_default_1",
+      "arg_weaponry:bullet_holes/wood_impact_default/wood_impact_default_2"
+    ]
+  },
+  "bullet_holes.glass": {
+    "sounds": [
+      "arg_weaponry:bullet_holes/glass_impact_default/glass_impact_default_1",
+      "arg_weaponry:bullet_holes/glass_impact_default/glass_impact_default_2",
+      "arg_weaponry:bullet_holes/glass_impact_default/glass_impact_default_3"
+    ]
+  },
+  "bullet_holes.metal": {
+    "sounds": [
+      "arg_weaponry:bullet_holes/metal_impact_default/metal_impact_default_1",
+      "arg_weaponry:bullet_holes/metal_impact_default/metal_impact_default_2",
+      "arg_weaponry:bullet_holes/metal_impact_default/metal_impact_default_3",
+      "arg_weaponry:bullet_holes/metal_impact_default/metal_impact_default_4"
+    ]
+  },
+  "bullet_holes.dirt": {
+    "sounds": [
+      "arg_weaponry:bullet_holes/dirt_impact_default/dirt_impact_default_1",
+      "arg_weaponry:bullet_holes/dirt_impact_default/dirt_impact_default_2",
+      "arg_weaponry:bullet_holes/dirt_impact_default/dirt_impact_default_3"
+    ]
+  }
+}

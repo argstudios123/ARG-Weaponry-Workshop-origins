@@ -1,0 +1,27 @@
+{
+  "name": "arg-weaponry-workshop-origins-blockbench",
+  "version": "0.8.0",
+  "private": true,
+  "description": "Official Blockbench companion plugin for ARG Weaponry Workshop Origins",
+  "author": "ARG Studios",
+  "license": "UNLICENSED",
+  "keywords": [
+    "blockbench",
+    "minecraft",
+    "bedrock",
+    "arg-weaponry"
+  ],
+  "scripts": {
+    "build": "python3 build.py",
+    "build:check": "python3 build.py --check",
+    "test": "python3 tools/run-tests.py",
+    "test:live": "python3 tools/live-check.py",
+    "test:live:ads": "python3 tools/live-check.py --phase ads",
+    "test:live:all": "python3 tools/live-check.py --phase all",
+    "verify": "python3 build.py --check && python3 tools/run-tests.py",
+    "verify:live": "python3 build.py --check && python3 tools/run-tests.py && python3 tools/live-check.py --phase all"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

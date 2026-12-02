@@ -1,0 +1,50 @@
+{
+  "enabled_hud": true,
+  "hud_name": "example_custom_font_ui",
+  "hud_id": "arg_pack:example_custom_font_ui",
+  "hud_size": {
+    "size_by_width": 96,
+    "size_by_height": 28
+  },
+  "padding": {
+    "X_axis": 4,
+    "y_axis": 4
+  },
+  "inertia": 0,
+  "hud_location": "top_left",
+  "elements": {
+    "ammo_counter": {
+      "enabled": true,
+      "x": 2,
+      "y": 2,
+      "size": 1.0,
+      "color": "#FFFFFFFF",
+      "empty_color": "#FFFF5555",
+      "low_ammo_color": "#FFFFAA55",
+      "font": "arg_pack:hud/compact",
+      "bold": false,
+      "bolt_italic": true,
+      "digitalStyle": false
+    },
+    "reserve_ammo": {
+      "enabled": true,
+      "x": 34,
+      "y": 2,
+      "size": 1.0,
+      "font": "arg_pack:hud/compact",
+      "color": "#FFCCCCCC",
+      "low_ammo_color": "#FFAA8800",
+      "bolt_italic": true
+    },
+    "fireModeText": {
+      "enabled": true,
+      "x": 2,
+      "y": 14,
+      "size": 1.0,
+      "font": "arg_pack:hud/compact",
+      "color": "#FFFFD37F",
+      "italic": true,
+      "hideOnReloadText": true
+    }
+  }
+}
