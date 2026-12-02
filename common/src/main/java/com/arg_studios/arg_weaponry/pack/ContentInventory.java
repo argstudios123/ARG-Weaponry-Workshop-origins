@@ -63,7 +63,7 @@ public final class ContentInventory {
                 case "weapons_registry" -> parts.length >= 4
                         ? "registry entry of category '" + parts[3] + "'"
                         : "weapon registry directory";
-                case "hud_ui" -> "HUD configuration, not implemented yet";
+                case "hud_ui" -> "HUD configuration";
                 case "effects" -> "effect configuration, not implemented yet";
                 case "lang" -> "language file, not loaded by the framework yet";
                 case "display" -> "display configuration";

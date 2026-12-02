@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.mixin.client;
 
 import com.arg_studios.arg_weaponry.client.animation.FirstPersonVisualWeapons;
+import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreview;
 import com.arg_studios.arg_weaponry.client.render.WeaponRenderer;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -64,6 +65,13 @@ public abstract class FirstPersonHandsAndItemsRendererMixin {
                                                        SubmitNodeCollector submitNodeCollector, int lightCoords,
                                                        CallbackInfo callbackInfo) {
         if (renderState.isScoping) {
+            return;
+        }
+        if (RecoilPreview.instance().isActive()) {
+            // The previewer draws the selected weapon itself and owns the first-person pass. Suppressing vanilla here keeps
+            // the player's empty hand or ordinary held item from appearing behind the preview model; no held weapon is
+            // released, because the preview path never touches the visual-weapon registry.
+            callbackInfo.cancel();
             return;
         }
         // The decision is made from the hand's live stack (or the visual weapon during a handoff), never from the parameter:

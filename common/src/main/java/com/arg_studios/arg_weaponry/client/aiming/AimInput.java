@@ -73,9 +73,25 @@ public final class AimInput {
     /**
      * The single sprint rule the client guards use.
      *
-     * <p>Aiming blocks a sprint (the weapon has to be steady), and so does a reload: the reload is a two-handed action
-     * with its own animation, so the player cannot keep sprinting through it. Both facts are read as <em>intents</em>, so
-     * the rule is already true on the tick the action starts and false on the tick it ends.</p>
+     * <p>Aiming blocks a sprint (the weapon has to be steady), and so do a reload and an inspection: both are two-handed
+     * actions with their own animation, so the player cannot keep sprinting through them. All facts are read as
+     * <em>intents</em>, so the rule is already true on the tick the action starts and false on the tick it ends.</p>
+     *
+     * @param holdingAim   whether the accepted aim state is on
+     * @param latched      whether toggle mode holds a latched aim request
+     * @param aimRequested whether the player is asking to aim, even if aiming is refused right now
+     * @param reloading    whether a reload of the held weapon is running
+     * @param inspecting   whether the held weapon is being inspected
+     * @return whether a sprint must not start, and a running one must be stopped
+     */
+    public static boolean blocksSprint(boolean holdingAim, boolean latched, boolean aimRequested, boolean reloading,
+                                       boolean inspecting) {
+        return aimRequested || holdingAim || latched || reloading || inspecting;
+    }
+
+    /**
+     * Backwards-compatible form without the inspection input; a caller that does not track inspections gets exactly the
+     * previous rule.
      *
      * @param holdingAim   whether the accepted aim state is on
      * @param latched      whether toggle mode holds a latched aim request
@@ -84,7 +100,7 @@ public final class AimInput {
      * @return whether a sprint must not start, and a running one must be stopped
      */
     public static boolean blocksSprint(boolean holdingAim, boolean latched, boolean aimRequested, boolean reloading) {
-        return aimRequested || holdingAim || latched || reloading;
+        return blocksSprint(holdingAim, latched, aimRequested, reloading, false);
     }
 
     public boolean wasDown() {

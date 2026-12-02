@@ -73,19 +73,19 @@ class WeaponViewControllerEquipTest {
                     "anim.test.idle": {
                       "loop": true,
                       "animation_length": 2.0,
-                      "bones": { "root": { "rotation": [0, 0, 0] } }
+                      "bones": { "base": { "rotation": [0, 0, 0] } }
                     },
                     "anim.test.draw": {
                       "animation_length": 1.0,
                       "bones": {
-                        "root": {
+                        "base": {
                           "rotation": { "0.0": [0, 0, 0], "0.5": [0, 45, 0], "1.0": [0, 90, 0] }
                         }
                       }
                     },
                     "anim.test.holster": {
                       "animation_length": 0.74,
-                      "bones": { "root": { "rotation": [0, -90, 0] } }
+                      "bones": { "base": { "rotation": [0, -90, 0] } }
                     }
                   }
                 }
@@ -609,7 +609,7 @@ class WeaponViewControllerEquipTest {
 
     private static Vec3 rootRotation(WeaponPose pose) {
         assertNotNull(pose, "a playing clip must produce a pose");
-        SampledBone root = pose.bone("root");
+        SampledBone root = pose.bone("base");
         assertNotNull(root, "every test clip animates 'root'");
         assertNotNull(root.rotation(), "and it animates that bone's rotation");
         return root.rotation();

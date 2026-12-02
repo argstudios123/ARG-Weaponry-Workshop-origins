@@ -61,12 +61,15 @@ import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
  * {@link com.arg_studios.arg_weaponry.weapon.WeaponDefinitionParser}).</p>
  *
  * <h2>Sustained fire</h2>
- * <p>{@code sustained_firing_Recoil} keeps its authored camelCase keys and is still parsed into {@link Sustained}, so the
- * content packs and the data model are unchanged. It no longer displaces the weapon model, though: the backward movement
- * of the weapon is produced only by {@code kickback_recoil_amplitude} through {@link WeaponKickbackController}, because
- * the old per-shot step of this block was the cause of both the backward jump at every shot and the snap at the end of a
- * response, and because "amplitude controls the strength of the weapon kick" only holds while it is the only
- * contributor.</p>
+ * <p>{@code sustained_firing_Recoil} keeps its authored camelCase keys and is parsed into {@link Sustained}. It is consumed
+ * by the separate {@link SustainedRecoilController}, which accumulates one increment per accepted shot and contributes a
+ * weapon-only backward/vertical displacement and muzzle rotation. The rotation is part of the weapon pose, never a
+ * player-view offset. This mirrors Point Blank's {@code GunRecoilAnimationController}; the old instantaneous per-shot
+ * step that this block used to apply from the kickback controller stays removed, so the per-shot kick and the sustained
+ * build never become two sources of the same jump. The controller accumulates the authored full-strength channels;
+ * {@link SustainedRecoilStrength} applies the weapon's per-weapon {@code sustained_recoil_global_strength} and
+ * {@code aiming_modifier} once
+ * when the renderer samples the pose.</p>
  *
  * @param kickbackBlocks         backward weapon displacement of one shot, in blocks; only meaningful when
  *                               {@code kickbackEnabled} is true
@@ -275,9 +278,14 @@ public record RecoilProfile(double kickbackBlocks, boolean kickbackEnabled, doub
         return verticalDegrees != 0.0 || horizontalLeftDegrees > 0.0 || horizontalRightDegrees > 0.0;
     }
 
+    /** @return whether the weapon declares a sustained firing term that would move it. */
+    public boolean hasSustained() {
+        return sustained.isActive();
+    }
+
     /** @return whether this profile would do anything at all. */
     public boolean isNeutral() {
-        return !hasKickback() && !hasViewRecoil();
+        return !hasKickback() && !hasViewRecoil() && !hasSustained();
     }
 
     /**
@@ -363,38 +371,118 @@ public record RecoilProfile(double kickbackBlocks, boolean kickbackEnabled, doub
     }
 
     /**
-     * The {@code sustained_firing_Recoil} block, preserved as parsed data.
+     * The {@code sustained_firing_Recoil} block, resolved for {@link SustainedRecoilController}.
      *
-     * <p>These values are read from the content pack and exposed here so nothing is lost and a later feature can use them,
-     * but nothing in this build applies them to the weapon transform: the weapon-model kickback is driven by
-     * {@code kickback_recoil_amplitude} alone. See {@link WeaponKickbackController} for why.</p>
+     * <p>Each accepted shot adds one increment to an accumulated weapon displacement and muzzle-up rotation. The
+     * channels use the units Point Blank's own {@code GunRecoilAnimationController} consumes, because that is where the
+     * schema comes from and where these values were authored:</p>
+     * <ul>
+     *   <li>the backward channel is a translation on the camera-space pose stack, so it is in <strong>blocks</strong>;</li>
+     *   <li>the vertical channel is a translation inside the weapon model's authored space, so it is in
+     *   <strong>model units</strong>; the renderer applies the same {@code SCALE / 16} it applies to the geometry;</li>
+     *   <li>the pitch channel is Point Blank's <strong>quaternion X component</strong>; it is converted to degrees once,
+     *   with {@code 2 * asin(value)}, and then to ARG's muzzle-up convention.</li>
+     * </ul>
      *
-     * @param positionZIncrement backward weapon displacement the block describes for every accepted shot, in blocks
-     * @param positionZCap       the block's own ceiling of accumulated backward displacement, in blocks
-     * @param positionYIncrement downward weapon displacement the block describes for every accepted shot, in blocks
-     * @param pitchIncrement     upward weapon pitch the block describes for every accepted shot, in degrees
+     * @param positionZIncrement backward weapon displacement per accepted shot, in blocks
+     * @param positionZCap       ceiling of the accumulated backward displacement, in blocks
+     * @param positionYIncrement vertical weapon displacement per accepted shot, in model units; positive is up
+     * @param pitchIncrement     signed quaternion X component per accepted shot; negative raises the muzzle
+     * @param aimingModifier     multiplier on sustained recoil at full ADS, in {@code [0, 1]}; missing defaults to
+     *                           {@value #DEFAULT_AIMING_MODIFIER}, the previous fixed ADS strength
+     * @param sustainedRecoilGlobalStrength per-weapon base strength, in {@code [0, 1]}; missing defaults to
+     *                           {@value #DEFAULT_GLOBAL_STRENGTH}
      */
     public record Sustained(double positionZIncrement, double positionZCap, double positionYIncrement,
-                            double pitchIncrement) {
+                            double pitchIncrement, double aimingModifier,
+                            double sustainedRecoilGlobalStrength) {
+
+        /**
+         * Default {@code aiming_modifier}: the 0.5 sustained multiplier the implementation used before the property
+         * existed. A pack that does not declare it therefore keeps its previous ADS relationship.
+         */
+        public static final double DEFAULT_AIMING_MODIFIER = 0.5;
+
+        /** The strongest accepted ADS modifier. */
+        public static final double MAX_AIMING_MODIFIER = 1.0;
+
+        /** The weakest accepted ADS modifier; zero removes sustained recoil at full ADS. */
+        public static final double MIN_AIMING_MODIFIER = 0.0;
+
+        /**
+         * Default per-weapon sustained strength. This is a fallback for definitions that omit
+         * {@code sustained_recoil_global_strength}; it is not a shared runtime value.
+         */
+        public static final double DEFAULT_GLOBAL_STRENGTH = 0.20;
+
+        /** The strongest accepted per-weapon sustained strength. */
+        public static final double MAX_GLOBAL_STRENGTH = 1.0;
+
+        /** The weakest accepted per-weapon sustained strength. */
+        public static final double MIN_GLOBAL_STRENGTH = 0.0;
 
         /** No sustained term, which is what a weapon without the block gets. */
-        public static final Sustained NONE = new Sustained(0.0, 0.0, 0.0, 0.0);
+        public static final Sustained NONE = new Sustained(0.0, 0.0, 0.0, 0.0,
+                DEFAULT_AIMING_MODIFIER, DEFAULT_GLOBAL_STRENGTH);
 
-        /** Ceiling of the accumulated vertical offset when the schema does not declare one, in blocks. */
-        public static final double DEFAULT_POSITION_Y_CAP = 0.05;
+        /**
+         * Point Blank's default backward cap is eight increments ({@code 0.08 / 0.01}). The same proportion is used when
+         * a content pack declares an increment without a cap.
+         */
+        public static final double BACKWARD_CAP_INCREMENTS = 8.0;
 
-        /** Ceiling of the accumulated weapon pitch when the schema does not declare one, in degrees. */
-        public static final double DEFAULT_PITCH_CAP = 1.5;
+        /**
+         * Point Blank's default vertical and pitch caps are four increments ({@code -0.05 / -0.0125} and
+         * {@code 0.01 / 0.0025}). The schema has no per-channel cap for these, so the reference proportion is used.
+         */
+        public static final double SIDE_CAP_INCREMENTS = 4.0;
 
         /** The largest accumulated backward displacement any configuration may reach, in blocks. */
         public static final double MAX_POSITION_Z_CAP = 1.0;
 
+        /** Safety bound on the vertical channel: one block-equivalent of model units. */
+        public static final double MAX_POSITION_Y_MODEL_UNITS = 16.0;
+
+        /** A quaternion component must stay inside {@code [-1, 1]} for {@code 2 * asin(value)} to be real. */
+        public static final double MAX_QUATERNION_COMPONENT = 1.0;
+
         public Sustained {
-            positionZIncrement = clamp(positionZIncrement, 0.0, MAX_KICKBACK_AMPLITUDE_BLOCKS);
-            positionZCap = clamp(positionZCap, 0.0, MAX_POSITION_Z_CAP);
-            positionYIncrement = clamp(positionYIncrement, -MAX_KICKBACK_AMPLITUDE_BLOCKS,
-                    MAX_KICKBACK_AMPLITUDE_BLOCKS);
-            pitchIncrement = clamp(pitchIncrement, -MAX_VIEW_IMPULSE_DEGREES, MAX_VIEW_IMPULSE_DEGREES);
+            positionZIncrement = clampValue(positionZIncrement, 0.0, MAX_POSITION_Z_CAP);
+            positionZCap = clampValue(positionZCap, 0.0, MAX_POSITION_Z_CAP);
+            positionYIncrement = clampValue(positionYIncrement, -MAX_POSITION_Y_MODEL_UNITS,
+                    MAX_POSITION_Y_MODEL_UNITS);
+            pitchIncrement = clampValue(pitchIncrement, -MAX_QUATERNION_COMPONENT, MAX_QUATERNION_COMPONENT);
+            aimingModifier = clampValue(aimingModifier, MIN_AIMING_MODIFIER, MAX_AIMING_MODIFIER);
+            sustainedRecoilGlobalStrength = clampValue(sustainedRecoilGlobalStrength,
+                    MIN_GLOBAL_STRENGTH, MAX_GLOBAL_STRENGTH);
+        }
+
+        public Sustained(double positionZIncrement, double positionZCap, double positionYIncrement,
+                         double pitchIncrement) {
+            this(positionZIncrement, positionZCap, positionYIncrement, pitchIncrement,
+                    DEFAULT_AIMING_MODIFIER, DEFAULT_GLOBAL_STRENGTH);
+        }
+
+        public Sustained(double positionZIncrement, double positionZCap, double positionYIncrement,
+                         double pitchIncrement, double aimingModifier) {
+            this(positionZIncrement, positionZCap, positionYIncrement, pitchIncrement, aimingModifier,
+                    DEFAULT_GLOBAL_STRENGTH);
+        }
+
+        /**
+         * Local clamp for the nested record's own construction.
+         *
+         * <p>Deliberately not the outer {@link RecoilProfile#clamp(double, double, double)}: calling an outer static method
+         * from this constructor would make loading {@code Sustained} initialize its enclosing record, whose
+         * {@link RecoilProfile#NONE} reads {@code Sustained.NONE} while that field is still being assigned. The resulting
+         * circular initialisation yields a neutral profile whose sustained term is {@code null}. Keeping this helper inside
+         * the nested record removes that cycle.</p>
+         */
+        private static double clampValue(double value, double minimum, double maximum) {
+            if (!Double.isFinite(value)) {
+                return 0.0;
+            }
+            return Math.max(minimum, Math.min(maximum, value));
         }
 
         /**
@@ -405,14 +493,42 @@ public record RecoilProfile(double kickbackBlocks, boolean kickbackEnabled, doub
             if (configured == null) {
                 return NONE;
             }
-            double zIncrement = value(configured.positionZIncrement());
-            double zCap = value(configured.positionZCap());
-            if (zIncrement > 0.0 && zCap <= 0.0) {
-                // An increment without a cap keeps a bounded value instead of climbing forever.
-                zCap = Math.min(MAX_POSITION_Z_CAP, zIncrement * 8.0);
+            double zIncrement = finite(configured.positionZIncrement());
+            double zCap = finite(configured.positionZCap());
+            if (zIncrement > 0.0 && configured.positionZCap() == null) {
+                // An increment without a cap keeps a bounded value instead of climbing forever. An explicitly configured
+                // zero remains zero: it is a deliberate disable, not a missing property.
+                zCap = Math.min(MAX_POSITION_Z_CAP, zIncrement * BACKWARD_CAP_INCREMENTS);
             }
-            return new Sustained(zIncrement, zCap, value(configured.positionYIncrement()),
-                    value(configured.pitchIncrement()));
+            return new Sustained(zIncrement, zCap, finite(configured.positionYIncrement()),
+                    finite(configured.pitchIncrement()), aimingModifier(configured.aimingModifier()),
+                    globalStrength(configured.sustainedRecoilGlobalStrength()));
+        }
+
+        /**
+         * @param configured the parsed {@code aiming_modifier}, may be {@code null}
+         * @return the sanitised value: the legacy 0.5 default when absent/non-numeric, otherwise clamped to [0, 1]
+         */
+        private static double aimingModifier(Double configured) {
+            if (configured == null || !Double.isFinite(configured)) {
+                return DEFAULT_AIMING_MODIFIER;
+            }
+            return clampValue(configured, MIN_AIMING_MODIFIER, MAX_AIMING_MODIFIER);
+        }
+
+        /**
+         * @param configured the parsed {@code sustained_recoil_global_strength}, may be {@code null}
+         * @return the sanitised per-weapon strength: 0.20 when absent/invalid, otherwise clamped to [0, 1]
+         */
+        private static double globalStrength(Double configured) {
+            if (configured == null || !Double.isFinite(configured)) {
+                return DEFAULT_GLOBAL_STRENGTH;
+            }
+            return clampValue(configured, MIN_GLOBAL_STRENGTH, MAX_GLOBAL_STRENGTH);
+        }
+
+        private static double finite(Double configured) {
+            return configured == null || !Double.isFinite(configured) ? 0.0 : configured;
         }
 
         /** @return whether this block would move the weapon at all. */
@@ -421,25 +537,34 @@ public record RecoilProfile(double kickbackBlocks, boolean kickbackEnabled, doub
         }
 
         /**
-         * The ceiling of the accumulated vertical offset.
-         *
-         * <p>The ARG schema declares a cap only for the backward channel, so this one is derived from the authored
-         * increment instead of being invented: four shots' worth, bounded by the documented maximum, so the term builds
-         * up over a burst instead of saturating after the first round.</p>
-         *
-         * @return the ceiling in blocks, never negative
+         * @return the ceiling of the accumulated vertical offset, in model units; never negative
          */
         public double positionYCap() {
-            return Math.min(0.5, Math.max(DEFAULT_POSITION_Y_CAP, Math.abs(positionYIncrement) * 4.0));
+            return Math.abs(positionYIncrement) * SIDE_CAP_INCREMENTS;
         }
 
         /**
-         * The ceiling of the accumulated weapon pitch, derived the same way as {@link #positionYCap()}.
+         * Converts the authored quaternion component to the muzzle-up rotation of one accepted shot.
          *
-         * @return the ceiling in degrees, never negative
+         * <p>Point Blank passes the configured value directly as the X component of
+         * {@code new Quaternionf(pitch, yaw, roll, 1.0)}. A quaternion component is {@code sin(angle / 2)}, so the
+         * equivalent ARG rotation is {@code 2 * asin(value)}. The result is then negated because ARG content writes a
+         * negative {@code pitchIncrement} for muzzle rise, while a positive quaternion X is a clockwise rotation around
+         * the camera X axis.</p>
+         *
+         * @return muzzle-up rotation per accepted shot, in degrees; negative means muzzle down
          */
-        public double pitchCap() {
-            return Math.min(15.0, Math.max(DEFAULT_PITCH_CAP, Math.abs(pitchIncrement) * 4.0));
+        public double pitchDegrees() {
+            double component = Math.max(-MAX_QUATERNION_COMPONENT,
+                    Math.min(MAX_QUATERNION_COMPONENT, pitchIncrement));
+            return -Math.toDegrees(2.0 * Math.asin(component));
+        }
+
+        /**
+         * @return the ceiling of the accumulated muzzle-up rotation, in degrees; never negative
+         */
+        public double pitchCapDegrees() {
+            return Math.abs(pitchDegrees()) * SIDE_CAP_INCREMENTS;
         }
     }
 }

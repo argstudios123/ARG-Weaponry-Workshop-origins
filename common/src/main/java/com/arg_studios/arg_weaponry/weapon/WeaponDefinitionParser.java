@@ -7,7 +7,11 @@ import com.arg_studios.arg_weaponry.weapon.aiming.ZoomCurve;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponSwayStyle;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundKey;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundSet;
+import com.arg_studios.arg_weaponry.weapon.bulletholes.BulletHoleOverrides;
+import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionConfig;
+import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionDefaults;
 import com.arg_studios.arg_weaponry.weapon.fire.FiringModes;
+import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunDamage;
 import com.arg_studios.arg_weaponry.weapon.state.FireMode;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -53,12 +57,14 @@ public final class WeaponDefinitionParser {
             "weapon_name", "weapon_id", "type", "ammo_to_use", "display", "damage", "ammo_capacity", "rpm",
             "firing_mode", "burst_count", "continuous_burst", "time_between_bursts",
             "aim_zoom", "kickback_recoil_amplitude", "screen_shake_Recoil_value", "screen_shake_recoil_speed",
-            "vertical_recoil", "horizontal_recoil", "custom_hud_ui", "aiming", "reusable_default_animations",
-            "glowing_weapon_parts", "muzzle_flash", "sounds", "accuracy", "sustained_firing_Recoil", "idle_anims",
+            "vertical_recoil", "horizontal_recoil", "hud_id", "custom_hud_ui", "alpha_layer_texture", "aiming",
+            "reusable_default_animations",
+            "glowing_weapon_parts", "muzzle_flash", "sounds", "accuracy", "sustained_firing_Recoil",
+            "sustained_firing_recoil", "idle_anims",
             "holster_anims", "draw_anims", "reload_sequences", "fire_anims", "inspect_anims", "range", "recoil",
             "horizontal_recoil_left", "horizontal_recoil_right", "smoothing", "recovery_speed", "aim_multiplier",
             "weapons_sway", "allow_firing_when_sprinting", "bullets_amount", "shell_amount_reload",
-            "crouch_multiplier");
+            "crouch_multiplier", "advanced_features", "shotgun_damage");
 
     private static final Set<String> AIMING_KEYS = Set.of("enabled", "no_aiming_on_inspect", "no_aiming_on_reload",
             "aiming_zoom", "aimimg_zoom", "aiming_zoom_type", "aiming_animation_type", "aiming_speed",
@@ -93,13 +99,16 @@ public final class WeaponDefinitionParser {
     private static final Set<String> SWAY_KEYS = Set.of("enabled", "weapon_sway_type", "intensity", "smoothing",
             "sway_sensitivity", "return_speed", "aim_multiplier");
     private static final Set<String> SUSTAINED_RECOIL_KEYS =
-            Set.of("positionZCap", "positionZIncrement", "pitchIncrement", "positionYIncrement");
+            Set.of("positionZCap", "positionZIncrement", "pitchIncrement", "positionYIncrement", "aiming_modifier",
+                    "sustained_recoil_global_strength");
     /** Every key a {@code glowing_weapon_parts} entry may declare. */
     private static final Set<String> GLOWING_PART_KEYS = Set.of("part_name", "name");
 
     /** Every key the optional {@code muzzle_flash.sprites} object may contain. */
     private static final Set<String> MUZZLE_FLASH_SPRITE_KEYS =
             Set.of("rows", "columns", "fps", "type");
+    private static final Set<String> SHOTGUN_DAMAGE_KEYS =
+            Set.of("pellet_count", "pellet_range", "spread", "damage_per_pellet");
 
     /** Every key the optional {@code muzzle_flash} object may contain. */
     private static final Set<String> MUZZLE_FLASH_KEYS =
@@ -170,7 +179,19 @@ public final class WeaponDefinitionParser {
         double timeBetweenBursts = readTimeBetweenBursts(root);
         Integer rpm = optionalInt(root, "rpm");
         Double aimZoom = optionalDouble(root, "aim_zoom");
-        String customHudUi = optionalString(root, "custom_hud_ui");
+        // The weapon selects a HUD; its appearance lives in that HUD's own document. 'hud_id' is the documented name,
+        // 'custom_hud_ui' is the older spelling of the same field and is still accepted so every pack written against
+        // the earlier schema keeps working unchanged.
+        String customHudUi = optionalString(root, "hud_id");
+        if (customHudUi == null) {
+            customHudUi = optionalString(root, "custom_hud_ui");
+        }
+        // The weapon may replace the overlay its HUD document draws. Stored as written: the HUD renderer resolves it
+        // against the pack (and reports an unusable one once), so a definition never has to know about textures.
+        String alphaLayerTexture = optionalString(root, "alpha_layer_texture");
+        if (alphaLayerTexture != null && alphaLayerTexture.isBlank()) {
+            alphaLayerTexture = null;
+        }
         // Read for validation only: the value is part of the retained source document, and the definition exposes it
         // through allowFiringWhenSprinting(). A wrongly typed value is reported and the documented default (true) applies.
         readAllowFiringWhenSprinting(root);
@@ -193,6 +214,9 @@ public final class WeaponDefinitionParser {
         List<WeaponDefinition.AnimationSelection> fireAnimations = readAnimationSelections(root, "fire_anims");
         List<WeaponDefinition.AnimationSelection> inspectAnimations = readAnimationSelections(root, "inspect_anims");
         Double range = optionalDouble(root, "range");
+        ShotgunDamage shotgunDamage = readShotgunDamage(root, range);
+        BulletHoleOverrides bulletHoles = readBulletHoles(root);
+        BlockDestructionConfig blockDestruction = readBlockDestruction(root);
 
         validateFirearmProperties(type, ammoCapacity, rpm);
         validateRange(range);
@@ -203,9 +227,11 @@ public final class WeaponDefinitionParser {
 
         return new WeaponDefinition(registryId, authoritativeId, declaredWeaponId, name, type, display, ammoToUse,
                 damage, ammoCapacity, firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil,
-                customHudUi, aiming, reusableAnimations, glowingParts, muzzleFlash, sounds.primary(), sounds.sets(), accuracy,
+                customHudUi, alphaLayerTexture, aiming, reusableAnimations, glowingParts, muzzleFlash, sounds.primary(),
+                sounds.sets(), accuracy,
                 sustainedRecoil, idleAnimations,
-                holsterAnimations, drawAnimations, inspectAnimations, reloadSequences, fireAnimations, range, sway, root);
+                holsterAnimations, drawAnimations, inspectAnimations, reloadSequences, fireAnimations, range, sway, root,
+                bulletHoles, blockDestruction, shotgunDamage);
     }
 
     // --- field readers ---
@@ -871,9 +897,9 @@ public final class WeaponDefinitionParser {
     /**
      * Reads the optional {@code aiming.ads_reload_zoom_control} block.
      *
-     * <p>{@code zoom_amount} is the fraction of the current aiming zoom removed at full effect, not an absolute zoom.
-     * {@code zoom_effect_type} uses the same easing vocabulary as the ordinary aiming transition; an unknown name is
-     * reported and the reference implementation's {@code smooth} fallback is used.</p>
+     * <p>{@code zoom_amount} is the fraction of the current view width added at full effect (a temporary zoom-out), not an
+     * absolute zoom. {@code zoom_effect_type} uses the same easing vocabulary as the ordinary aiming transition; an unknown
+     * name is reported and the reference implementation's {@code smooth} fallback is used.</p>
      *
      * @param aiming the {@code aiming} object
      * @return the configuration, never {@code null}
@@ -967,16 +993,16 @@ public final class WeaponDefinitionParser {
     }
 
     /**
-     * Reads the ADS field-of-view multiplier.
+     * Reads the ADS zoom.
      *
-     * <p>{@code aiming_zoom} is the documented spelling. {@code aimimg_zoom} - the typo the first schema draft shipped -
-     * is still accepted so every existing content pack keeps working unchanged, but it is reported as deprecated and the
-     * corrected name wins when a file declares both. The precedence is fixed here so a pack can never depend on file
-     * order, and the duplicate is reported, because a file carrying both spellings is almost certainly a copy/paste
-     * accident.</p>
+     * <p>{@code aiming_zoom} is the documented spelling and a <em>magnification factor</em>: {@code 1.0} does not zoom and
+     * higher values zoom further in. {@code aimimg_zoom} - the typo the first schema draft shipped - is still accepted so
+     * every existing content pack keeps working unchanged, but it is reported as deprecated and the corrected name wins
+     * when a file declares both. The precedence is fixed here so a pack can never depend on file order, and the duplicate
+     * is reported, because a file carrying both spellings is almost certainly a copy/paste accident.</p>
      *
      * @param aiming the {@code aiming} object
-     * @return a usable multiplier, always finite, positive and at most {@code 1.0}
+     * @return a usable factor, always finite and within {@code [1.0, 50.0]}
      */
     private double readAimZoom(JsonObject aiming) {
         Double documented = optionalDouble(aiming, "aiming_zoom");
@@ -1164,8 +1190,13 @@ public final class WeaponDefinitionParser {
                 nestedDouble(accuracy, "aiming", "$.accuracy.aiming"));
     }
 
-    private WeaponDefinition.SustainedRecoil readSustainedRecoil(JsonObject root) {
+    WeaponDefinition.SustainedRecoil readSustainedRecoil(JsonObject root) {
+        // The schema grew with the camelCase key, while existing content packs (including the shipped AK-74M) use the
+        // all-lowercase spelling. Both are the same block and neither is rewritten or renamed.
         JsonObject sustained = optionalObject(root, "sustained_firing_Recoil");
+        if (sustained == null) {
+            sustained = optionalObject(root, "sustained_firing_recoil");
+        }
         if (sustained == null) {
             return null;
         }
@@ -1174,7 +1205,219 @@ public final class WeaponDefinitionParser {
                 nestedDouble(sustained, "positionZCap", "$.sustained_firing_Recoil.positionZCap"),
                 nestedDouble(sustained, "positionZIncrement", "$.sustained_firing_Recoil.positionZIncrement"),
                 nestedDouble(sustained, "pitchIncrement", "$.sustained_firing_Recoil.pitchIncrement"),
-                nestedDouble(sustained, "positionYIncrement", "$.sustained_firing_Recoil.positionYIncrement"));
+                nestedDouble(sustained, "positionYIncrement", "$.sustained_firing_Recoil.positionYIncrement"),
+                nestedDouble(sustained, "aiming_modifier", "$.sustained_firing_Recoil.aiming_modifier"),
+                nestedDouble(sustained, "sustained_recoil_global_strength",
+                        "$.sustained_firing_Recoil.sustained_recoil_global_strength"));
+    }
+
+    /**
+     * Reads the {@code advanced_features} array and extracts the optional Bullet Holes overrides.
+     *
+     * <p>An absent array, or an array without a {@code bullet_holes} entry, returns {@code null}: the weapon does not
+     * configure the feature and the Java defaults apply. A present entry is parsed leniently, one property at a time, so
+     * a partial object keeps every unmentioned default.</p>
+     *
+     * <p>Package-private seam rather than a private helper, following the recoil and sway readers: the schema can be tested
+     * without a full weapon document.</p>
+     *
+     * @param root the weapon document
+     * @return the overrides, or {@code null} when the weapon does not configure Bullet Holes
+     */
+    BulletHoleOverrides readBulletHoles(JsonObject root) {
+        JsonElement element = root.get("advanced_features");
+        if (element == null || element.isJsonNull()) {
+            return null;
+        }
+        if (!element.isJsonArray()) {
+            report.warning(packId, sourceName, "$.advanced_features", "Expected an array but found "
+                    + JsonValues.describeType(element) + "; no advanced feature is read");
+            return null;
+        }
+
+        JsonArray features = element.getAsJsonArray();
+        BulletHoleOverrides found = null;
+        for (int index = 0; index < features.size(); index++) {
+            String entryPointer = "$.advanced_features[" + index + "]";
+            JsonElement entryElement = features.get(index);
+            if (!entryElement.isJsonObject()) {
+                report.warning(packId, sourceName, entryPointer, "Expected an advanced-feature object but found "
+                        + JsonValues.describeType(entryElement) + "; the entry is ignored");
+                continue;
+            }
+            JsonObject entry = entryElement.getAsJsonObject();
+            JsonElement typeElement = entry.get("feature_type");
+            if (typeElement == null || !JsonValues.isString(typeElement)) {
+                report.warning(packId, sourceName, entryPointer + ".feature_type",
+                        "Expected a feature-type string; the entry is ignored");
+                continue;
+            }
+            if (!BulletHoleOverrides.FEATURE_TYPE.equals(typeElement.getAsString().trim())) {
+                // Other advanced features are preserved untouched; this reader only owns bullet_holes.
+                continue;
+            }
+            if (found != null) {
+                report.warning(packId, sourceName, entryPointer,
+                        "A second 'bullet_holes' entry is ignored; the first one is authoritative");
+                continue;
+            }
+
+            JsonElement settingsElement = entry.get(BulletHoleOverrides.SETTINGS_KEY);
+            if (settingsElement == null || settingsElement.isJsonNull()) {
+                report.warning(packId, sourceName, entryPointer + "." + BulletHoleOverrides.SETTINGS_KEY,
+                        "The feature declares no settings object; the Java defaults apply");
+                found = BulletHoleOverrides.NONE;
+                continue;
+            }
+            if (!settingsElement.isJsonObject()) {
+                report.warning(packId, sourceName, entryPointer + "." + BulletHoleOverrides.SETTINGS_KEY,
+                        "Expected an object but found " + JsonValues.describeType(settingsElement)
+                                + "; the Java defaults apply");
+                found = BulletHoleOverrides.NONE;
+                continue;
+            }
+            found = BulletHoleOverrides.fromJson(settingsElement.getAsJsonObject(),
+                    entryPointer + "." + BulletHoleOverrides.SETTINGS_KEY,
+                    (path, message) -> report.warning(packId, sourceName, path, message));
+        }
+        return found;
+    }
+
+    /**
+     * Reads the optional top-level {@code shotgun_damage} object.
+     *
+     * <p>Every omitted property falls back to a safe value: one pellet, the weapon's own range (or the default range),
+     * zero spread and damage-per-pellet enabled. Invalid values are reported and replaced by those safe values rather
+     * than allowing an excessive pellet count or an unbounded ray.</p>
+     *
+     * @param root        the weapon document
+     * @param weaponRange the weapon's declared range, or {@code null}
+     * @return the configuration, or {@code null} when the weapon does not declare the property
+     */
+    ShotgunDamage readShotgunDamage(JsonObject root, Double weaponRange) {
+        JsonElement element = root.get("shotgun_damage");
+        if (element == null || element.isJsonNull()) {
+            return null;
+        }
+        String scope = pointer("shotgun_damage");
+        if (!element.isJsonObject()) {
+            report.warning(packId, sourceName, scope, "Expected an object but found "
+                    + JsonValues.describeType(element) + "; ordinary hitscan behavior is used");
+            return null;
+        }
+        JsonObject object = element.getAsJsonObject();
+        reportUnknownKeys(object, SHOTGUN_DAMAGE_KEYS, scope);
+
+        double fallbackRange = weaponRange == null ? WeaponDefinition.DEFAULT_RANGE : weaponRange;
+        int pelletCount = ShotgunDamage.DEFAULT_PELLET_COUNT;
+        JsonElement countElement = object.get("pellet_count");
+        if (countElement != null && !countElement.isJsonNull()) {
+            Integer count = JsonValues.asInt(countElement);
+            if (count == null || count < ShotgunDamage.MIN_PELLET_COUNT
+                    || count > ShotgunDamage.MAX_PELLET_COUNT) {
+                report.warning(packId, sourceName, pointer("shotgun_damage.pellet_count"),
+                        "Expected a whole number from " + ShotgunDamage.MIN_PELLET_COUNT + " to "
+                                + ShotgunDamage.MAX_PELLET_COUNT + " but found " + describeValue(countElement)
+                                + "; the default of " + ShotgunDamage.DEFAULT_PELLET_COUNT + " is used");
+            } else {
+                pelletCount = count;
+            }
+        }
+
+        double pelletRange = fallbackRange;
+        JsonElement rangeElement = object.get("pellet_range");
+        if (rangeElement != null && !rangeElement.isJsonNull()) {
+            Double range = JsonValues.asDouble(rangeElement);
+            if (range == null || !Double.isFinite(range) || range <= 0.0
+                    || range > ShotgunDamage.MAX_PELLET_RANGE) {
+                report.warning(packId, sourceName, pointer("shotgun_damage.pellet_range"),
+                        "Expected a finite range greater than 0 and at most " + ShotgunDamage.MAX_PELLET_RANGE
+                                + " but found " + describeValue(rangeElement) + "; the weapon range is used");
+            } else {
+                pelletRange = range;
+            }
+        }
+
+        double spread = 0.0;
+        JsonElement spreadElement = object.get("spread");
+        if (spreadElement != null && !spreadElement.isJsonNull()) {
+            Double value = JsonValues.asDouble(spreadElement);
+            if (value == null || !Double.isFinite(value) || value < 0.0
+                    || value > ShotgunDamage.MAX_SPREAD_DEGREES) {
+                report.warning(packId, sourceName, pointer("shotgun_damage.spread"),
+                        "Expected a finite angle from 0 to " + ShotgunDamage.MAX_SPREAD_DEGREES
+                                + " degrees but found " + describeValue(spreadElement) + "; no spread is used");
+            } else {
+                spread = value;
+            }
+        }
+
+        boolean damagePerPellet = true;
+        JsonElement damageElement = object.get("damage_per_pellet");
+        if (damageElement != null && !damageElement.isJsonNull()) {
+            if (!JsonValues.isBoolean(damageElement)) {
+                report.warning(packId, sourceName, pointer("shotgun_damage.damage_per_pellet"),
+                        "Expected true or false but found " + JsonValues.describeType(damageElement)
+                                + "; damage is applied per pellet");
+            } else {
+                damagePerPellet = damageElement.getAsBoolean();
+            }
+        }
+
+        return new ShotgunDamage(pelletCount, pelletRange, spread, damagePerPellet);
+    }
+
+    /**
+     * Reads the optional {@code block_destruction} advanced feature.
+     *
+     * <p>Unlike Bullet Holes, this feature's properties are written directly beside {@code feature_type}. Comments are
+     * already handled by the JSONC reader that produced the root document. A missing feature or missing
+     * {@code block_destruction} entry returns the Java defaults from {@link BlockDestructionDefaults#defaults()}; an
+     * entry without any threshold inherits the default rules as well.</p>
+     *
+     * @param root the weapon document
+     * @return the effective configuration, using the Java defaults when the weapon does not declare the feature
+     */
+    BlockDestructionConfig readBlockDestruction(JsonObject root) {
+        JsonElement element = root.get("advanced_features");
+        if (element == null || element.isJsonNull()) {
+            return BlockDestructionDefaults.defaults();
+        }
+        if (!element.isJsonArray()) {
+            report.warning(packId, sourceName, "$.advanced_features", "Expected an array but found "
+                    + JsonValues.describeType(element) + "; the Block Destruction defaults are used");
+            return BlockDestructionDefaults.defaults();
+        }
+
+        JsonArray features = element.getAsJsonArray();
+        BlockDestructionConfig found = null;
+        for (int index = 0; index < features.size(); index++) {
+            String entryPointer = "$.advanced_features[" + index + "]";
+            JsonElement entryElement = features.get(index);
+            if (!entryElement.isJsonObject()) {
+                report.warning(packId, sourceName, entryPointer, "Expected an advanced-feature object but found "
+                        + JsonValues.describeType(entryElement) + "; the entry is ignored");
+                continue;
+            }
+            JsonObject entry = entryElement.getAsJsonObject();
+            JsonElement typeElement = entry.get("feature_type");
+            if (typeElement == null || !JsonValues.isString(typeElement)) {
+                report.warning(packId, sourceName, entryPointer + ".feature_type",
+                        "Expected a feature-type string; the entry is ignored");
+                continue;
+            }
+            if (!BlockDestructionConfig.FEATURE_TYPE.equals(typeElement.getAsString().trim())) {
+                continue;
+            }
+            if (found != null) {
+                report.warning(packId, sourceName, entryPointer,
+                        "A second 'block_destruction' entry is ignored; the first one is authoritative");
+                continue;
+            }
+            found = BlockDestructionConfig.fromJson(entry, entryPointer,
+                    (path, message) -> report.warning(packId, sourceName, path, message));
+        }
+        return found == null ? BlockDestructionDefaults.defaults() : found;
     }
 
     /**

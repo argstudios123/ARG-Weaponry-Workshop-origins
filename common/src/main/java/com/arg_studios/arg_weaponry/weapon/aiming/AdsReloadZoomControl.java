@@ -3,19 +3,20 @@ package com.arg_studios.arg_weaponry.weapon.aiming;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 
 /**
- * The additional ADS zoom applied while a reload is running.
+ * The temporary ADS zoom-out applied while a reload is running.
  *
  * <h2>Meaning of {@code zoom_amount}</h2>
- * <p>The reference implementation multiplies the <em>aiming zoom multiplier</em> by {@code 1 - amount * progress}. The
- * value is therefore a fraction of the current zoom distance, not an absolute field of view: {@code 0.06} makes a 0.8
- * aiming zoom become {@code 0.8 * 0.94 = 0.752} at full effect. This class reproduces that meaning; it never turns the
- * amount into an absolute FOV and never changes the weapon's configured {@code aiming_zoom}.</p>
+ * <p>A reload in ADS widens the view instead of narrowing it. The class multiplies the <em>currently applied
+ * field-of-view multiplier</em> by {@code 1 + amount * progress}: the value is a fraction of the current view width, not an
+ * absolute field of view. {@code 0.06} makes an aiming factor of {@code 1.25} (a field-of-view multiplier of {@code 0.8})
+ * become {@code 0.8 * 1.06 = 0.848} at full effect, i.e. a temporary zoom-out. The original ADS zoom returns as the
+ * envelope fades out, and the weapon's configured {@code aiming_zoom} is never changed.</p>
  *
  * <h2>Envelope</h2>
  * <p>The reference ramps the effect in over 200 ms and drops it immediately when the reload ends. Dropping it immediately
  * is a visible camera snap, so this framework uses the same 200 ms transition in both directions: a reload that starts or
- * ends, or an aim that is released, fades the extra zoom in or out instead of stepping. The effect's own runtime condition
- * is <em>reloading and aiming is requested</em>; it deliberately does not read the accepted ADS progress, so
+ * ends, or an aim that is released, fades the temporary zoom-out in or out instead of stepping. The effect's own runtime
+ * condition is <em>reloading and aiming is requested</em>; it deliberately does not read the accepted ADS progress, so
  * {@code no_aiming_on_reload} cannot silently disable it. A reload without an aim request has no effect.</p>
  *
  * <p>This object is owned by the client aim controller and is not thread safe; sampling is a pure read of its two
@@ -62,7 +63,7 @@ public final class AdsReloadZoomControl {
     /**
      * @param partialTick the frame's partial tick
      * @param config      the weapon's {@code ads_reload_zoom_control} block, may be {@code null}
-     * @return the additional FOV multiplier: {@code 1 - amount * curve(progress)}, or {@code 1} when inactive
+     * @return the temporary FOV multiplier: {@code 1 + amount * curve(progress)}, or {@code 1} when inactive
      */
     public float multiplier(float partialTick, WeaponDefinition.AdsReloadZoom config) {
         if (config == null || !config.hasEffect()) {
@@ -74,8 +75,8 @@ public final class AdsReloadZoomControl {
     /**
      * @param partialTick the frame's partial tick
      * @param curve       the easing curve, may be {@code null} for linear
-     * @param amount      the fraction of zoom removed at full effect
-     * @return the additional FOV multiplier
+     * @param amount      the fraction of the current view width added at full effect (zoom out)
+     * @return the temporary FOV multiplier
      */
     public float multiplier(float partialTick, ZoomCurve curve, double amount) {
         double raw = progress(partialTick);
@@ -84,7 +85,7 @@ public final class AdsReloadZoomControl {
         }
         double clampedAmount = Math.min(1.0, amount);
         double eased = curve == null ? raw : curve.evaluate(raw);
-        return (float) (1.0 - clampedAmount * eased);
+        return (float) (1.0 + clampedAmount * eased);
     }
 
     /** @return whether the effect is being asked for this tick. */

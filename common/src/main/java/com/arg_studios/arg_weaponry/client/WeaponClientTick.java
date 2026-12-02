@@ -7,6 +7,7 @@ import com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera;
 import com.arg_studios.arg_weaponry.client.input.ClientReloadSequence;
 import com.arg_studios.arg_weaponry.client.input.WeaponFireKey;
 import com.arg_studios.arg_weaponry.client.recoil.WeaponRecoil;
+import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreview;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
@@ -73,7 +74,13 @@ public final class WeaponClientTick {
         }
         lastCameraType = cameraType;
 
+        // Bullet-hole decals expire, follow block removals and are dropped when the global switch is turned off. The same
+        // shared tick runs on both loaders.
+        com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleClient.tick(minecraft);
+
         WeaponViewControllers.instance().tickHeldWeapons();
+        RecoilPreview.instance().clientTick();
+        com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor.instance().tick(minecraft);
         ClientReloadSequence.tick();
         WeaponAiming.clientTick(minecraft, delta);
         WeaponRecoil.clientTick(minecraft, delta);
@@ -94,6 +101,7 @@ public final class WeaponClientTick {
         WeaponRecoil.reset();
         ActionSoundHandles.reset();
         FirstPersonCamera.clear();
+        com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleClient.reset();
     }
 
     /**

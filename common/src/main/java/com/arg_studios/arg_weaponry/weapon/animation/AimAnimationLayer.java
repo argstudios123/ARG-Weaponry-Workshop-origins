@@ -179,16 +179,37 @@ public final class AimAnimationLayer {
      * independent and start and end with zero velocity.</p>
      *
      * <h4>Priority</h4>
-     * <p>{@code overlayAllowed = false} is passed while a firing, reloading, inspecting or equip clip owns the pose. The
-     * layer is then removed from the pose on that very tick - an action is never modified by aiming - while it keeps its
-     * phase and its clip clock, and it fades back in over {@value #OVERLAY_SECONDS} seconds when the action ends. A held aim
-     * therefore never replays {@code aim_in} because a shot was fired.</p>
+     * <p>{@code overlayAllowed = false} is passed while a firing, reloading, inspecting or equip clip owns the pose. A
+     * <em>shot</em> passes {@code fadeOverlay = true}: the layer's contribution fades out over {@value #OVERLAY_SECONDS}
+     * seconds, so the shot's own cross-fade starts from the full ADS pose and the hand-over reads as one motion. A reload,
+     * an inspection and a draw pass {@code fadeOverlay = false}, keeping the original immediate removal - those actions are
+     * explicit player commands and must not be modified by an aiming clip. The layer always keeps its phase and its clip
+     * clock, and it fades back in when the action ends. A held aim therefore never replays {@code aim_in} because a shot was
+     * fired.</p>
      *
      * @param aiming         whether the player is holding aim right now
      * @param overlayAllowed whether the layer may contribute right now
      * @param deltaSeconds   the time the tick covered
+     * @see #update(boolean, boolean, boolean, double)
      */
     public void update(boolean aiming, boolean overlayAllowed, double deltaSeconds) {
+        update(aiming, overlayAllowed, false, deltaSeconds);
+    }
+
+    /**
+     * Advances the aiming layer, optionally fading its contribution instead of removing it at once.
+     *
+     * <p>{@code fadeOverlay} is used for a shot: the firing clip owns the pose, but the ADS pose the player was looking at
+     * should hand over over {@value #OVERLAY_SECONDS} seconds instead of disappearing on the shot's first frame. Reloads,
+     * inspections and draws keep the immediate removal - they are actions the player started explicitly and must not be
+     * modified by an aiming clip at any point.</p>
+     *
+     * @param aiming         whether the player is holding aim right now
+     * @param overlayAllowed whether the layer may contribute right now
+     * @param fadeOverlay    whether an action should fade the layer out instead of cutting it
+     * @param deltaSeconds   the time the tick covered
+     */
+    public void update(boolean aiming, boolean overlayAllowed, boolean fadeOverlay, double deltaSeconds) {
         if (isEmpty()) {
             return;
         }
@@ -247,12 +268,13 @@ public final class AimAnimationLayer {
         weight = AnimationBlending.moveTowards(weight, weightTarget, delta, weightDuration);
 
         double overlayTarget = overlayAllowed ? 1.0 : 0.0;
-        if (!overlayAllowed) {
-            // A higher-priority action owns the pose from this tick on: the overlay is removed immediately instead of fading
-            // out over the action's first frames. The action clip itself cross-fades in, so nothing snaps, and a reload or an
-            // inspection can never be modified by the aiming animation.
+        if (!overlayAllowed && !fadeOverlay) {
+            // A reload, an inspection or a draw owns the pose from this tick on: the overlay is removed immediately so the
+            // action is never modified by an aiming clip.
             overlayWeight = 0.0;
         } else {
+            // A shot fades the aim pose out and back in, so its first and last frames still carry the ADS pose. The same
+            // OVERLAY_SECONDS ramp is used in both directions.
             overlayWeight = AnimationBlending.moveTowards(overlayWeight, overlayTarget, delta, OVERLAY_SECONDS);
         }
 

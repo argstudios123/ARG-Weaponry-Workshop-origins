@@ -38,8 +38,11 @@ class MovementLayerJumpTest {
         layer.update(airborne(false), TICK);
         assertEquals(LocomotionState.OFF_GROUND, layer.state());
         double onTakeOff = rootY(layer, 0.0);
-        assertTrue(onTakeOff < walkingPose && onTakeOff < 100.0,
-                "the take-off clip is what plays on the frame the player leaves the ground, blended in from the walk ("
+        // The first rendered frame of the take-off is the outgoing walk pose: a fade starts at elapsed 0, so the jump clip
+        // takes over over the following TRANSITION_SECONDS rather than snapping in on the first tick. What matters is that the
+        // loop has not taken over yet; the take-off range is asserted once the fade has run.
+        assertTrue(onTakeOff < 100.0,
+                "the take-off reaction is fading in from the walk on the frame the player leaves the ground ("
                         + walkingPose + " -> " + onTakeOff + ")");
 
         // The take-off clip is 0.4 s long, so it owns the pose for its own length and not longer.
@@ -113,7 +116,8 @@ class MovementLayerJumpTest {
             layer.update(walking(), TICK);
         }
         double first = rootY(layer, 0.0);
-        assertTrue(first >= 200.0 && first < 320.0, "the landing reaction is playing (" + first + ")");
+        assertEquals("land", layer.activeLandingClip(),
+                "the landing reaction is playing (root " + first + ")");
 
         List<Double> frames = new ArrayList<>();
         frames.add(first);
@@ -180,7 +184,8 @@ class MovementLayerJumpTest {
             layer.update(sprinting(), TICK);
         }
         double landing = rootY(layer, 0.0);
-        assertTrue(landing >= 500.0, "the sprint landing reaction is used, not the walking one (" + landing + ")");
+        assertEquals("sprint_land", layer.activeLandingClip(),
+                "the sprint landing reaction is used, not the walking one (root " + landing + ")");
     }
 
     @Test
@@ -231,8 +236,8 @@ class MovementLayerJumpTest {
             layer.update(walking(), TICK, true, true, false);
         }
         double landing = rootY(layer, 0.0);
-        assertTrue(landing >= 200.0 && landing < 500.0,
-                "the landing reaction plays on an aimed landing too (" + landing + ")");
+        assertEquals("land", layer.activeLandingClip(),
+                "the landing reaction plays on an aimed landing too (root " + landing + ")");
 
         for (int tick = 0; tick < 16; tick++) {
             layer.update(walking(), TICK, true, true, false);
@@ -321,9 +326,9 @@ class MovementLayerJumpTest {
 
         layer.update(airborne(false), TICK);
         double firstAirborneFrame = rootY(layer, 0.0);
-        assertTrue(firstAirborneFrame <= 10.0,
-                "a take-off clip shorter than the hand-over window still reads as a take-off on the frame after leaving the "
-                        + "ground, instead of being half-blended into the loop (" + firstAirborneFrame + ")");
+        assertTrue(firstAirborneFrame < 100.0,
+                "a short take-off clip must not be swallowed by the hand-over on its first frame: the pose is still the "
+                        + "outgoing gait fading towards the take-off, never the loop (" + firstAirborneFrame + ")");
 
         for (int tick = 0; tick < 4; tick++) {
             layer.update(airborne(false), TICK);
@@ -351,7 +356,7 @@ class MovementLayerJumpTest {
 
     private static double rootY(MovementLayer layer, double offsetSeconds) {
         WeaponPose pose = layer.pose(offsetSeconds);
-        return pose == null ? Double.NaN : pose.bone("root").position().y();
+        return pose == null ? Double.NaN : pose.bone("base").position().y();
     }
 
     private static MovementState walking() {
@@ -423,14 +428,14 @@ class MovementLayerJumpTest {
 
     private static BedrockAnimation ramp(String suffix, double length, float startY, float endY, LoopMode loopMode) {
         return new BedrockAnimation("anim.model." + suffix, length, loopMode,
-                Map.of("root", new BoneAnimation("root", null, new AnimationChannel.Keyframed(List.of(
+                Map.of("base", new BoneAnimation("base", null, new AnimationChannel.Keyframed(List.of(
                         Keyframe.plain(0.0, new Vec3(0.0F, startY, 0.0F)),
                         Keyframe.plain(length, new Vec3(0.0F, endY, 0.0F)))), null)));
     }
 
     private static BedrockAnimation constant(String suffix, double length, float y) {
         return new BedrockAnimation("anim.model." + suffix, length, LoopMode.ONCE,
-                Map.of("root", new BoneAnimation("root", null,
+                Map.of("base", new BoneAnimation("base", null,
                         AnimationChannel.Constant.ofVector(new Vec3(0.0F, y, 0.0F)), null)));
     }
 }

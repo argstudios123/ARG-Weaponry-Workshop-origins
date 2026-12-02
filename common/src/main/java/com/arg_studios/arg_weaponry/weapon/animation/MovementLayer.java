@@ -12,7 +12,7 @@ import java.util.Map;
  * <h2>Layer, not replacement</h2>
  * <p>Movement is the only animation family that runs <em>while another animation runs</em>: a player walks while the weapon
  * idles, aims, fires or reloads. Replacing the playing clip with a walking clip would drop the hand poses the weapon needs,
- * which is why the shipped locomotion clips animate {@code root} only - they are authored as an overlay on top of whatever
+ * which is why the shipped locomotion clips animate {@code base} only - they are authored as an overlay on top of whatever
  * the weapon is doing. This class produces exactly that overlay, and {@link WeaponPoseLayers#overlay} merges it into the
  * base pose without touching a channel it does not animate.</p>
  *
@@ -348,8 +348,27 @@ public final class MovementLayer {
     private double transitionElapsed;
     private double transitionDuration;
 
+    /**
+     * The exact pose that was on screen when a take-off cancelled a landing reaction, used as the fade source instead of a
+     * live sample of the ground controller.
+     *
+     * <p>A live sample would keep advancing the landing reaction while the jump fade runs, so a player who jumps on the
+     * touch-down tick would see the weapon dive with the landing clip and then rise with the take-off. Freezing the pose for
+     * the {@link #TRANSITION_SECONDS} fade keeps the first frame continuous and lets the take-off take over from what the
+     * player actually saw.</p>
+     */
+    private WeaponPose transitionFrozenPose;
+
     /** The pose held while airborne when the pack authors no airborne clip, or {@code null}. */
     private WeaponPose frozenPose;
+
+    /**
+     * Whether the current airborne period started from a complete standstill.
+     *
+     * <p>A standing jump has no movement direction, so the walk carry must not be sampled at all - not even the single
+     * {@code walking} clip. The idle base pose (supplied by the controller) is the correct neutral to settle onto.</p>
+     */
+    private boolean standingAirborne;
 
     /**
      * The sprinting gait pose captured on the take-off edge and held for the whole airborne period.
@@ -363,6 +382,13 @@ public final class MovementLayer {
 
     /** The state the previous update ended in, so an entry can be detected. */
     private LocomotionState state = LocomotionState.NONE;
+
+    /**
+     * Whether this tick's state change may be blended. Set by the entry of a state change from the default-locomotion
+     * settings ({@code IDLE_WITH_WALKING}, {@code IDLE_WITH_JUMPING}, {@code WALKING_WITH_JUMPING}); {@code true} on a tick
+     * without a state change and for every pair the settings leave alone (running is never gated).
+     */
+    private boolean transitionBlendAllowed = true;
 
     /**
      * Resolves the locomotion clips of one animation resource.
@@ -452,6 +478,7 @@ public final class MovementLayer {
         clearTransition();
         frozenPose = null;
         sprintCarryPose = null;
+        standingAirborne = false;
         landClip = null;
         landTime = 0.0;
         landEntryPose = null;
@@ -563,11 +590,6 @@ public final class MovementLayer {
     /**
      * Advances the layer by one client tick.
      *
-     * <p>The state machine runs every tick, including while an action owns the pose: the reference keeps its walking
-     * controller updated during fire, reload and aim as well, and only the <em>contribution</em> of the overlapping
-     * animation is what an action replaces. Because the timelines keep running, an action that ends mid-stride returns to the
-     * stride instead of to its first frame.</p>
-     *
      * @param movement       the player's movement, may be {@code null}
      * @param deltaSeconds   the time the tick covered
      * @param overlayAllowed whether the overlay may contribute right now
@@ -576,6 +598,89 @@ public final class MovementLayer {
      */
     public void update(MovementState movement, double deltaSeconds, boolean overlayAllowed, boolean aiming,
                        boolean firing) {
+        update(movement, deltaSeconds, overlayAllowed, aiming, firing, null);
+    }
+
+    /**
+     * Advances the layer by one client tick, with the weapon's base (pre-overlay) pose for this tick.
+     *
+     * <p>The base pose is what the player sees while standing: the movement layer deliberately contributes no pose in
+     * {@link LocomotionState#STANDING}, so the idle clip lives in the weapon controller. A jump from a standstill has no
+     * walking gait to settle the airborne vertical response onto, and the layer's own {@code frozenPose} is either null or a
+     * stale walk pose from before the player stopped. Supplying the idle base pose gives the airborne pose the correct
+     * neutral height to blend towards - without adding an offset to the authored animation.</p>
+     *
+     * @param movement       the player's movement, may be {@code null}
+     * @param deltaSeconds   the time the tick covered
+     * @param overlayAllowed whether the overlay may contribute right now; a caller that needs a reduced or continued
+     *                       contribution while an action owns the pose uses
+     *                       {@link #update(MovementState, double, boolean, double, boolean, boolean, WeaponPose)}
+     * @param aiming         whether the weapon is aiming
+     * @param firing         whether a shot clip is playing
+     * @param basePose       the weapon's base pose for this tick before the movement overlay, may be {@code null}
+     */
+    public void update(MovementState movement, double deltaSeconds, boolean overlayAllowed, boolean aiming,
+                       boolean firing, WeaponPose basePose) {
+        update(movement, deltaSeconds, overlayAllowed, overlayAllowed ? 1.0 : 0.0, aiming, firing, basePose);
+    }
+
+    /**
+     * Advances the layer by one client tick, separating <em>whether an action owns the pose</em> from <em>how much of the
+     * movement pose is wanted</em>.
+     *
+     * Whether an action owns the pose and how much movement is wanted are two different questions. The
+     * controller uses both: {@code actionOwnsPose} drives the state machine's post-action grace, while
+     * {@code weightTarget} is set to {@code 0} for reload/inspection/draw so those actions never inherit
+     * the gait. Firing keeps {@code weightTarget} at {@code 1}.
+     * <p>{@code actionOwnsPose} is the state machine's post-action gate: it starts the {@link #POST_ACTION_GRACE_SECONDS}
+     * window in which the machine refuses to <em>enter</em> a walking state, which is the reference's "do not bob before the
+     * weapon is in the hands" rule. It says nothing about a player who is <em>already</em> walking: the gait timeline must keep
+     * running while an action plays, so the movement can resume in phase. The pose contribution is suppressed separately by
+     * {@code weightTarget} for actions that must not blend with locomotion.</p>
+     *
+     * <p>{@code weightTarget} is therefore the fade target of the overlay's own contribution - {@code 1} for the full
+     * movement pose, {@code 0} to fade it out, or any value in between for a caller that wants the movement to contribute
+     * more weakly. It is always clamped, and it can never make the layer produce a pose where its state has none: a standing
+     * player still contributes nothing, so the idle clip keeps the whole pose.</p>
+     *
+     * @param movement       the player's movement, may be {@code null}
+     * @param deltaSeconds   the time the tick covered
+     * @param actionOwnsPose whether a weapon action currently owns the pose, which starts the post-action grace
+     * @param weightTarget   how much of the movement pose is wanted, in {@code [0, 1]}
+     * @param aiming         whether the weapon is aiming
+     * @param firing         whether a shot clip is playing
+     * @param basePose       the weapon's base pose for this tick before the movement overlay, may be {@code null}
+     */
+    public void update(MovementState movement, double deltaSeconds, boolean actionOwnsPose, double weightTarget,
+                       boolean aiming, boolean firing, WeaponPose basePose) {
+        update(movement, deltaSeconds, actionOwnsPose, weightTarget, aiming, firing, basePose,
+                AnimationBlendSettings.IDLE_WITH_WALKING,
+                AnimationBlendSettings.IDLE_WITH_JUMPING,
+                AnimationBlendSettings.WALKING_WITH_JUMPING);
+    }
+
+    /**
+     * The same tick with the default-locomotion blend settings spelled out.
+     *
+     * <p>Package-private on purpose: the shipped values are compile-time constants, so this is the seam a test uses to drive
+     * the disabled side of {@link AnimationBlendSettings#IDLE_WITH_WALKING},
+     * {@link AnimationBlendSettings#IDLE_WITH_JUMPING} and {@link AnimationBlendSettings#WALKING_WITH_JUMPING} and assert the
+     * pose the renderer would compose. Production code always goes through the overload above.</p>
+     *
+     * @param movement           the player's movement
+     * @param deltaSeconds       the client tick time
+     * @param actionOwnsPose     whether a weapon action currently owns the pose
+     * @param weightTarget       how much of the movement pose is wanted, in {@code [0, 1]}
+     * @param aiming             whether the weapon is aiming
+     * @param firing             whether a shot clip is playing
+     * @param basePose           the weapon's base pose for this tick, may be {@code null}
+     * @param idleWithWalking    whether the idle and walking poses may blend into each other
+     * @param idleWithJumping    whether the idle and airborne poses may blend into each other
+     * @param walkingWithJumping whether the walking and airborne poses may blend into each other
+     */
+    void update(MovementState movement, double deltaSeconds, boolean actionOwnsPose, double weightTarget,
+                boolean aiming, boolean firing, WeaponPose basePose, boolean idleWithWalking,
+                boolean idleWithJumping, boolean walkingWithJumping) {
         MovementState current = movement == null ? MovementState.STILL : movement;
         if (clips.isEmpty()) {
             return;
@@ -601,7 +706,7 @@ public final class MovementLayer {
         // The pose that is on screen right now, captured *before* the state machine can change it and before the direction
         // weights move: a cross-fade has to start from what the player was looking at.
         WeaponPose outgoing = pose(0.0);
-        advanceInput(current, intent, delta, overlayAllowed);
+        advanceInput(current, intent, delta, actionOwnsPose);
 
         // The authored airborne displacement follows the player's real upward movement, not the airborne clock. Only the
         // rising half of a jump maps to a response: at the apex, while falling and on the ground the weapon settles onto the
@@ -629,13 +734,74 @@ public final class MovementLayer {
 
         LocomotionState previous = state;
         LocomotionState next = machine.update(factsFor(current, intent, aiming, firing));
+        // A weight target of 0 on a tick that still describes an airborne player means the caller suppressed the overlay for
+        // the airborne category (a reload or inspection whose *_WITH_JUMPING permission is off): there is then no airborne
+        // pose on screen for a landing reaction to continue.
+        boolean airborneOverlayVisible = weightTarget > 0.0;
+        transitionBlendAllowed = next == previous
+                || allowsLocomotionBlend(previous, next, idleWithWalking, idleWithJumping, walkingWithJumping);
+        if (!transitionBlendAllowed) {
+            // A walk pose is faded in by *two* ramps: the overlay weight (handled in advanceWeight) and the direction weights
+            // (which ease every direction/stride change in advanceInput). Snapping only the first left the walk easing in as
+            // if nothing had been disabled - the idle/walking setting looked inert. Snap the direction weights across the
+            // gated transition too, so the pair really cuts instead of easing through a ramp the setting does not name.
+            smoothedForward = current.forward();
+            smoothedRight = current.right();
+            previousSmoothedForward = smoothedForward;
+            previousSmoothedRight = smoothedRight;
+        }
         if (next != previous) {
-            enter(previous, next, outgoing);
+            enter(previous, next, outgoing, basePose, airborneOverlayVisible);
         }
         state = next;
 
         advanceClocks(next, delta);
-        advanceWeight(overlayAllowed, delta);
+        advanceWeight(weightTarget, delta);
+    }
+
+    /**
+     * Whether the locomotion layer may blend between two states, from the default-locomotion settings.
+     *
+     * <p>The three settings cover the ordinary ground pairs and nothing else: idle ({@code NONE}/{@code STANDING}) with
+     * walking, idle with jumping, and walking with jumping. Running is deliberately absent - the sprint sequence and its
+     * sprint-jump hand-over keep their existing blending - and a change inside one category is never gated.</p>
+     *
+     * @param from                 the state the layer is leaving, may be {@code null}
+     * @param to                   the state it is entering, may be {@code null}
+     * @param idleWithWalking      {@link AnimationBlendSettings#IDLE_WITH_WALKING}
+     * @param idleWithJumping      {@link AnimationBlendSettings#IDLE_WITH_JUMPING}
+     * @param walkingWithJumping   {@link AnimationBlendSettings#WALKING_WITH_JUMPING}
+     * @return whether the change may be cross-faded
+     */
+    static boolean allowsLocomotionBlend(LocomotionState from, LocomotionState to, boolean idleWithWalking,
+                                         boolean idleWithJumping, boolean walkingWithJumping) {
+        if (from == null || to == null) {
+            return true;
+        }
+        boolean fromIdle = idleState(from);
+        boolean toIdle = idleState(to);
+        boolean fromWalking = from.isWalking();
+        boolean toWalking = to.isWalking();
+        boolean fromAir = from.isOffGround();
+        boolean toAir = to.isOffGround();
+        if ((fromIdle && toWalking) || (fromWalking && toIdle)) {
+            return idleWithWalking;
+        }
+        if ((fromIdle && toAir) || (fromAir && toIdle)) {
+            return idleWithJumping;
+        }
+        if ((fromWalking && toAir) || (fromAir && toWalking)) {
+            return walkingWithJumping;
+        }
+        return true;
+    }
+
+    /**
+     * @param which the state to classify; {@code null} is treated as idle
+     * @return whether that state is the idle category the locomotion layer contributes nothing in
+     */
+    private static boolean idleState(LocomotionState which) {
+        return which == null || which == LocomotionState.NONE || which == LocomotionState.STANDING;
     }
 
     /**
@@ -728,8 +894,16 @@ public final class MovementLayer {
      * @param previous the state the layer was in
      * @param next     the state it entered
      * @param outgoing the pose that was on screen before this tick, may be {@code null}
+     * @param basePose the weapon's base pose for this tick, used when a standing jump has no movement pose, may be
+     *                 {@code null}
+     * @param airborneOverlayVisible whether the airborne overlay was composed on the tick that just ended; a landing
+     *                               reaction is only started when there was an airborne pose on screen to continue
      */
-    private void enter(LocomotionState previous, LocomotionState next, WeaponPose outgoing) {
+    private void enter(LocomotionState previous, LocomotionState next, WeaponPose outgoing, WeaponPose basePose,
+                       boolean airborneOverlayVisible) {
+        // A frozen take-off source belongs to one transition only. Any new state change replaces it (the take-off case below
+        // sets a fresh one when this transition cancels a landing reaction).
+        transitionFrozenPose = null;
         switch (next) {
             case WALKING, WALKING_AIMING, WALKING_BACKWARD, WALKING_LEFT, WALKING_RIGHT -> {
                 // A new walk starts at the authored first frame; a landing resumes the frozen stride, a direction change keeps
@@ -760,31 +934,66 @@ public final class MovementLayer {
                 // keeps the phase it has instead of replaying the take-off pose.
                 if (!previous.isOffGround()) {
                     airTime = 0.0;
+                    // A jump from a complete standstill has no movement direction. The direction weights are deliberately
+                    // held while a walking state pushes a wall, so without this they would still describe the walk the
+                    // player stopped from and pick the walk clip as the carry instead of the idle base pose.
+                    standingAirborne = previous == LocomotionState.STANDING;
+                    if (standingAirborne) {
+                        smoothedForward = 0.0;
+                        smoothedRight = 0.0;
+                        previousSmoothedForward = 0.0;
+                        previousSmoothedRight = 0.0;
+                    }
                     // Snapshot the sprinting gait before any clock advances. It is the pose the airborne overlay settles
                     // onto, and it must not change while the ground RUNNING clock is alive again on the landing tick.
                     sprintCarryPose = next == LocomotionState.OFF_GROUND_SPRINTING ? runningCarry() : null;
                 }
                 // Held only if the pack authors no airborne clip for this state, so a jump never loses the weapon pose.
-                frozenPose = outgoing;
+                // A jump from STANDING has no movement pose of its own (the idle base owns it, and outgoing may be null or a
+                // stale walk pose from before the player stopped), so the base pose is the correct carry to settle onto.
+                frozenPose = previous == LocomotionState.STANDING && basePose != null && !basePose.isEmpty()
+                        ? basePose : outgoing;
                 // A new jump keeps the landing reaction alive for the length of the take-off fade: the outgoing ground pose
                 // must still include it (with the same re-based anchor) or the first frame of the jump would step from the
                 // landing pose to the run pose. It cannot overlay the airborne pose itself - overlayLanding is gated by the
                 // state that produced the pose - and the next touch-down replaces it through startLanding.
+                if (landClip != null) {
+                    // A jump on the touch-down tick: freeze the pose that is on screen and stop the reaction, so the fade
+                    // source cannot keep diving with the landing clip while the take-off rises.
+                    transitionFrozenPose = outgoing;
+                    landClip = null;
+                    landTime = 0.0;
+                    landEntryPose = null;
+                    landAnchorPose = null;
+                }
             }
             case NONE, STANDING -> {
                 // The idle base clip owns the pose from here, but the layer still has to fade *out* of the walk it was
                 // playing: keeping the last pose as the source of that fade is what stops a walk from being cut to idle.
-                frozenPose = outgoing;
+                // A touch-down is different: `outgoing` is the airborne pose, and keeping it here would make the landing
+                // reaction's release blend back into that jump pose - the weapon would visibly replay the jump after it
+                // had already landed. The idle base pose is the correct target for the landing tail, so the movement layer
+                // is fully out of the way once the reaction ends.
+                frozenPose = previous.isOffGround() && basePose != null && !basePose.isEmpty()
+                        ? basePose : outgoing;
             }
         }
         if (previous.isOffGround() && !next.isOffGround() && next != LocomotionState.NONE) {
             // The single touch-down edge. `airTime` still holds the airtime that just ended, which is what decides whether
             // this was a jump or a step down a slab.
-            startLanding(previous == LocomotionState.OFF_GROUND_SPRINTING, outgoing);
+            standingAirborne = false;
+            if (airborneOverlayVisible) {
+                startLanding(previous == LocomotionState.OFF_GROUND_SPRINTING, outgoing);
+            }
+            // The reaction continues the airborne pose that was on screen. When the caller suppressed the overlay for the
+            // whole airborne period - a reload or an inspection whose *_WITH_JUMPING permission is off - there was no
+            // airborne pose to continue: the landing clip opens on the authored airborne hold, so playing it would drag the
+            // jump back into the action and its release would settle onto that action pose a second time. Nothing to
+            // continue, no reaction.
         }
         double duration = next == LocomotionState.COMPLETE_RUNNING || previous == LocomotionState.COMPLETE_RUNNING
                 ? COMPLETE_TRANSITION_SECONDS : TRANSITION_SECONDS;
-        startTransition(previous, next, outgoing, duration);
+        startTransition(previous, next, outgoing, transitionBlendAllowed ? duration : 0.0);
         if (DEBUG_LOCOMOTION) {
             com.arg_studios.arg_weaponry.Constants.LOG.info(
                     "[ARG] Locomotion {} -> {} (walk {}s, prepare {}s, run {}s, complete {}s, speed x{})",
@@ -942,6 +1151,7 @@ public final class MovementLayer {
         outgoingState = null;
         transitionElapsed = 0.0;
         transitionDuration = 0.0;
+        transitionFrozenPose = null;
     }
 
     /** Advances the running cross-fade and clears it once it finished. */
@@ -961,10 +1171,25 @@ public final class MovementLayer {
      * @param overlayAllowed whether the overlay may contribute right now
      * @param delta          the clamped tick time
      */
-    private void advanceWeight(boolean overlayAllowed, double delta) {
-        boolean wanted = overlayAllowed && contributesPose();
+    /**
+     * Moves the layer's own weight towards the target and clears the held airborne pose once it is not needed.
+     *
+     * @param weightTarget how much of the movement pose is wanted right now, in {@code [0, 1]}
+     * @param delta        the clamped tick time
+     */
+    private void advanceWeight(double weightTarget, double delta) {
+        // A state that produces no pose can never be faded in, whatever the caller asks for: STANDING hands the whole pose
+        // to the idle clip, and that is what keeps a stationary player's weapon still.
+        double target = contributesPose() ? AnimationBlending.clamp01(weightTarget) : 0.0;
+        if (!transitionBlendAllowed) {
+            // The pair of states this tick changed between has its blend disabled, so the overlay may not fade across it:
+            // the walk, jump or idle contribution appears or disappears on the transition instead of easing.
+            weight = target;
+            previousWeight = target;
+            return;
+        }
         if (delta > 0.0) {
-            weight = AnimationBlending.moveTowards(weight, wanted ? 1.0 : 0.0, delta, FADE_SECONDS);
+            weight = AnimationBlending.moveTowards(weight, target, delta, FADE_SECONDS);
         }
     }
 
@@ -1051,25 +1276,35 @@ public final class MovementLayer {
         }
         double offset = Double.isFinite(offsetSeconds) ? offsetSeconds : 0.0;
         double fraction = tickFraction(offset);
+        // Every sub-tick quantity is derived from the same clamped tick. The caller's offset is a real-time offset inside the
+        // tick, but the clocks this layer advanced by were clamped to MAX_DELTA_SECONDS, so during a stall the two disagree by
+        // the clamped part. Re-deriving the offset from the fraction that was already clamped keeps the landing reaction, the
+        // cross-fade and the sampled clocks on one timeline, which is what makes the last frame of a tick and the first frame
+        // of the next describe the same instant.
+        double offsetInTick = fraction * tickSeconds;
         double forward = previousSmoothedForward + (smoothedForward - previousSmoothedForward) * fraction;
         double right = previousSmoothedRight + (smoothedRight - previousSmoothedRight) * fraction;
         double response = previousVerticalResponse + (verticalResponse - previousVerticalResponse) * fraction;
         // Each clock is sampled on its own time base: the gait at the player's speed, the run-end and the jump at their
         // authored speed. See clockRate.
-        WeaponPose current = overlayLanding(poseOf(state, offset * clockRate(state), forward, right, response), offset,
-                state);
+        WeaponPose current = overlayLanding(poseOf(state, offsetInTick * clockRate(state), forward, right, response),
+                offsetInTick, state);
         if (outgoingState == null || transitionDuration <= 0.0) {
             return current;
         }
         WeaponPose outgoing = overlayLanding(
-                poseOf(outgoingState, offset * clockRate(outgoingState), forward, right, response), offset, outgoingState);
+                poseOf(outgoingState, offsetInTick * clockRate(outgoingState), forward, right, response), offsetInTick,
+                outgoingState);
+        if (transitionFrozenPose != null) {
+            outgoing = transitionFrozenPose;
+        }
         if (outgoing == null || outgoing.isEmpty()) {
             return current;
         }
         if (current == null) {
             return outgoing;
         }
-        double elapsed = Math.max(0.0, transitionElapsed + offset);
+        double elapsed = Math.max(0.0, transitionElapsed + offsetInTick);
         float blend = (float) AnimationBlending.smoothstep(elapsed / transitionDuration);
         return WeaponPoseBlend.blend(outgoing, current, blend);
     }
@@ -1109,16 +1344,51 @@ public final class MovementLayer {
         }
         if (time < LAND_ENTER_SECONDS) {
             // Ease in from the pose the jump ended on: the first frame of the clip is never shown as a step, so neither a
-            // short hop nor a long fall can end with the weapon suddenly moving.
+            // short hop nor a long fall can end with the weapon suddenly moving. The entry pose is the airborne pose even
+            // when the current ground pose is the idle base - the release below is what must settle onto the ground pose,
+            // not the entry.
+            WeaponPose enterFrom = landEntryPose != null && !landEntryPose.isEmpty() ? landEntryPose : current;
             float enter = (float) AnimationBlending.smoothstep(time / LAND_ENTER_SECONDS);
-            return WeaponPoseBlend.blend(current, landing, enter);
+            return WeaponPoseBlend.blend(keepChannelsOf(enterFrom, landing), landing, enter);
         }
         if (progress <= releaseStart) {
             return landing;
         }
         double release = Math.max(1.0E-9, 1.0 - releaseStart);
         float blend = (float) AnimationBlending.smoothstep(Math.min(1.0, (progress - releaseStart) / release));
-        return WeaponPoseBlend.blend(landing, current, blend);
+        return WeaponPoseBlend.blend(landing, keepChannelsOf(current, landing), blend);
+    }
+
+    /**
+     * Restricts a pose to the bones the landing clip animates.
+     *
+     * <p>The landing reaction is an overlay: the shipped landing clips animate {@code base} only and leave the hands, the
+     * {@code ads_offset} bone and the bolt to the weapon's own clip. Blending the reaction against a <em>whole</em> ground
+     * pose materialises every one of those channels in the layer's result, and {@link WeaponPoseBlend#blend} fills a channel
+     * that one side does not animate with its identity value - so at the end of every landing the hand channels were briefly
+     * (0, 0, 0), the overlay applied that at full weight, and the arms twitched toward rest before sliding back to the idle
+     * pose. Keeping only the reaction's own bones means it can never touch a channel it does not animate: those keep coming
+     * from the base clip, exactly like every other overlay channel.</p>
+     *
+     * @param pose   the pose whose values the reaction has to settle onto, may be {@code null}
+     * @param landing the landing clip's sample, whose bone set defines what the reaction may animate
+     * @return the restricted pose, or {@code null} when the reaction shares no bone with it
+     */
+    private static WeaponPose keepChannelsOf(WeaponPose pose, WeaponPose landing) {
+        if (pose == null || landing == null) {
+            return pose;
+        }
+        Map<String, SampledBone> bones = new LinkedHashMap<>();
+        for (Map.Entry<String, SampledBone> entry : landing.bones().entrySet()) {
+            SampledBone bone = pose.bone(entry.getKey());
+            if (bone != null) {
+                bones.put(entry.getKey(), bone);
+            }
+        }
+        if (bones.isEmpty()) {
+            return null;
+        }
+        return new WeaponPose(pose.animationName(), pose.timeSeconds(), bones, pose.issues());
     }
 
     /**
@@ -1293,7 +1563,8 @@ public final class MovementLayer {
             // authored for a whole jump and would otherwise hold the weapon above its gait for the entire airborne period.
             // The player's own vertical velocity decides how much of it is real: full while rising, none at the apex and
             // while falling. See JUMP_TAKEOFF_SPEED.
-            WeaponPose carry = sprinting ? sprintCarry() : walkingCarry(forward, right);
+            WeaponPose carry = sprinting ? sprintCarry()
+                    : standingAirborne && frozenPose != null ? frozenPose : walkingCarry(forward, right);
             if (carry == null || response >= 1.0) {
                 return jump;
             }
@@ -1303,6 +1574,9 @@ public final class MovementLayer {
         WeaponPose authored = has(legacy) ? sample(legacy, airTime + clockOffset) : null;
         if (authored != null) {
             return authored;
+        }
+        if (standingAirborne && frozenPose != null) {
+            return frozenPose;
         }
         return sprinting ? sprintCarry() : walkingCarry(forward, right);
     }
@@ -1603,8 +1877,12 @@ public final class MovementLayer {
         return verticalResponse;
     }
 
-    /**
-     * @return the layer's fade weight as this tick resolved it, in {@code [0, 1]}; the renderer uses
+    /** @return the landing reaction clip that is active, or {@code null}; used by the focused landing tests. */
+    String activeLandingClip() {
+        return landClip;
+    }
+
+    /** @return the layer's fade weight as this tick resolved it, in {@code [0, 1]}; the renderer uses
      *         {@link #weightAt(double)} so the fade is evaluated at the frame's own timestamp
      */
     public float weight() {

@@ -37,11 +37,12 @@ public final class WeaponCompatibilityProtocol {
      * The protocol version reported to NeoForge's channel negotiation.
      *
      * <p>Bumped to {@code 2} by Milestone 10Q, which added the trigger, trigger-result, fire-mode and fire-mode-result
-     * payload types. NeoForge refuses a connection whose channel version differs, so an older client is told it is
-     * incompatible instead of silently failing to receive those payloads. The value is independent of the
-     * gameplay-definition digest, which continues to be computed from the weapon definitions themselves.</p>
+     * payload types, and to {@code 3} by the recoil-previewer authorization request/result pair. NeoForge refuses a
+     * connection whose channel version differs, so an older client is told it is incompatible instead of silently failing
+     * to receive those payloads. The value is independent of the gameplay-definition digest, which continues to be computed
+     * from the weapon definitions themselves.</p>
      */
-    public static final String PROTOCOL_VERSION = "2";
+    public static final String PROTOCOL_VERSION = "3";
 
     /** The id of the configuration task both loaders add. */
     public static final Identifier TASK_ID =

@@ -26,8 +26,8 @@ class WeaponPoseBlendTest {
 
     @Test
     void theTwoEndsAreReproducedExactly() {
-        WeaponPose from = pose("from", bone("root", new Vec3(0.0F, 40.0F, 0.0F), null, null));
-        WeaponPose to = pose("to", bone("root", new Vec3(0.0F, -40.0F, 0.0F), null, null));
+        WeaponPose from = pose("from", bone("base", new Vec3(0.0F, 40.0F, 0.0F), null, null));
+        WeaponPose to = pose("to", bone("base", new Vec3(0.0F, -40.0F, 0.0F), null, null));
 
         assertSame(from, WeaponPoseBlend.blend(from, to, 0.0F), "weight zero is the outgoing pose itself");
         assertSame(to, WeaponPoseBlend.blend(from, to, 1.0F), "weight one is the incoming pose itself");
@@ -37,7 +37,7 @@ class WeaponPoseBlendTest {
 
     @Test
     void aNullOrEmptySideIsHandledWithoutInventingData() {
-        WeaponPose pose = pose("only", bone("root", new Vec3(0.0F, 30.0F, 0.0F), null, null));
+        WeaponPose pose = pose("only", bone("base", new Vec3(0.0F, 30.0F, 0.0F), null, null));
 
         assertSame(pose, WeaponPoseBlend.blend(null, pose, 0.5F), "nothing to fade from means the target is returned");
         assertSame(pose, WeaponPoseBlend.blend(WeaponPose.NONE, pose, 0.0F));
@@ -45,7 +45,7 @@ class WeaponPoseBlendTest {
 
         // Fading towards nothing is fading towards the authored pose: the animated deltas shrink to identity.
         WeaponPose fading = WeaponPoseBlend.blend(pose, null, 0.5F);
-        SampledBone root = fading.bone("root");
+        SampledBone root = fading.bone("base");
         assertNotNull(root);
         assertEquals(15.0, root.rotation().y(), 1.0E-4, "half way to the authored zero rotation");
         assertEquals(0.0, root.position().y(), 1.0E-4);
@@ -54,10 +54,10 @@ class WeaponPoseBlendTest {
 
     @Test
     void positionAndScaleAreInterpolatedComponentWise() {
-        WeaponPose from = pose("from", bone("root", null, new Vec3(0.0F, 0.0F, 0.0F), new Vec3(1.0F, 1.0F, 1.0F)));
-        WeaponPose to = pose("to", bone("root", null, new Vec3(2.0F, 4.0F, -6.0F), new Vec3(0.0F, 0.5F, 2.0F)));
+        WeaponPose from = pose("from", bone("base", null, new Vec3(0.0F, 0.0F, 0.0F), new Vec3(1.0F, 1.0F, 1.0F)));
+        WeaponPose to = pose("to", bone("base", null, new Vec3(2.0F, 4.0F, -6.0F), new Vec3(0.0F, 0.5F, 2.0F)));
 
-        SampledBone middle = WeaponPoseBlend.blend(from, to, 0.25F).bone("root");
+        SampledBone middle = WeaponPoseBlend.blend(from, to, 0.25F).bone("base");
         assertNotNull(middle);
         assertEquals(0.5, middle.position().x(), 1.0E-4);
         assertEquals(1.0, middle.position().y(), 1.0E-4);
@@ -125,10 +125,10 @@ class WeaponPoseBlendTest {
     @Test
     void aBoneOnlyOneSideAnimatesFadesAgainstTheAuthoredTransform() {
         WeaponPose from = pose("from",
-                bone("root", new Vec3(0.0F, 60.0F, 0.0F), new Vec3(0.0F, 4.0F, 0.0F), null),
+                bone("base", new Vec3(0.0F, 60.0F, 0.0F), new Vec3(0.0F, 4.0F, 0.0F), null),
                 bone("only_in_from", new Vec3(0.0F, 20.0F, 0.0F), null, null));
         WeaponPose to = pose("to",
-                bone("root", new Vec3(0.0F, 90.0F, 0.0F), null, null),
+                bone("base", new Vec3(0.0F, 90.0F, 0.0F), null, null),
                 bone("only_in_to", new Vec3(0.0F, -20.0F, 0.0F), null, null));
 
         WeaponPose middle = WeaponPoseBlend.blend(from, to, 0.5F);
@@ -142,7 +142,7 @@ class WeaponPoseBlendTest {
         assertNotNull(entering);
         assertEquals(-10.0, entering.rotation().y(), 0.5);
 
-        SampledBone root = middle.bone("root");
+        SampledBone root = middle.bone("base");
         assertNotNull(root);
         assertEquals(75.0, root.rotation().y(), 0.5);
         assertEquals(2.0, root.position().y(), 1.0E-4, "a channel the target omits fades towards no offset");
@@ -151,10 +151,10 @@ class WeaponPoseBlendTest {
 
     @Test
     void theBlendKeepsTheTargetIdentityAndItsIssues() {
-        SamplingIssue issue = SamplingIssue.unsupportedInterpolation("root", ChannelKind.ROTATION, "step");
-        WeaponPose from = pose("from", bone("root", new Vec3(0.0F, 10.0F, 0.0F), null, null));
+        SamplingIssue issue = SamplingIssue.unsupportedInterpolation("base", ChannelKind.ROTATION, "step");
+        WeaponPose from = pose("from", bone("base", new Vec3(0.0F, 10.0F, 0.0F), null, null));
         WeaponPose to = new WeaponPose("target", 0.75,
-                Map.of("root", bone("root", new Vec3(0.0F, 20.0F, 0.0F), null, null)), List.of(issue));
+                Map.of("base", bone("base", new Vec3(0.0F, 20.0F, 0.0F), null, null)), List.of(issue));
 
         WeaponPose middle = WeaponPoseBlend.blend(from, to, 0.5F);
         assertEquals("target", middle.animationName());
@@ -166,10 +166,10 @@ class WeaponPoseBlendTest {
     @Test
     void anIdenticalRotationIsReusedInsteadOfReDerived() {
         Vec3 rotation = new Vec3(3.0F, -7.0F, 11.0F);
-        WeaponPose from = pose("from", bone("root", rotation, null, null));
-        WeaponPose to = pose("to", bone("root", rotation, null, null));
+        WeaponPose from = pose("from", bone("base", rotation, null, null));
+        WeaponPose to = pose("to", bone("base", rotation, null, null));
 
-        SampledBone blended = WeaponPoseBlend.blend(from, to, 0.5F).bone("root");
+        SampledBone blended = WeaponPoseBlend.blend(from, to, 0.5F).bone("base");
         assertNotNull(blended);
         assertSame(rotation, blended.rotation(), "an unchanged rotation is not needlessly re-derived");
     }

@@ -1,20 +1,20 @@
 package com.arg_studios.arg_weaponry.fabric;
 
 import com.arg_studios.arg_weaponry.Constants;
-import com.arg_studios.arg_weaponry.client.animation.AnimationTester;
+import com.arg_studios.arg_weaponry.client.ClientWorldCleanup;
 import com.arg_studios.arg_weaponry.client.WeaponClientTick;
 import com.arg_studios.arg_weaponry.client.input.WeaponAimKey;
 import com.arg_studios.arg_weaponry.client.input.WeaponFireInput;
 import com.arg_studios.arg_weaponry.client.input.WeaponFireKey;
 import com.arg_studios.arg_weaponry.client.audio.WeaponHeldLifecycle;
 import com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera;
-import com.arg_studios.arg_weaponry.client.input.WeaponFireModeInput;
-import com.arg_studios.arg_weaponry.client.input.WeaponInspectInput;
 import com.arg_studios.arg_weaponry.client.input.WeaponInspectKey;
 import com.arg_studios.arg_weaponry.client.input.WeaponKeyCategory;
 import com.arg_studios.arg_weaponry.client.input.WeaponFireModeKey;
-import com.arg_studios.arg_weaponry.client.input.WeaponReloadInput;
 import com.arg_studios.arg_weaponry.client.input.WeaponReloadKey;
+import com.arg_studios.arg_weaponry.client.display.editor.DisplayEditorKey;
+import com.arg_studios.arg_weaponry.client.hud.editor.WeaponHudEditorKey;
+import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreview;
 import com.arg_studios.arg_weaponry.client.render.WeaponRenderer;
 import com.arg_studios.arg_weaponry.fabric.network.FabricWeaponNetworking;
 import net.fabricmc.api.ClientModInitializer;
@@ -36,8 +36,9 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
             Identifier.fromNamespaceAndPath(Constants.MOD_ID, "weapon_render_caches");
 
 
-    private static final KeyMapping ANIMATION_TESTER_KEY = new KeyMapping("key.arg_weaponry.animation_tester",
-            AnimationTester.SHORTCUT_KEY, WeaponKeyCategory.CATEGORY);
+    /** In-game sustained-recoil previewer; both loaders build the binding from the shared shortcut key. */
+    private static final KeyMapping RECOIL_PREVIEW_KEY = new KeyMapping("key.arg_weaponry.recoil_preview",
+            RecoilPreview.SHORTCUT_KEY, WeaponKeyCategory.CATEGORY);
 
     @Override
     public void onInitializeClient() {
@@ -48,25 +49,38 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
                 .registerReloadListener(RELOAD_LISTENER_ID, new WeaponCacheReloadListener());
 
         // Client half of the weapon handshake and firing: the receiver that answers the server's manifest, the
-        // receiver that animates accepted shots, and the reset of the client-side firing state between worlds.
+        // receiver that animates accepted shots, and the reset of every world-scoped client object between worlds.
         FabricWeaponNetworking.registerClient();
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            WeaponFireInput.reset();
-            WeaponReloadInput.reset();
-            WeaponFireModeInput.reset();
-            WeaponInspectInput.reset();
-            WeaponHeldLifecycle.reset();
-            // [DrawHolster hook] Forgets the local equip windows, the pending switch and the first-draw guard.
-            com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.clearClient();
-            FirstPersonCamera.reset();
-            WeaponClientTick.reset();
-        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientWorldCleanup.onWorldUnload());
+
+        // Bullet-hole decals are world-space geometry. Fabric's collect-submits phase exposes the same level render
+        // state, submit collector and pose stack the NeoForge custom-geometry event does, so both loaders call the same
+        // shared renderer.
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.COLLECT_SUBMITS.register(context ->
+                com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleDecals.submit(context.levelState(),
+                        context.submitNodeCollector(), context.poseStack()));
 
         // Firing and aiming get their own rebindable bindings under the ARG Weaponry category. Firing drives the existing
         // 10Q trigger protocol (press, hold and release), aiming is hold-to-aim; vanilla's attack and use actions are
         // suppressed by the shared client mixins while a weapon is held, so a click is never processed twice.
         KeyMappingHelper.registerKeyMapping(WeaponFireKey.KEY);
         KeyMappingHelper.registerKeyMapping(WeaponAimKey.KEY);
+
+        // The sustained-recoil previewer is a developer view but has no gameplay effect unless its own screen is open, so
+        // its binding is always present and both loaders register the same shortcut.
+        KeyMappingHelper.registerKeyMapping(RECOIL_PREVIEW_KEY);
+        // The weapon display editor uses the same pattern: its own rebindable binding, Ctrl+Alt gated, and the editor still
+        // checks the server's authorization before it opens.
+        KeyMappingHelper.registerKeyMapping(DisplayEditorKey.KEY);
+        KeyMappingHelper.registerKeyMapping(WeaponHudEditorKey.KEY);
+        KeyMappingHelper.registerKeyMapping(WeaponHudEditorKey.PAN_KEY);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (RECOIL_PREVIEW_KEY.consumeClick()) {
+                RecoilPreview.instance().openScreenFromShortcut();
+            }
+            DisplayEditorKey.handleQueuedPresses();
+            WeaponHudEditorKey.handleQueuedPresses();
+        });
 
         // Reloading input: the R binding is always registered, and its queued presses are drained once per
         // client tick so holding the key cannot repeat a request.
@@ -96,16 +110,6 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
             WeaponClientTick.tick(client);
         });
 
-        if (AnimationTester.instance().isEnabled()) {
-            KeyMappingHelper.registerKeyMapping(ANIMATION_TESTER_KEY);
-            ClientTickEvents.END_CLIENT_TICK.register(client -> {
-                while (ANIMATION_TESTER_KEY.consumeClick()) {
-                    AnimationTester.instance().openScreenFromShortcut();
-                }
-            });
-            Constants.LOG.info("[ARG] Development animation tester enabled (shortcut: Ctrl + Alt + J while holding "
-                    + "a weapon)");
-        }
     }
 
     /**
@@ -128,4 +132,5 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
             WeaponRenderer.invalidateCaches();
         }
     }
+
 }

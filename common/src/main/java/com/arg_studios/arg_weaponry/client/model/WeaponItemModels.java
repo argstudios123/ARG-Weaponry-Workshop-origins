@@ -22,9 +22,9 @@ import java.util.WeakHashMap;
  * missing-model placeholder.</p>
  *
  * <p>Instead of asking creators to ship files in our namespace, the client routes those ids to
- * {@link WeaponStaticItemModel}: in every world context - another player's hands, the ground, an item frame, a shelf, a
+ * {@link WeaponStaticItemModel}: in every static context - another player's hands, the GUI, the ground, a worn head slot, an item frame, a shelf, a
  * container - it draws the weapon's own Bedrock geometry with the display transform its pack authored, and it keeps the flat
- * icon for the GUI and for any weapon whose display configuration cannot be resolved. The animated first-person renderer is
+ * icon only for the first-person contexts and any weapon whose display configuration cannot be resolved. The animated first-person renderer is
  * completely separate: it never goes through the item-model system.</p>
  *
  * <h2>Why a baked model is not a reason to keep the baked model</h2>

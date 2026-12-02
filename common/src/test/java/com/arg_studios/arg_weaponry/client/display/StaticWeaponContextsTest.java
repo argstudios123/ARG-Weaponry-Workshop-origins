@@ -23,10 +23,22 @@ class StaticWeaponContextsTest {
     void theWorldContextsRenderStatically() {
         assertTrue(StaticWeaponContexts.rendersStatically("thirdperson_righthand"));
         assertTrue(StaticWeaponContexts.rendersStatically("thirdperson_lefthand"));
+        assertFalse(StaticWeaponContexts.rendersStatically("gui"), "the inventory keeps the 2D slot icon");
         assertTrue(StaticWeaponContexts.rendersStatically("ground"), "a dropped item and an item entity");
+        assertTrue(StaticWeaponContexts.rendersStatically("head"), "a worn head-slot model uses its authored head transform");
         assertTrue(StaticWeaponContexts.rendersStatically("fixed"), "an item frame and a shelf-mounted item");
         assertTrue(StaticWeaponContexts.rendersStatically("on_shelf"));
         assertTrue(StaticWeaponContexts.rendersStatically("none"), "a container that draws an item without a context");
+    }
+
+    @Test
+    void theGuiUsesTheSlotIconAndIgnoresItsAuthoredTransform() {
+        assertTrue(StaticWeaponContexts.usesSlotIcon("gui"));
+        assertTrue(StaticWeaponContexts.ignoresAuthoredTransform("gui"),
+                "display_views.gui is stored but must never be applied to a weapon model");
+        assertFalse(StaticWeaponContexts.usesSlotIcon("thirdperson_righthand"));
+        assertFalse(StaticWeaponContexts.ignoresAuthoredTransform("thirdperson_righthand"));
+        assertFalse(StaticWeaponContexts.ignoresAuthoredTransform(null));
     }
 
     @Test
@@ -39,9 +51,9 @@ class StaticWeaponContextsTest {
     }
 
     @Test
-    void theGuiKeepsItsExistingRendering() {
-        assertFalse(StaticWeaponContexts.rendersStatically("gui"),
-                "the inventory keeps the item model the pack provides, or the built-in placeholder");
+    void theHeadUsesTheStaticDisplayTransform() {
+        assertTrue(StaticWeaponContexts.rendersStatically("head"));
+        assertFalse(StaticWeaponContexts.usesSlotIcon("head"));
     }
 
     @Test

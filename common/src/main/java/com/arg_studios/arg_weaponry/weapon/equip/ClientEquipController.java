@@ -250,7 +250,7 @@ final class ClientEquipController {
         boolean firstDraw = FirstDrawFlag.shouldUseFirstDraw(stack, slot, itemId);
         List<EquipAnimationResolver.Selection> candidates =
                 EquipAnimationResolver.drawCandidates(definition, ammoCount, firstDraw);
-        EquipAnimationResolver.Selection played = playFirst(candidates);
+        EquipAnimationResolver.Selection played = playFirst(candidates, true);
         EquipAnimationResolver.Selection chosen = played != null ? played
                 : candidates.isEmpty() ? null : candidates.get(0);
         if (chosen == null) {
@@ -275,10 +275,11 @@ final class ClientEquipController {
      * @param candidates the ordered candidates
      * @return the clip that started, or {@code null} when none could
      */
-    private static EquipAnimationResolver.Selection playFirst(List<EquipAnimationResolver.Selection> candidates) {
+    private static EquipAnimationResolver.Selection playFirst(List<EquipAnimationResolver.Selection> candidates,
+                                                              boolean drawing) {
         for (EquipAnimationResolver.Selection candidate : candidates) {
             if (WeaponViewControllers.instance().playEquipAnimation(InteractionHand.MAIN_HAND, candidate.clip(),
-                    candidate.durationSeconds())) {
+                    candidate.durationSeconds(), drawing)) {
                 return candidate;
             }
         }
@@ -352,7 +353,7 @@ final class ClientEquipController {
 
         int ammoCount = weapon.animationAmmoCount(stack);
         EquipAnimationResolver.Selection played = playFirst(
-                EquipAnimationResolver.holsterCandidates(definition, ammoCount));
+                EquipAnimationResolver.holsterCandidates(definition, ammoCount), false);
         if (played == null) {
             // The animation resource can provide none of the declared holster clips, so delaying the switch would leave the
             // player looking at a static weapon. Vanilla performs the switch instead, and the incoming weapon's draw (and the

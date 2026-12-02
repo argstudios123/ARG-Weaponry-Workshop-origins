@@ -71,10 +71,12 @@ public final class WeaponViewControllers {
      */
     public synchronized void tickHeldWeapons() {
         Minecraft minecraft = Minecraft.getInstance();
-        // The sprint restriction and the animation-side suppression read the same intent rule: a held aim during a
-        // temporary refusal (reload, inspect, draw) must not let a run clip play even though normal ADS is paused.
+        // The animation layers receive the aim <em>intent</em>: a held aim during a temporary refusal (reload, inspect,
+        // draw) must still select the aiming walk and must not let a run clip play. It must not receive "a reload is
+        // running" as aiming, which is a different fact and was what made a hip reload aim its gait. Sprint suppression
+        // still uses its own complete rule (aim + reload + inspect).
         WeaponHandoffManager.instance().clientTick(minecraft,
-                com.arg_studios.arg_weaponry.client.aiming.WeaponAiming.blocksSprint());
+                com.arg_studios.arg_weaponry.client.aiming.WeaponAiming.isAimIntent());
         LocalPlayer player = minecraft.player;
         if (player == null) {
             FirstPersonCamera.clear();
@@ -161,18 +163,6 @@ public final class WeaponViewControllers {
     }
 
     /**
-     * Ends the inspection animation of one hand and returns playback to idle.
-     *
-     * @param hand the hand whose inspection ended
-     */
-    public synchronized void finishInspectAnimation(InteractionHand hand) {
-        VisualWeapon weapon = VisualWeapons.instance().active(hand);
-        if (weapon != null) {
-            weapon.animator().finishInspect(weapon.pack(), weapon.definition());
-        }
-    }
-
-    /**
      * Starts a draw or holster clip on the active visual weapon.
      *
      * <p>Kept for the legacy call path only: the handoff subsystem starts its own clips through its visuals port, because it
@@ -181,12 +171,18 @@ public final class WeaponViewControllers {
      * @param hand            the hand whose weapon is being drawn or holstered
      * @param animation       the declared clip name
      * @param durationSeconds the authored window
+     * @param drawing         whether this is a draw ({@code true}) or a holster ({@code false}), which selects the matching
+     *                        permission set
      * @return {@code true} when the clip started
      */
-    public synchronized boolean playEquipAnimation(InteractionHand hand, String animation, double durationSeconds) {
+    public synchronized boolean playEquipAnimation(InteractionHand hand, String animation, double durationSeconds,
+                                                   boolean drawing) {
         VisualWeapon weapon = VisualWeapons.instance().active(hand);
         return weapon != null
-                && weapon.animator().playEquip(weapon.pack(), weapon.definition(), animation, durationSeconds);
+                && (drawing
+                        ? weapon.animator().playEquip(weapon.pack(), weapon.definition(), animation, durationSeconds)
+                        : weapon.animator().playHolster(weapon.pack(), weapon.definition(), animation,
+                                durationSeconds));
     }
 
     /**

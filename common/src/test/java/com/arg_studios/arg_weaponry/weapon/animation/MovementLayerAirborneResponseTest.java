@@ -38,7 +38,7 @@ class MovementLayerAirborneResponseTest {
         MovementLayer layer = jumpingLayer();
         feed(layer, new MovementState(1.0, 0.0, false), 16);
 
-        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 2);
+        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 3);
 
         double risen = rootY(layer);
         assertTrue(risen > 0.5,
@@ -51,7 +51,7 @@ class MovementLayerAirborneResponseTest {
     void atTheApexTheWeaponSettlesBackOntoItsGait() {
         MovementLayer layer = jumpingLayer();
         feed(layer, new MovementState(1.0, 0.0, false), 16);
-        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 2);
+        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 3);
         assertTrue(rootY(layer) > 0.5, "the take-off reaction is visible first");
 
         // The apex: off the ground, but no vertical movement. The authored hold must not keep the weapon lifted.
@@ -68,7 +68,7 @@ class MovementLayerAirborneResponseTest {
     void fallingDoesNotLiftTheWeaponOnItsOwn() {
         MovementLayer layer = jumpingLayer();
         feed(layer, new MovementState(1.0, 0.0, false), 16);
-        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 2);
+        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 3);
 
         feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, -0.6), 8);
 
@@ -81,7 +81,7 @@ class MovementLayerAirborneResponseTest {
     void theLandingReactionIsEasedInAndItsVerticalKickIsScaled() {
         MovementLayer layer = jumpingLayer();
         feed(layer, new MovementState(1.0, 0.0, false), 16);
-        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 2);
+        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 3);
         feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.0), 6);
 
         // Touch down. The authored land clip opens at +2 units (it was written to continue the airborne hold); the first
@@ -97,7 +97,7 @@ class MovementLayerAirborneResponseTest {
     void touchingDownAlwaysStopsTheAirborneClock() {
         MovementLayer layer = jumpingLayer();
         feed(layer, new MovementState(1.0, 0.0, false), 16);
-        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 2);
+        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 3);
 
         // Sprint intent with only a lateral input: every walking rule refuses a sprint intent and the prepare-run rule
         // needs a forward input, so before the touch-down safety net the machine stayed in OFF_GROUND on the ground.
@@ -117,8 +117,8 @@ class MovementLayerAirborneResponseTest {
 
     private static double rootY(MovementLayer layer) {
         WeaponPose pose = layer.pose(0.0);
-        assertTrue(pose != null && pose.bone("root") != null, "the layer must render a root pose");
-        return pose.bone("root").position().y();
+        assertTrue(pose != null && pose.bone("base") != null, "the layer must render a root pose");
+        return pose.bone("base").position().y();
     }
 
     /** Feeds the layer a number of ticks of one movement state. */
@@ -144,8 +144,8 @@ class MovementLayerAirborneResponseTest {
     }
 
     private static BedrockAnimation constant(String name, double length, Vec3 position) {
-        return new BedrockAnimation(name, length, LoopMode.LOOP, Map.of("root",
-                new BoneAnimation("root", null, AnimationChannel.Constant.ofVector(position), null)));
+        return new BedrockAnimation(name, length, LoopMode.LOOP, Map.of("base",
+                new BoneAnimation("base", null, AnimationChannel.Constant.ofVector(position), null)));
     }
 
     /** A take-off that rises to two units over the first half of the clip and holds them. */
@@ -154,8 +154,8 @@ class MovementLayerAirborneResponseTest {
                 Keyframe.plain(0.0, new Vec3(0.0F, 0.0F, 0.0F)),
                 Keyframe.plain(length * 0.5, new Vec3(0.0F, 2.0F, 0.0F)),
                 Keyframe.plain(length, new Vec3(0.0F, 2.0F, 0.0F))));
-        return new BedrockAnimation(name, length, null, Map.of("root",
-                new BoneAnimation("root", null, position, null)));
+        return new BedrockAnimation(name, length, null, Map.of("base",
+                new BoneAnimation("base", null, position, null)));
     }
 
     /** The authored landing shape: starts high, dips below the gait, then returns to it. */
@@ -164,7 +164,7 @@ class MovementLayerAirborneResponseTest {
                 Keyframe.plain(0.0, new Vec3(0.0F, 2.0F, 0.0F)),
                 Keyframe.plain(length * 0.5, new Vec3(0.0F, -2.0F, 0.0F)),
                 Keyframe.plain(length, new Vec3(0.0F, 0.0F, 0.0F))));
-        return new BedrockAnimation(name, length, null, Map.of("root",
-                new BoneAnimation("root", null, position, null)));
+        return new BedrockAnimation(name, length, null, Map.of("base",
+                new BoneAnimation("base", null, position, null)));
     }
 }

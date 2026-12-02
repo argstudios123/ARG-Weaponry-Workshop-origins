@@ -175,10 +175,10 @@ class WeaponDefinitionParserDrawSelectionTest {
     @Test
     void theShippedWeaponDefinitionStillParsesAndSelectsItsConfiguredClips() throws Exception {
         JsonObject root = shippedWeapon("assets/arg_weaponry/weapon_packs/arg_default_pack/assets/arg_pack/"
-                + "weapons_registry/weapons/dmrs/m100_dmr.json");
+                + "weapons_registry/weapons/dmrs/ak74m.json");
         ValidationReport report = new ValidationReport();
         WeaponDefinitionParser parser = new WeaponDefinitionParser("arg_pack",
-                "weapons/dmrs/m100_dmr.json", new ResourceId("arg_pack", "weapons/dmrs/m100_dmr"), report);
+                "weapons/dmrs/ak74m.json", new ResourceId("arg_pack", "weapons/dmrs/m100_dmr"), report);
 
         List<WeaponDefinition.DrawSelection> draws = parser.readDrawSelections(root);
 

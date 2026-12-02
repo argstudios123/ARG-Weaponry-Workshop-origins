@@ -1,20 +1,20 @@
 package com.arg_studios.arg_weaponry.neoforge;
 
 import com.arg_studios.arg_weaponry.Constants;
-import com.arg_studios.arg_weaponry.client.animation.AnimationTester;
+import com.arg_studios.arg_weaponry.client.ClientWorldCleanup;
 import com.arg_studios.arg_weaponry.client.WeaponClientTick;
 import com.arg_studios.arg_weaponry.client.input.WeaponAimKey;
 import com.arg_studios.arg_weaponry.client.input.WeaponFireInput;
 import com.arg_studios.arg_weaponry.client.input.WeaponFireKey;
 import com.arg_studios.arg_weaponry.client.audio.WeaponHeldLifecycle;
 import com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera;
-import com.arg_studios.arg_weaponry.client.input.WeaponFireModeInput;
-import com.arg_studios.arg_weaponry.client.input.WeaponInspectInput;
 import com.arg_studios.arg_weaponry.client.input.WeaponInspectKey;
 import com.arg_studios.arg_weaponry.client.input.WeaponKeyCategory;
 import com.arg_studios.arg_weaponry.client.input.WeaponFireModeKey;
-import com.arg_studios.arg_weaponry.client.input.WeaponReloadInput;
 import com.arg_studios.arg_weaponry.client.input.WeaponReloadKey;
+import com.arg_studios.arg_weaponry.client.display.editor.DisplayEditorKey;
+import com.arg_studios.arg_weaponry.client.hud.editor.WeaponHudEditorKey;
+import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreview;
 import com.arg_studios.arg_weaponry.client.render.WeaponRenderer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
@@ -25,6 +25,7 @@ import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
@@ -40,15 +41,9 @@ public final class NeoForgeClientSetup {
     public static final Identifier RELOAD_LISTENER_ID =
             Identifier.fromNamespaceAndPath(Constants.MOD_ID, "weapon_render_caches");
 
-    /**
-     * Development-only key that opens the animation tester; registered only when the tester is enabled.
-     *
-     * <p>The shortcut is <strong>Ctrl + Alt + J</strong>: this mapping supplies the J and
-     * {@link AnimationTester#openScreenFromShortcut()} requires Ctrl and Alt to be held. Both loaders build the
-     * binding from {@link AnimationTester#SHORTCUT_KEY}, so the key cannot drift between them.</p>
-     */
-    private static final KeyMapping ANIMATION_TESTER_KEY = new KeyMapping("key.arg_weaponry.animation_tester",
-            AnimationTester.SHORTCUT_KEY, WeaponKeyCategory.CATEGORY);
+    /** In-game sustained-recoil previewer; both loaders build the binding from the shared shortcut key. */
+    private static final KeyMapping RECOIL_PREVIEW_KEY = new KeyMapping("key.arg_weaponry.recoil_preview",
+            RecoilPreview.SHORTCUT_KEY, WeaponKeyCategory.CATEGORY);
 
     private NeoForgeClientSetup() {
     }
@@ -61,13 +56,11 @@ public final class NeoForgeClientSetup {
     public static void register(IEventBus modEventBus) {
         modEventBus.addListener(NeoForgeClientSetup::onAddReloadListeners);
         NeoForge.EVENT_BUS.addListener(NeoForgeClientSetup::onLoggingOut);
-        // Reloading input is always registered; the development tester only adds its own binding.
         modEventBus.addListener(NeoForgeClientSetup::onRegisterKeyMappings);
         NeoForge.EVENT_BUS.addListener(NeoForgeClientSetup::onClientTick);
-        if (AnimationTester.instance().isEnabled()) {
-            Constants.LOG.info("[ARG] Development animation tester enabled (shortcut: Ctrl + Alt + J while holding "
-                    + "a weapon)");
-        }
+        // Bullet-hole decals are world-space geometry; they are submitted once per frame from the same event other
+        // world renderers use, never from an entity renderer.
+        NeoForge.EVENT_BUS.addListener(NeoForgeClientSetup::onSubmitCustomGeometry);
     }
 
     private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
@@ -83,9 +76,11 @@ public final class NeoForgeClientSetup {
         // weapon is held, so one click can never be processed by two paths.
         event.register(WeaponFireKey.KEY);
         event.register(WeaponAimKey.KEY);
-        if (AnimationTester.instance().isEnabled()) {
-            event.register(ANIMATION_TESTER_KEY);
-        }
+        // The previewer binding is always registered: the tool only takes over while its own screen is open.
+        event.register(RECOIL_PREVIEW_KEY);
+        event.register(DisplayEditorKey.KEY);
+        event.register(WeaponHudEditorKey.KEY);
+        event.register(WeaponHudEditorKey.PAN_KEY);
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
@@ -102,11 +97,21 @@ public final class NeoForgeClientSetup {
         // The shared tick: held-weapon animation timelines, the camera-bone transform, the aim transition, recoil recovery
         // and the fire key's edges. Fabric calls the same method from its own client tick.
         WeaponClientTick.tick(net.minecraft.client.Minecraft.getInstance());
-        if (AnimationTester.instance().isEnabled()) {
-            while (ANIMATION_TESTER_KEY.consumeClick()) {
-                AnimationTester.instance().openScreenFromShortcut();
-            }
+        while (RECOIL_PREVIEW_KEY.consumeClick()) {
+            RecoilPreview.instance().openScreenFromShortcut();
         }
+        DisplayEditorKey.handleQueuedPresses();
+        WeaponHudEditorKey.handleQueuedPresses();
+    }
+
+    /**
+     * Submits the visible bullet-hole decals into the level's custom-geometry phase.
+     *
+     * @param event the level custom-geometry event
+     */
+    private static void onSubmitCustomGeometry(SubmitCustomGeometryEvent event) {
+        com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleDecals.submit(event.getLevelRenderState(),
+                event.getSubmitNodeCollector(), event.getPoseStack());
     }
 
     /**
@@ -115,15 +120,7 @@ public final class NeoForgeClientSetup {
      * @param event the disconnect event
      */
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        WeaponFireInput.reset();
-        WeaponReloadInput.reset();
-        WeaponFireModeInput.reset();
-        WeaponInspectInput.reset();
-        WeaponHeldLifecycle.reset();
-        // [DrawHolster hook] Forgets the local equip windows, the pending switch and the first-draw guard.
-        com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.clearClient();
-        FirstPersonCamera.reset();
-        WeaponClientTick.reset();
+        ClientWorldCleanup.onWorldUnload();
     }
 
     private static void onAddReloadListeners(AddClientReloadListenersEvent event) {

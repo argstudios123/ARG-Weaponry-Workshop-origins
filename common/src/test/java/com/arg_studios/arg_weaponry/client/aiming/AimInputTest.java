@@ -147,4 +147,15 @@ class AimInputTest {
                 "and it does not re-latch when the inspection ends");
         assertTrue(input.update(true, true, AimBlockReason.NONE), "a new press latches it again");
     }
+    @Test
+    void anInspectionBlocksSprintingUntilItEnds() {
+        assertTrue(AimInput.blocksSprint(false, false, false, false, true),
+                "a running inspection must stop and refuse a sprint, even with no aim or reload involved");
+        assertFalse(AimInput.blocksSprint(false, false, false, false, false),
+                "once the inspection ends, sprinting is available again");
+        assertTrue(AimInput.blocksSprint(true, false, false, false, true));
+        assertTrue(AimInput.blocksSprint(false, false, true, false, true));
+    }
+
+
 }

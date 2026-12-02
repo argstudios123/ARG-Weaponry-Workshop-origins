@@ -41,14 +41,76 @@ class DisplayTransformMatrixTest {
 
     @Test
     void theRotationIsComposedZThenYThenX() {
+        // A one-axis rotation cannot tell the orders apart, so this pins a rotation where all three axes matter.
+        // Blockbench's display transform is T * Rz * Ry * Rx * S (the plugin pins display_base.rotation.order 'ZYX').
         Matrix4f matrix = DisplayTransformMatrix.of(new DisplayTransform(
-                Vec3.ZERO, new Vec3(0.0F, 90.0F, 0.0F), new Vec3(1.0F, 1.0F, 1.0F)));
+                Vec3.ZERO, new Vec3(90.0F, 90.0F, 0.0F), new Vec3(1.0F, 1.0F, 1.0F)));
 
-        // +X turned 90 degrees about Y points along -Z, the same convention the weapon geometry uses.
-        Vector3f point = matrix.transformPosition(new Vector3f(1.0F, 0.0F, 0.0F));
-        assertEquals(0.0F, point.x, 1.0E-6F);
+        // Rx(90) sends +Y to +Z, then Ry(90) sends +Z to +X. The other order would send it to -X.
+        Vector3f point = matrix.transformPosition(new Vector3f(0.0F, 1.0F, 0.0F));
+        assertEquals(1.0F, point.x, 1.0E-6F, "Rz * Ry * Rx, not Rx * Ry * Rz");
         assertEquals(0.0F, point.y, 1.0E-6F);
-        assertEquals(-1.0F, point.z, 1.0E-6F);
+        assertEquals(0.0F, point.z, 1.0E-6F);
+    }
+
+    @Test
+    void theRotationOrderMatchesTheBlockbenchPreviewOnAShippedContext() {
+        // The M100 DMR's on_shelf rotation is a three-axis value; reinterpreting it with vanilla's XYZ order would move the
+        // weapon substantially, and both matrices would still look plausible in isolation.
+        DisplayTransform transform = new DisplayTransform(Vec3.ZERO,
+                new Vec3(39.29F, -67.91F, 12.46F), new Vec3(1.0F, 1.0F, 1.0F));
+
+        // transformPosition mutates its argument, so every call gets its own probe.
+        Vector3f zyx = DisplayTransformMatrix.of(transform).transformPosition(new Vector3f(0.0F, 1.0F, 0.0F));
+
+        Matrix4f xyz = new Matrix4f()
+                .rotateX((float) Math.toRadians(39.29F))
+                .rotateY((float) Math.toRadians(-67.91F))
+                .rotateZ((float) Math.toRadians(12.46F));
+        Vector3f other = xyz.transformPosition(new Vector3f(0.0F, 1.0F, 0.0F));
+
+        assertEquals(-0.7399F, zyx.x, 1.0E-3F, "ZYX result X");
+        assertEquals(0.6291F, zyx.y, 1.0E-3F, "ZYX result Y");
+        assertEquals(0.2381F, zyx.z, 1.0E-3F, "ZYX result Z");
+        assertTrue(distance(zyx, other) > 0.1F,
+                "the two orders must actually differ on this value, otherwise the test proves nothing");
+    }
+
+    private static float distance(Vector3f left, Vector3f right) {
+        float dx = left.x - right.x;
+        float dy = left.y - right.y;
+        float dz = left.z - right.z;
+        return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    @Test
+    void authoredScalesStayProportional() {
+        for (float scale : new float[]{0.25F, 0.6F, 1.0F}) {
+            Matrix4f matrix = DisplayTransformMatrix.of(new DisplayTransform(
+                    Vec3.ZERO, Vec3.ZERO, new Vec3(scale, scale, scale)));
+            Vector3f mapped = matrix.transformPosition(new Vector3f(16.0F, 0.0F, 0.0F));
+            assertEquals(16.0F * scale, mapped.x, 1.0E-6F, "authored scale " + scale + " is applied exactly once");
+        }
+    }
+
+    @Test
+    void leftHandAppliesTheVanillaAxisNegation() {
+        DisplayTransform transform = new DisplayTransform(
+                new Vec3(4.0F, 8.0F, -4.0F), new Vec3(10.0F, 20.0F, 30.0F),
+                new Vec3(0.5F, 0.5F, 0.5F));
+
+        Vector3f rightOrigin = DisplayTransformMatrix.of(transform).transformPosition(new Vector3f());
+        Vector3f leftOrigin = DisplayTransformMatrix.of(transform, true).transformPosition(new Vector3f());
+        assertEquals(-rightOrigin.x, leftOrigin.x, 1.0E-6F, "left-hand translation X is negated");
+        assertEquals(rightOrigin.y, leftOrigin.y, 1.0E-6F);
+        assertEquals(rightOrigin.z, leftOrigin.z, 1.0E-6F);
+
+        Matrix4f right = DisplayTransformMatrix.of(transform);
+        Matrix4f left = DisplayTransformMatrix.of(transform, true);
+        Vector3f rightPoint = right.transformPosition(new Vector3f(1.0F, 0.0F, 0.0F)).sub(rightOrigin, new Vector3f());
+        Vector3f leftPoint = left.transformPosition(new Vector3f(1.0F, 0.0F, 0.0F)).sub(leftOrigin, new Vector3f());
+        assertEquals(rightPoint.y, -leftPoint.y, 1.0E-6F, "left-hand Y rotation is negated");
+        assertEquals(rightPoint.z, -leftPoint.z, 1.0E-6F, "left-hand Z rotation is negated");
     }
 
     @Test

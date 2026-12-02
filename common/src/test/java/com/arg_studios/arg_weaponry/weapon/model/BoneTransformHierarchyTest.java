@@ -20,13 +20,13 @@ import org.junit.jupiter.api.Test;
 class BoneTransformHierarchyTest {
 
     // The shipped M100 DMR chain that carries the two arms.
-    private static final ModelBone ROOT = new ModelBone("root", null,
+    private static final ModelBone ROOT = new ModelBone("base", null,
             new Vec3(-0.55147F, 5.4375F, 6.0625F), Vec3.ZERO, List.of(), List.of());
-    private static final ModelBone RIGHT_ARM = new ModelBone("Right_arm_with_rifle", "root",
+    private static final ModelBone RIGHT_ARM = new ModelBone("Right_arm_with_rifle", "base",
             new Vec3(0.0F, 6.61624F, 6.57838F), Vec3.ZERO, List.of(), List.of());
     private static final ModelBone RIGHT_HAND = new ModelBone("right_hand", "Right_arm_with_rifle",
             new Vec3(-1.29676F, 1.28467F, 9.79183F), new Vec3(-87.4905F, 4.9952F, -179.7814F), List.of(), List.of());
-    private static final ModelBone MAGAZINE = new ModelBone("magazine_with_LH", "root",
+    private static final ModelBone MAGAZINE = new ModelBone("magazine_with_LH", "base",
             new Vec3(0.0F, 1.34375F, 3.28125F), Vec3.ZERO, List.of(), List.of());
     private static final ModelBone LEFT_HAND = new ModelBone("left_hand", "magazine_with_LH",
             new Vec3(1.7159F, 4.25175F, -5.82138F), new Vec3(-106.9144F, 53.3595F, 47.7684F), List.of(), List.of());
@@ -46,17 +46,17 @@ class BoneTransformHierarchyTest {
 
     @Test
     void anAnimatedParentChildChainMatchesBlockbench() {
-        ModelBone root = new ModelBone("root", null, new Vec3(1.0F, -2.0F, 3.0F), new Vec3(10.0F, -20.0F, 30.0F),
+        ModelBone root = new ModelBone("base", null, new Vec3(1.0F, -2.0F, 3.0F), new Vec3(10.0F, -20.0F, 30.0F),
                 List.of(), List.of());
-        ModelBone middle = new ModelBone("middle", "root", new Vec3(-4.0F, 5.0F, 6.0F),
+        ModelBone middle = new ModelBone("middle", "base", new Vec3(-4.0F, 5.0F, 6.0F),
                 new Vec3(0.0F, 15.0F, -25.0F), List.of(), List.of());
         ModelBone leaf = new ModelBone("leaf", "middle", new Vec3(2.5F, -3.5F, 1.5F),
                 new Vec3(40.0F, -50.0F, 60.0F), List.of(), List.of());
         List<ModelBone> chain = List.of(root, middle, leaf);
 
-        Map<String, Vec3> positions = Map.of("root", new Vec3(1.0F, 2.0F, -3.0F),
+        Map<String, Vec3> positions = Map.of("base", new Vec3(1.0F, 2.0F, -3.0F),
                 "leaf", new Vec3(-2.0F, 4.0F, 1.0F));
-        Map<String, Vec3> rotations = Map.of("root", new Vec3(5.0F, -10.0F, 15.0F),
+        Map<String, Vec3> rotations = Map.of("base", new Vec3(5.0F, -10.0F, 15.0F),
                 "middle", new Vec3(0.0F, 20.0F, 0.0F),
                 "leaf", new Vec3(30.0F, -40.0F, -10.0F));
         Map<String, Vec3> scales = Map.of("middle", new Vec3(1.0F, 1.0F, 1.0F),

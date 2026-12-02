@@ -43,9 +43,9 @@ class ReusableAnimationsTest {
         write(WALK_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
                   "anim.model.walk_forward": {"loop": true, "animation_length": 0.8,
-                    "bones": {"root": {"position": [0, 1, 0]}}},
+                    "bones": {"base": {"position": [0, 1, 0]}}},
                   "anim.shared.only": {"animation_length": 1.0,
-                    "bones": {"root": {"rotation": [0, 10, 0]}}}
+                    "bones": {"base": {"rotation": [0, 10, 0]}}}
                 }}
                 """);
         ContentPack pack = pack();
@@ -66,16 +66,16 @@ class ReusableAnimationsTest {
         write(WALK_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
                   "anim.shared.only": {"animation_length": 1.0,
-                    "bones": {"root": {"rotation": [0, 10, 0]}}},
-                  "anim.walk.only": {"animation_length": 1.0, "bones": {"root": {"position": [0, 1, 0]}}}
+                    "bones": {"base": {"rotation": [0, 10, 0]}}},
+                  "anim.walk.only": {"animation_length": 1.0, "bones": {"base": {"position": [0, 1, 0]}}}
                 }}
                 """);
         write(RUN_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
                   "anim.shared.only": {"animation_length": 1.0,
-                    "bones": {"root": {"rotation": [0, 99, 0]}}},
+                    "bones": {"base": {"rotation": [0, 99, 0]}}},
                   "anim.run.only": {"loop": true, "animation_length": 0.6,
-                    "bones": {"root": {"position": [0, 2, 0]}}}
+                    "bones": {"base": {"position": [0, 2, 0]}}}
                 }}
                 """);
         ContentPack pack = pack();
@@ -86,7 +86,7 @@ class ReusableAnimationsTest {
         assertNotNull(merged.animation("anim.walk.only"));
         assertNotNull(merged.animation("anim.run.only"));
         assertEquals(10.0F, ((AnimationChannel.Constant) merged.animation("anim.shared.only").bones()
-                .get("root").rotation()).value().y(), 1.0E-6,
+                .get("base").rotation()).value().y(), 1.0E-6,
                 "the first declared library wins a duplicate");
     }
 
@@ -96,8 +96,8 @@ class ReusableAnimationsTest {
         write(WALK_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
                   "anim.test.idle": {"loop": true, "animation_length": 0.1,
-                    "bones": {"root": {"position": [9, 9, 9]}}},
-                  "anim.shared.only": {"animation_length": 1.0, "bones": {"root": {"rotation": [0, 10, 0]}}}
+                    "bones": {"base": {"position": [9, 9, 9]}}},
+                  "anim.shared.only": {"animation_length": 1.0, "bones": {"base": {"rotation": [0, 10, 0]}}}
                 }}
                 """);
         ContentPack pack = pack();
@@ -113,7 +113,7 @@ class ReusableAnimationsTest {
         writePrimary();
         write(WALK_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
-                  "anim.shared.only": {"animation_length": 1.0, "bones": {"root": {"rotation": [0, 10, 0]}}}
+                  "anim.shared.only": {"animation_length": 1.0, "bones": {"base": {"rotation": [0, 10, 0]}}}
                 }}
                 """);
         ContentPack pack = pack();
@@ -149,7 +149,7 @@ class ReusableAnimationsTest {
         writePrimary();
         write(WALK_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
-                  "anim.shared.only": {"animation_length": 1.0, "bones": {"root": {"rotation": [0, 10, 0]}}}
+                  "anim.shared.only": {"animation_length": 1.0, "bones": {"base": {"rotation": [0, 10, 0]}}}
                 }}
                 """);
         ContentPack pack = pack();
@@ -164,7 +164,7 @@ class ReusableAnimationsTest {
         write(WALK_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
                   "anim.shared.only": {"loop": true, "animation_length": 1.0,
-                    "bones": {"root": {"rotation": [0, 10, 0]}}}
+                    "bones": {"base": {"rotation": [0, 10, 0]}}}
                 }}
                 """);
         ContentPack pack = pack();
@@ -181,7 +181,7 @@ class ReusableAnimationsTest {
     void libraryDocumentsAreParsedOnceAndServedFromTheCache() throws Exception {
         write(WALK_LIBRARY, """
                 {"format_version": "1.8.0", "animations": {
-                  "anim.shared.only": {"animation_length": 1.0, "bones": {"root": {"rotation": [0, 10, 0]}}}
+                  "anim.shared.only": {"animation_length": 1.0, "bones": {"base": {"rotation": [0, 10, 0]}}}
                 }}
                 """);
         ContentPack pack = new ContentPack("cache-test-pack", ContentPackSource.BUNDLED,
@@ -214,7 +214,7 @@ class ReusableAnimationsTest {
         write("animations/test/weapon", """
                 {"format_version": "1.8.0", "animations": {
                   "anim.test.idle": {"loop": true, "animation_length": 2.0,
-                    "bones": {"root": {"rotation": [0, 0, 0]}}}
+                    "bones": {"base": {"rotation": [0, 0, 0]}}}
                 }}
                 """);
     }
@@ -232,7 +232,7 @@ class ReusableAnimationsTest {
 
     private static AnimationFile file(String name, double length, float y) {
         BedrockAnimation animation = new BedrockAnimation(name, length, LoopMode.LOOP,
-                java.util.Map.of("root", new BoneAnimation("root", null,
+                java.util.Map.of("base", new BoneAnimation("base", null,
                         AnimationChannel.Constant.ofVector(new Vec3(0.0F, y, 0.0F)), null)));
         return new AnimationFile(PRIMARY_ID, "1.8.0", java.util.Map.of(name, animation));
     }

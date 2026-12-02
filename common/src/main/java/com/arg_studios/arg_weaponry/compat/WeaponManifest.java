@@ -12,29 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * The deterministic description of the weapons one side has registered.
- *
- * <p>This is the payload of the compatibility handshake, and it is deliberately small: one entry per
- * registered weapon item, identified by the same {@code namespace:path} the item registry uses, plus the
- * owning pack, that pack's fingerprint and a digest of the weapon's gameplay configuration. No geometry,
- * texture bytes, animation document or pack file is ever part of it.</p>
- *
- * <h2>Determinism</h2>
- * <p>The list order is not part of the contract — {@link #entriesById()} makes every comparison
- * order-independent — but the snapshot builder sorts by item identifier anyway, so two identical sides produce
- * byte-identical payloads and network captures stay comparable.</p>
- *
- * <h2>Untrusted input</h2>
- * <p>Everything in a manifest that arrives over the network is untrusted. The codec enforces the structural
- * bounds (entry count, identifier length, digest length) while decoding, so a hostile payload cannot make the
- * server allocate more than {@link #MAX_ENTRIES} small strings; everything else — identifier syntax, digest
- * format, duplicates — is judged by {@link WeaponCompatibilityReport}, so the server can refuse the connection
- * with a readable reason instead of dying in the decoder.</p>
- *
- * @param schema  the manifest schema version the sender used
- * @param entries one entry per registered weapon, in the sender's order
- */
+
 public record WeaponManifest(int schema, List<Entry> entries) {
 
     /** The schema version this build writes. */

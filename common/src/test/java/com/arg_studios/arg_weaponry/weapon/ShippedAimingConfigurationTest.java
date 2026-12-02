@@ -16,6 +16,7 @@ import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.arg_studios.arg_weaponry.weapon.animation.AnimationFile;
 import com.arg_studios.arg_weaponry.weapon.animation.BedrockAnimationParser;
+import com.arg_studios.arg_weaponry.weapon.animation.ReusableAnimations;
 import com.arg_studios.arg_weaponry.weapon.aiming.ZoomCurve;
 import com.arg_studios.arg_weaponry.weapon.model.BedrockGeometryParser;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBone;
@@ -48,7 +49,7 @@ class ShippedAimingConfigurationTest {
         assertTrue(aiming.adsConstraint().enabled());
         assertTrue(aiming.adsConstraint().camera());
         assertTrue(aiming.adsConstraint().hasCameraConstraint());
-        assertEquals(0.2, aiming.adsConstraint().cameraConstraintModifier(), 1.0E-9);
+        assertEquals(0.3, aiming.adsConstraint().cameraConstraintModifier(), 1.0E-9);
         assertTrue(aiming.adsReloadZoom().enabled());
         assertEquals("smooth", aiming.adsReloadZoom().zoomEffectType());
         assertEquals(0.08, aiming.adsReloadZoom().zoomAmount(), 1.0E-9);
@@ -72,7 +73,7 @@ class ShippedAimingConfigurationTest {
         assertFalse(parser.readAllowFiringWhenSprinting(root),
                 "the shipped weapon explicitly forbids firing while sprinting");
         assertNotNull(recoil);
-        assertEquals(0.06, recoil.kickbackAimingModifier(), 1.0E-9);
+        assertEquals(0.8, recoil.kickbackAimingModifier(), 1.0E-9);
         assertTrue(report.diagnostics().isEmpty(), "both new properties are part of the schema, not warnings");
     }
 
@@ -112,9 +113,16 @@ class ShippedAimingConfigurationTest {
 
         assertNotNull(library);
         assertFalse(libraryReport.hasErrors());
+        for (String clip : List.of("anim.model.walk_backward", "anim.model.walk_left",
+                "anim.model.walk_right")) {
+            assertNotNull(library.animation(clip), "the reusable library must provide " + clip);
+        }
+
+        AnimationFile merged = ReusableAnimations.merge(animations, List.of(library));
+        assertNotNull(merged, "the weapon's own clips and its reusable library must merge");
         for (String clip : List.of("anim.model.walk_forward", "anim.model.walk_aiming",
                 "anim.model.walk_backward", "anim.model.walk_left", "anim.model.walk_right")) {
-            assertNotNull(library.animation(clip), "the reusable library must provide " + clip);
+            assertNotNull(merged.animation(clip), "the resolved weapon animation set must provide " + clip);
         }
     }
 

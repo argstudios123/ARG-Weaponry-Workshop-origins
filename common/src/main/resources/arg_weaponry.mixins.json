@@ -4,25 +4,36 @@
   "package": "com.arg_studios.arg_weaponry.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "LevelBlockDestructionMixin",
     "OffhandSlotMixin",
     "OffhandSwapPacketMixin"
   ],
   "client": [
+    "client.BakedSheetGlyphGeometryMixin",
+    "client.BakedSheetGlyphStyleMixin",
     "client.CameraMixin",
     "client.CameraFovMixin",
+    "client.ClientLevelBulletHoleMixin",
     "client.EntitySprintAimMixin",
     "client.FirstPersonHandsAndItemsRendererMixin",
+    "client.FontManagerMixin",
     "client.GameRendererFirstPersonMixin",
     "client.GameRendererFirstPersonProjectionMixin",
     "client.HudCrosshairMixin",
+    "client.HudWeaponHudMixin",
     "client.LocalPlayerSprintAimMixin",
     "client.MinecraftAttackMixin",
+    "client.GuiGraphicsExtractorMixin",
+    "client.GuiRendererMixin",
+    "client.GlyphRenderStateMixin",
+    "client.GlyphStitcherMixin",
     "client.ModelManagerMixin",
     "client.PackRepositoryMixin",
     "client.MinecraftUseItemMixin",
     "client.EquipScrollMixin",
     "client.EquipHotbarKeyMixin",
-    "client.OffhandSwapMixin"
+    "client.OffhandSwapMixin",
+    "client.RenderTypeInvoker"
   ],
   "server": [],
   "injectors": {

@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.client.animation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,8 +29,9 @@ import com.arg_studios.arg_weaponry.weapon.animation.WeaponAnimationCache;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 
 /**
- * Locomotion as the renderer sees it: the movement contribution fades in and out of an action instead of being cut, it is
- * never counted twice, it survives a weapon switch, and the composed pose stays continuous at several partial ticks per tick.
+ * Locomotion as the renderer sees it: the permitted action/category combinations compose the movement overlay into the
+ * action's pose, movement resumes afterwards, it is never counted twice, it survives a weapon switch, and the composed pose
+ * stays continuous at several partial ticks per tick.
  *
  * <p>Driven through a real (temporary) content pack, so what is asserted is the pose a caller renders, not a flag.</p>
  */
@@ -70,16 +72,16 @@ class WeaponViewControllerLocomotionTest {
                     "anim.test.idle": {
                       "loop": true,
                       "animation_length": 2.0,
-                      "bones": { "root": { "position": [0, 0, 0] } }
+                      "bones": { "base": { "position": [0, 0, 0] } }
                     },
                     "anim.test.reload": {
                       "animation_length": 1.0,
-                      "bones": { "root": { "position": [0, 0, 0] } }
+                      "bones": { "base": { "position": [0, 0, 0] } }
                     },
                     "anim.model.walk_forward": {
                       "loop": true,
                       "animation_length": 0.8,
-                      "bones": { "root": { "position": {
+                      "bones": { "base": { "position": {
                         "0.0": [0, 0, 0],
                         "0.4": [0, 1, 0],
                         "0.8": [0, 0, 0]
@@ -87,12 +89,12 @@ class WeaponViewControllerLocomotionTest {
                     },
                     "anim.model.run_start": {
                       "animation_length": 0.3333,
-                      "bones": { "root": { "position": [0, 0.5, 0] } }
+                      "bones": { "base": { "position": [0, 0.5, 0] } }
                     },
                     "anim.model.run": {
                       "loop": true,
                       "animation_length": 0.62,
-                      "bones": { "root": { "position": {
+                      "bones": { "base": { "position": {
                         "0.0": [0, 0.5, 0],
                         "0.31": [0, 1, 0],
                         "0.62": [0, 0.5, 0]
@@ -100,7 +102,7 @@ class WeaponViewControllerLocomotionTest {
                     },
                     "anim.model.run_end": {
                       "animation_length": 0.42,
-                      "bones": { "root": { "position": {
+                      "bones": { "base": { "position": {
                         "0.0": [0, 0.5, 0],
                         "0.42": [0, 0, 0]
                       } } }
@@ -114,7 +116,7 @@ class WeaponViewControllerLocomotionTest {
     }
 
     @Test
-    void theMovementContributionFadesOutOfAnActionInsteadOfBeingCut() {
+    void theReloadComposesTheWalkItIsPlayedOver() {
         WeaponViewController controller = activated();
         MovementState walking = new MovementState(1.0, 0.0, false);
         for (int tick = 0; tick < 20; tick++) {
@@ -124,40 +126,91 @@ class WeaponViewControllerLocomotionTest {
         assertTrue(walkingPose > 0.2, "the walk overlay owns the root while the player walks (" + walkingPose + ")");
 
         assertTrue(controller.playReload(pack, definition, "anim.test.reload", 1.0));
-        // Four ticks: the fade is FADE_SECONDS long and is sampled from the value at the start of each tick, so it is fully
-        // out one tick after the tick that began it.
-        List<Double> frames = record(controller, 4, walking);
+        // Ten ticks: twice the fade length, so the overlay is fully settled and is unambiguous.
+        List<Double> frames = record(controller, 10, walking);
 
-        double start = frames.get(0);
-        double end = frames.get(frames.size() - 1);
-        assertTrue(start > 0.2, "the walk overlay owned the root when the reload started (" + start + ")");
-        assertEquals(0.0, end, 1.0E-6, "and the action owns it once the fade is over");
-        // The walk pose itself keeps moving while it fades, so the value is not monotone - the *fade* is. Measure the drop
-        // between consecutive frames instead, and require the retreat to be spread over several frames.
-        double peak = start;
-        for (double value : frames) {
-            peak = Math.max(peak, value);
-        }
-        int framesToFadeOut = frames.size();
+        // RELOADING_WITH_WALKING is enabled: the walk clip keeps driving the root under the reload's own pose.
+        List<Double> settled = frames.subList(frames.size() / 2, frames.size());
+        assertTrue(peak(settled) > 0.2,
+                "the permitted gait is composed under the reload; settled peak was " + peak(settled));
+
+        // No cut: the hand-off from the visible walk pose still uses the normal cross-fade.
+        double largestStep = 0.0;
         for (int index = 1; index < frames.size(); index++) {
-            double drop = frames.get(index - 1) - frames.get(index);
-            assertTrue(drop <= peak * 0.35,
-                    "no frame may carry more than a third of the fade; a cut would carry all of it in one frame ("
-                            + frames + ")");
-            if (framesToFadeOut == frames.size() && frames.get(index) <= peak * 0.05) {
-                framesToFadeOut = index;
-            }
+            largestStep = Math.max(largestStep, Math.abs(frames.get(index) - frames.get(index - 1)));
         }
-        assertTrue(framesToFadeOut >= 6,
-                "the movement was faded out over " + framesToFadeOut + " frames, which is a cut rather than a fade ("
-                        + frames + ")");
+        assertTrue(largestStep < 0.25,
+                "the hand-off keeps blending instead of being cut; largest step was " + largestStep);
+
+        // The reload is server-authoritative and holds its last frame, so it must still own the pose long after its clip's
+        // length: composing the gait must not shorten, restart or end the action.
+        for (int tick = 0; tick < 12; tick++) {
+            controller.tick(pack, definition, 10, TICK, walking);
+        }
+        assertTrue(controller.isReloadPlaying(),
+                "the action keeps its own window; the gait cannot end it");
 
         controller.finishReload(pack, definition);
         for (int tick = 0; tick < 6; tick++) {
             controller.tick(pack, definition, 10, TICK, walking);
         }
         assertTrue(rootY(controller, 0.0F) > 0.0,
-                "and the movement comes back afterwards instead of being forgotten");
+                "and the movement continues afterwards instead of being forgotten");
+    }
+
+    @Test
+    void theGaitIsComposedThroughInspectionAndDraw() {
+        MovementState walking = new MovementState(1.0, 0.0, false);
+
+        WeaponViewController inspecting = activated();
+        for (int tick = 0; tick < 20; tick++) {
+            inspecting.tick(pack, definition, 10, TICK, walking);
+        }
+        assertTrue(inspecting.playInspect(pack, definition, "anim.test.reload", 1.0));
+        List<Double> inspectionFrames = record(inspecting, 10, walking);
+        assertTrue(inspecting.isInspectPlaying(), "the inspection keeps its own window");
+        List<Double> settledInspection = inspectionFrames.subList(inspectionFrames.size() / 2, inspectionFrames.size());
+        assertTrue(peak(settledInspection) > 0.2,
+                "INSPECT_WITH_WALKING composes the gait underneath the inspection (" + settledInspection + ")");
+        inspecting.finishInspect(pack, definition);
+        for (int tick = 0; tick < 6; tick++) {
+            inspecting.tick(pack, definition, 10, TICK, walking);
+        }
+        assertTrue(rootY(inspecting, 0.0F) > 0.0, "movement continues after the inspection");
+
+        WeaponViewController drawing = activated();
+        for (int tick = 0; tick < 20; tick++) {
+            drawing.tick(pack, definition, 10, TICK, walking);
+        }
+        assertTrue(drawing.playEquip(pack, definition, "anim.test.reload", 1.0));
+        List<Double> drawFrames = record(drawing, 10, walking);
+        assertTrue(drawing.isEquipPlaying(), "the draw keeps its own window");
+        List<Double> settledDraw = drawFrames.subList(drawFrames.size() / 2, drawFrames.size());
+        assertTrue(peak(settledDraw) > 0.2,
+                "DRAW_WITH_WALKING composes the gait underneath the draw (" + settledDraw + ")");
+        drawing.finishEquip(pack, definition);
+        for (int tick = 0; tick < 6; tick++) {
+            drawing.tick(pack, definition, 10, TICK, walking);
+        }
+        assertTrue(rootY(drawing, 0.0F) > 0.0, "movement continues after the draw");
+    }
+
+    @Test
+    void anActionDoesNotResetTheWalkCycleItPlaysOver() {
+        WeaponViewController controller = activated();
+        MovementState walking = new MovementState(1.0, 0.0, false);
+        for (int tick = 0; tick < 8; tick++) {
+            controller.tick(pack, definition, 10, TICK, walking);
+        }
+        double cycleBefore = controller.locomotionTimeline().walkPhase();
+        assertTrue(controller.playReload(pack, definition, "anim.test.reload", 1.0));
+        for (int tick = 0; tick < 4; tick++) {
+            controller.tick(pack, definition, 10, TICK, walking);
+        }
+        double cycleDuring = controller.locomotionTimeline().walkPhase();
+        assertTrue(cycleDuring > cycleBefore,
+                "the walk cycle keeps advancing under an action instead of restarting (" + cycleBefore + " -> "
+                        + cycleDuring + ")");
     }
 
     @Test
@@ -275,7 +328,16 @@ class WeaponViewControllerLocomotionTest {
 
     private double rootY(WeaponViewController controller, float partialTick) {
         WeaponPose pose = controller.poseFor(pack, definition, 10, partialTick);
-        return pose == null ? Double.NaN : pose.bone("root").position().y();
+        return pose == null ? Double.NaN : pose.bone("base").position().y();
+    }
+
+    /** @return the largest value in a recorded frame list. */
+    private static double peak(List<Double> frames) {
+        double best = Double.NEGATIVE_INFINITY;
+        for (double value : frames) {
+            best = Math.max(best, value);
+        }
+        return best;
     }
 
     private WeaponViewController activated() {

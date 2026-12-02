@@ -12,7 +12,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The client's recoil: two layers with two owners, driven by one accepted shot.
+ * The client's recoil: three layers with three owners, driven by one accepted shot.
  *
  * <h2>The layers</h2>
  * <ol>
@@ -21,16 +21,18 @@ import net.minecraft.world.item.ItemStack;
  *   explicitly configures {@code kickback_recoil_amplitude}. It keeps its own curve, its own recovery and its own
  *   sampling, and neither of the camera layers below can influence it.</li>
  *   <li><strong>player/view recoil</strong> ({@link PlayerRecoilController}) - an accumulated aim offset that each
- *   accepted shot raises and that normalises back to exactly zero over the weapon's recovery interval
- *   ({@link PlayerRecoilController#RECOVERY_SECONDS} divided by its {@code recovery_speed}), applied to the player's own
- *   angles <em>as a delta</em>, so mouse movement stays live and nothing is ever restored from a captured value. Its
- *   {@code smoothing} shapes how gradually each tick's part of the offset is handed over, and its
- *   {@code aim_multiplier} / {@code crouch_multiplier} scale the per-shot impulse for the stance the player fired
- *   from.</li>
+ *   accepted shot raises and that normalises back to exactly zero over the weapon's recovery interval.</li>
+ *   <li><strong>sustained fire</strong> ({@link SustainedRecoilController}) - an accumulating backward/vertical weapon
+ *   displacement plus a muzzle-up weapon rotation, driven by {@code sustained_firing_Recoil}. It only exists when the
+ *   weapon declares that block, builds one increment per accepted shot and recovers after the burst.</li>
  * </ol>
- * <p>The layers are composed, never merged: the camera hook applies the authored camera-bone animation to the live
- * camera, and the render pass applies the kickback after the camera-bone compensation and before the ADS placement. The
- * recoil layer does not touch the weapon model at all, and the kickback layer does not touch the aim.</p>
+ * <p>The layers are composed, never merged: the camera hook applies the per-shot view offset, and the render pass
+ * applies the kickback plus the sustained displacement and rotation after the camera-bone compensation and before the
+ * ADS placement. Sustained recoil is accumulated at its authored strength and scaled once by
+ * {@link SustainedRecoilStrength} (the weapon's configured base strength, then the live eased ADS factor); normal
+ * multiplier. Sustained pitch is deliberately part of the weapon pose, as it is in Point Blank's
+ * {@code GunRecoilAnimationController}; it never changes the player's view angles. The weapon-displacement layers do not
+ * touch the aim.</p>
  *
  * <h2>No screen shake</h2>
  * <p>The per-shot screen-shake layer is gone - not disabled, removed. There is no shake state, no shake sampler, no
@@ -52,13 +54,14 @@ import net.minecraft.world.item.ItemStack;
  * without the client ever supplying a raycast result, a damage value or a recoil value.</p>
  *
  * <h2>Cleanup</h2>
- * <p>Switching weapon, changing perspective, dying or leaving the world clears both layers, so a stale kickback or a
+ * <p>Switching weapon, changing perspective, dying or leaving the world clears every layer, so a stale kickback or a
  * pending view offset can never be applied to the next weapon.</p>
  */
 public final class WeaponRecoil {
 
     private static final WeaponKickbackController KICKBACK = new WeaponKickbackController();
     private static final PlayerRecoilController VIEW = new PlayerRecoilController();
+    private static final SustainedRecoilController SUSTAINED = new SustainedRecoilController();
 
     /**
      * The client's shot randomness, used for one thing only: which side of an asymmetric horizontal recoil this shot
@@ -69,6 +72,14 @@ public final class WeaponRecoil {
     private static final Random RANDOM = new Random();
 
     private static String ownerItemId;
+
+    /**
+     * The per-weapon base strength and aiming modifier of the sustained block that last produced recoil. The final
+     * strength uses these values and the live eased ADS progress, so changing stance after a shot scales the existing
+     * pose smoothly instead of applying a multiplier twice.
+     */
+    private static double sustainedGlobalStrength = RecoilProfile.Sustained.DEFAULT_GLOBAL_STRENGTH;
+    private static double sustainedAimingModifier = RecoilProfile.Sustained.DEFAULT_AIMING_MODIFIER;
 
     private WeaponRecoil() {
     }
@@ -94,15 +105,16 @@ public final class WeaponRecoil {
         if (!(stack.getItem() instanceof WeaponItem item)) {
             return;
         }
+        // A weapon that configures only sustained recoil must still reach this point, so the neutrality check includes it.
         RecoilProfile profile = RecoilProfile.of(item.definition());
         if (profile.isNeutral()) {
             return;
         }
         ownerItemId = String.valueOf(BuiltInRegistries.ITEM.getKey(item));
 
-        // The stance the shot was accepted in is read once and drives both layers. The camera impulse uses aim/crouch
-        // multipliers; the weapon-model kickback uses only `kickback_aiming_modifier`, so the two never multiply into
-        // each other and a weapon can tune one without changing the other.
+        // The stance the shot was accepted in is read once and drives both per-shot layers. The camera impulse uses
+        // aim/crouch multipliers; the weapon-model kickback uses only `kickback_aiming_modifier`, so the two never
+        // multiply into each other and a weapon can tune one without changing the other.
         boolean aiming = WeaponAiming.isAiming();
         boolean crouching = player.isCrouching();
 
@@ -115,6 +127,15 @@ public final class WeaponRecoil {
         // is a fixed value from this moment on; aim_multiplier / crouch_multiplier scale that impulse now, from the stance
         // the player is actually in, and nothing else about the shot is affected.
         VIEW.onShot(profile.viewRecoilImpulse(RANDOM, aiming, crouching));
+
+        // Layer C: sustained fire. It only has an effect when the weapon explicitly declares the block; the controller
+        // accumulates one increment per accepted shot and recovers once the burst stops. It never replaces the per-shot
+        // kickback or the per-shot view impulse - all three are composed. Its pitch rotates the weapon model in the
+        // render pass, never the player's view: Point Blank treats sustained pitch as part of the gun pose. The final
+        // global/ADS strength is applied once in `sustained(...)`, not here.
+        sustainedGlobalStrength = profile.sustained().sustainedRecoilGlobalStrength();
+        sustainedAimingModifier = profile.sustained().aimingModifier();
+        SUSTAINED.shot(profile.sustained(), aiming);
     }
 
     /**
@@ -138,15 +159,17 @@ public final class WeaponRecoil {
             return;
         }
         KICKBACK.tick(deltaSeconds);
+        SUSTAINED.tick(deltaSeconds);
 
         float pitchBefore = player.getXRot();
         float yawBefore = player.getYRot();
-        PlayerRecoilController.Delta delta = VIEW.tick(deltaSeconds);
-        if (!delta.isZero()) {
-            applyViewDelta(player, delta);
+        PlayerRecoilController.Delta viewDelta = VIEW.tick(deltaSeconds);
+        if (!viewDelta.isZero()) {
+            applyViewDelta(player, viewDelta);
         }
-        TransformDiagnostics.recoil(pitchBefore, player.getXRot(), yawBefore, player.getYRot(), delta.pitchDegrees(),
-                delta.yawDegrees(), KICKBACK.backwardBlocks());
+        TransformDiagnostics.recoil(pitchBefore, player.getXRot(), yawBefore, player.getYRot(),
+                viewDelta.pitchDegrees(), viewDelta.yawDegrees(),
+                KICKBACK.backwardBlocks() + sustained(1.0F).backwardBlocks());
     }
 
     /**
@@ -176,32 +199,24 @@ public final class WeaponRecoil {
     }
 
     /**
+     * Samples the sustained weapon pose at the frame's ADS progress and applies the single global/ADS strength.
+     *
      * @param partialTick the frame's partial tick
-     * @return the backward displacement to draw this frame, in blocks; a convenience form for diagnostics
+     * @return the sustained-fire weapon-pose offsets to compose with the per-shot kickback this frame
      */
-    public static float kickbackBlocks(float partialTick) {
-        return KICKBACK.sample(partialTick).backwardBlocks();
+    public static SustainedRecoilController.Offsets sustained(float partialTick) {
+        SustainedRecoilController.Offsets raw = SUSTAINED.sample(partialTick);
+        return SustainedRecoilStrength.scale(raw, WeaponAiming.easedProgress(partialTick),
+                sustainedAimingModifier, sustainedGlobalStrength);
     }
 
-    /** @return whether either layer is still moving. */
-    public static boolean isActive() {
-        return KICKBACK.isActive() || VIEW.isActive();
-    }
-
-    /** @return the view offset currently applied to the player's aim, in degrees of pitch. */
-    public static double appliedViewPitch() {
-        return VIEW.appliedPitch();
-    }
-
-    /** @return the view offset currently applied to the player's aim, in degrees of yaw. */
-    public static double appliedViewYaw() {
-        return VIEW.appliedYaw();
-    }
-
-    /** Clears both layers and forgets the owner; used on death, disconnect, perspective change and resource reload. */
+    /** Clears every layer and forgets the owner; used on death, disconnect, perspective change and resource reload. */
     public static void reset() {
         KICKBACK.reset();
         VIEW.reset();
+        SUSTAINED.reset();
+        sustainedGlobalStrength = RecoilProfile.Sustained.DEFAULT_GLOBAL_STRENGTH;
+        sustainedAimingModifier = RecoilProfile.Sustained.DEFAULT_AIMING_MODIFIER;
         ownerItemId = null;
     }
 }

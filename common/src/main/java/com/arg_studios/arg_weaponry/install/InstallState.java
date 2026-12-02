@@ -17,20 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Bookkeeping for installed content packs, stored as {@code .install-state.json} in the install root.
- *
- * <p>For every pack the state records the bundled version and fingerprint we installed, the
- * fingerprint of the installed tree as we wrote it, and whether the folder is managed by the mod.
- * A folder that already existed without state is adopted with {@code managed = false} and is never
- * overwritten.</p>
- *
- * <p>Reading is tolerant: a missing or unreadable file simply means "no state", which triggers the
- * adoption path instead of an overwrite.</p>
- *
- * @param schema the state file schema version
- * @param packs  pack identity to entry
- */
+
 public record InstallState(int schema, Map<String, PackEntry> packs) {
 
     public static final int CURRENT_SCHEMA = 1;

@@ -6,9 +6,12 @@ import com.arg_studios.arg_weaponry.client.render.WeaponDisplayCache;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
-import com.arg_studios.arg_weaponry.weapon.animation.AnimationFile;
 import com.arg_studios.arg_weaponry.weapon.animation.AimAnimationLayer;
+import com.arg_studios.arg_weaponry.weapon.animation.AnimationActionPriority;
+import com.arg_studios.arg_weaponry.weapon.animation.AnimationBlendSettings;
+import com.arg_studios.arg_weaponry.weapon.animation.AnimationFile;
 import com.arg_studios.arg_weaponry.weapon.animation.ChannelKind;
+import com.arg_studios.arg_weaponry.weapon.animation.LocomotionState;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.ReusableAnimations;
@@ -18,6 +21,7 @@ import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPoseBlend;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPoseLayers;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponTransition;
+import com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 
 import java.util.List;
@@ -26,7 +30,7 @@ import java.util.Objects;
 /**
  * Owns the animation playback of one held weapon in one hand.
  *
- * <p>This is the gameplay-facing counterpart of {@code AnimationTester}: it reuses the existing
+ * <p>This is the gameplay-facing counterpart of the development playback fixture: it reuses the existing
  * {@link WeaponAnimationController}, the existing cache, sampler and pose types, and hands immutable
  * {@link WeaponPose} values to the renderer. It is not a second animation engine and it changes no
  * interpolation, timing or transform policy.</p>
@@ -139,6 +143,17 @@ public final class WeaponViewController {
     /** [DrawHolster diagnostic] Root rotation in one frame, in degrees, that counts as a discontinuity. */
     private static final double POSE_JUMP_DEGREES = 8.0;
 
+    /**
+     * The neutral ADS retention sample used when an aiming pose does not animate {@code ads_offset} at all.
+     *
+     * <p>It is not the same thing as "leave the action clip's value alone": a zero rotation/position sample means the
+     * retention comes from the model's authored {@code ads_offset} bone, which is exactly the documented fallback for a
+     * weapon that authors no animation keyframes for it.</p>
+     */
+    private static final SampledBone NEUTRAL_ADS_OFFSET =
+            new SampledBone(ModelBoneNames.ADS_OFFSET, Vec3.ZERO, Vec3.ZERO, null);
+
+
 
     /** Slowest a reload clip may be played to stretch it onto the configured duration. */
     static final double MIN_PLAYBACK_RATE = 0.25;
@@ -150,8 +165,8 @@ public final class WeaponViewController {
 
     /**
      * The movement overlay: the walking clips and the running sequence, merged into whatever this weapon's base clip
-     * produces. It owns no playback precedence - it can only ever add root motion to a pose the base clip already
-     * produced - which is what keeps a reload, an inspection, a shot or an equip transition in full control.
+     * produces. Whether it may be composed into a weapon action is decided per category by {@code AnimationBlendSettings},
+     * so an action keeps full control of its own bones while the gait contributes only where it is permitted.
      */
     private final MovementLayer movement = new MovementLayer();
 
@@ -178,6 +193,47 @@ public final class WeaponViewController {
     private String idleAnimation;
     private String fireAnimation;
     private boolean firePlaying;
+
+    /**
+     * Whether the player is holding aim right now, as reported by the client tick.
+     *
+     * <p>The animation pipeline deliberately stays free of the aiming controller; this flag is the one value the pose
+     * composition needs from it. It lets an action keep the ADS retention even while the action clip itself is the base
+     * pose, which is what keeps a shot from changing the ADS constraint halfway through a burst.</p>
+     */
+    private boolean aimingHeld;
+
+    /**
+     * The {@code ads_offset} sample of the current ADS pose, captured while no action owns playback.
+     *
+     * <p>An action clip - a shot in particular - carries its own static {@code ads_offset} default. That default is not the
+     * ADS retention of the weapon: applying it would change the constraint the instant the shot starts and change it back
+     * when the shot ends. The last real ADS sample is therefore kept here and re-applied over an action clip while the
+     * player aims. It is captured from the evaluated pose, so an aiming walk that <em>does</em> author {@code ads_offset}
+     * contributes its own values, and a walk that does not author it is covered by the idle/ADS sample instead of requiring
+     * new keyframes.</p>
+     */
+    private SampledBone adsRetention;
+
+    /**
+     * Whether the running cross-fade is the tail of a weapon action rather than a change between idle clips.
+     *
+     * <p>While such a fade runs, the movement layer must compose like it does during the action itself: additively onto
+     * the fading pose. A plain overlay would replace the fading root with the walk clip's root, which is exactly the
+     * one-frame snap from the shot's recoil into the gait that this flag prevents.</p>
+     */
+    private boolean actionTail;
+
+    /**
+     * Whether the running action tail belongs to a reload.
+     *
+     * <p>A reload's {@code ads_offset} group is authored per clip and is the value the ADS constraint must use. The
+     * idle-retention fallback that keeps a shot stable must therefore be suspended for the reload and for the short
+     * cross-fade back to idle: otherwise the same reload would use its own keyframes when no ADS sample existed yet and
+     * the last idle sample when one did, which is the non-deterministic reload positioning this flag prevents.</p>
+     */
+    private boolean reloadAdsTail;
+
     private String reloadAnimation;
     private boolean reloadPlaying;
     private String inspectAnimation;
@@ -186,6 +242,13 @@ public final class WeaponViewController {
     // it belongs to the weapon's whole equip transition, not to an action the player performs while aiming it.
     private String equipAnimation;
     private boolean equipPlaying;
+    /**
+     * Whether the equip clip that owns playback is a draw ({@code true}) or a holster ({@code false}).
+     *
+     * <p>{@link AnimationBlendSettings} has a separate permission set for each, so the controller has to know which one it
+     * started. The equip state machine passes that fact in; nothing infers it from the clip's name.</p>
+     */
+    private boolean drawingWeapon = true;
     private double equipPlaybackRate = 1.0;
 
     /** One-entry cache of the last frame sample, so the camera and the pass share one evaluation. */
@@ -228,10 +291,12 @@ public final class WeaponViewController {
      * [DrawHolster hook] The pose the last rendered frame produced <em>before</em> the movement and aiming overlays were
      * merged into it.
      *
-     * <p>This is the only pose a cross-fade may start from. {@link #lastDisplayedPose} is what the player saw, which already
-     * contains the locomotion root motion; fading from that pose and then applying the movement overlay again would count the
-     * bob twice for the length of the fade - the "the weapon lurches on the first frame of an action" artefact. The overlays
-     * are re-applied on top of whatever this pose becomes, so a fade source must never contain them.</p>
+     * <p>This is the only pose a normal clip change or a firing cross-fade may start from.
+     * {@link #lastDisplayedPose} is what the player saw, which already contains the locomotion root
+     * motion; fading from that pose while firing and then applying the movement overlay again would
+     * count the bob twice for the length of the fade. A suppressing action is different: it removes
+     * the overlays, so {@link #actionBlendSource()} starts from the displayed pose to keep the
+     * hand-off continuous.</p>
      */
     private WeaponPose lastBasePose;
 
@@ -245,6 +310,24 @@ public final class WeaponViewController {
 
     /** [DrawHolster hook] Whether a frame has been rendered for the current owner yet. */
     private boolean poseRendered;
+
+    /**
+     * The length of the client tick this controller last advanced by, in seconds.
+     *
+     * <p>This is the only correct scale for a sub-tick sampling offset. Every clock in this controller - the base clip, the
+     * movement layer's landing reaction, the aiming cross-fade - advances by the <em>real</em> delta the client tick
+     * reported, which is measured from the wall clock and is therefore almost never exactly {@link #SECONDS_PER_TICK}: a
+     * normal client tick ranges from roughly 0.03 s to 0.06 s, and a hitch can be much longer.</p>
+     *
+     * <p>Scaling the offset by the nominal {@code 0.05} instead makes the two time bases disagree. Inside one tick the pose
+     * then advances by more (or less) than the tick's clock really moved, and at the following tick boundary it snaps back
+     * (or forward) by that difference: a per-tick discontinuity whose size is proportional to how fast the clip is moving at
+     * that instant. It is invisible on the slow idle breath (~0.14 units/s) and at its most violent on the jump and landing
+     * reactions, whose authored translations move tens of units per second - which is exactly where it reads as the weapon
+     * twitching on take-off and on touch-down. Using the tick's own length makes the last frame of one tick and the first
+     * frame of the next describe the same instant, so the pose is continuous at every frame rate and every tick rate.</p>
+     */
+    private double tickSeconds = SECONDS_PER_TICK;
 
     /**
      * [DrawHolster hook] The outgoing weapon's last displayed pose, kept across one owner change.
@@ -357,10 +440,10 @@ public final class WeaponViewController {
      * Advances playback by one client tick, including the movement overlay.
      *
      * <p>The movement layer is advanced here, next to the clip it will be merged into, so both timelines belong to the same
-     * tick. It always receives the player's real movement, but its overlay is gated off while the base clip is an action: a
-     * reload, inspection, shot or equip transition has its own root motion, and overlaying a walk cycle on top of it would
-     * replace exactly the motion that makes those clips readable. Because only the contribution is gated - not the timeline
-     * - the walk and run phases keep running and the movement fades back in where it was.</p>
+     * tick. It always receives the player's real movement. A reload, an inspection and a draw/holster suppress the
+     * locomotion pose entirely; a shot keeps it additively because firing on the move is part of the gait. Because only the
+     * contribution is suppressed - not the timeline - the walk and run phases keep running and the movement fades back in
+     * where it was.</p>
      *
      * @param pack          the content pack that owns the weapon
      * @param definition    the weapon definition
@@ -395,7 +478,16 @@ public final class WeaponViewController {
         ensureMovement(pack, definition);
         ensureAim(pack, definition);
         refreshIdle(pack, definition, ammoCount);
+        // The pose composition captures the ADS retention while no action owns playback. Releasing aim drops it at once:
+        // the constraint itself eases out with the aim progress, so no stale retention can survive into the next aim.
+        aimingHeld = aiming;
+        if (!aiming) {
+            adsRetention = null;
+        }
         if (Double.isFinite(deltaSeconds) && deltaSeconds > 0.0) {
+            // The tick's real length, which is the scale every sub-tick offset must use - see #tickSeconds. Clamped exactly
+            // like the base clip's clock below, so the offset can never describe more time than the clocks advanced by.
+            tickSeconds = Math.min(deltaSeconds, MAX_FRAME_DELTA_SECONDS);
             // [DrawHolster hook] The equip clip is retimed like a reload/inspect clip, so it ends exactly when the
             // authoritative window does.
             double rate = equipPlaying ? equipPlaybackRate
@@ -405,14 +497,24 @@ public final class WeaponViewController {
             animation.tick(Math.min(deltaSeconds, MAX_FRAME_DELTA_SECONDS), rate);
         }
         MovementState fed = state == null ? MovementState.STILL : state;
-        // The real movement is always fed; the gate is what hides the overlay while an action owns the pose. The walk and
-        // run timelines therefore keep their phase, so the movement returns where it was instead of restarting.
+        // The real movement is always fed, and the overlay keeps its full weight while an action plays: the movement is the
+        // player's and the action is the weapon's, so an action must never stop, restart or replace the gait. Only the state
+        // machine's post-action gate is told that an action owns the pose - that gate decides when the machine may *enter* a
+        // walking state, which is the reference's "do not bob before the weapon is in the hands" rule, not a reason to stop
+        // a gait that is already running.
         // The aiming flag and the firing flag are what the locomotion state machine needs to choose the aiming walk pose and
         // to refuse to start a sprint mid-shot - the reference reads the same two facts from its gun state.
-        movement.update(fed, deltaSeconds, movementCompatible(), aiming, firePlaying);
+        // The weight is the category policy's answer for the action that owns playback and the locomotion state it was
+        // entered from: a permitted combination keeps the overlay at its normal weight, a forbidden one suppresses it (see
+        // AnimationBlendSettings / AnimationActionPriority).
+        movement.update(fed, deltaSeconds, actionOwnsMovementPose(),
+                AnimationActionPriority.movementWeight(firePlaying, reloadPlaying, inspectPlaying,
+                        equipPlaying && drawingWeapon, equipPlaying && !drawingWeapon,
+                        movement.state(), walkAimingClipActive()),
+                aiming, firePlaying, animation.poseAt(0.0));
         // The aiming layer is independent of the action gate for its own state: a held aim keeps its phase, and only its
         // contribution fades out while a higher-priority clip owns the pose.
-        aimAnimation.update(aiming, aimCompatible(), deltaSeconds);
+        aimAnimation.update(aiming, aimCompatible(), firePlaying, deltaSeconds);
         finishExpiredClips(pack, definition, deltaSeconds);
         if (equipPlaying && animation.isPaused()) {
             // An armed draw is waiting for the frame that first draws it, so its cross-fade has to wait too: the fade
@@ -428,28 +530,124 @@ public final class WeaponViewController {
     /**
      * [Movement] Merges the movement overlay into the pose that is about to be drawn.
      *
-     * <p>This is a <strong>weighted</strong> contribution, never a switch: the layer's own weight already fades to zero while
-     * a shot, a reload, an inspection or a draw owns the pose (it is fed {@link #movementCompatible()} every tick) and fades
-     * back in afterwards. Skipping the overlay outright as soon as an action started is what made a moving weapon jump
-     * between its movement pose and its base pose on every shot - a whole-pose discontinuity, not a bob. The action still
-     * wins: by the time its first frame is drawn the weight is on its way to zero, and the fade means the movement travels
-     * into the action pose instead of being cut out of it.</p>
+     * <p>The composition depends on who owns the pose and on the category permissions:</p>
+     * <ul>
+     *   <li><strong>No action</strong> - the movement pose is overlaid normally: it supplies the bones it animates and leaves
+     *   every other bone to the base clip.</li>
+     *   <li><strong>A weapon action owns the pose and its category is permitted</strong> - the action stays the base and the
+     *   movement root motion is added to it through {@link WeaponPoseLayers#composeActionMovement}, so the action keeps every
+     *   bone it animates while the permitted gait contributes underneath. The locomotion timeline also keeps advancing, so it
+     *   resumes in phase when the action ends.</li>
+     *   <li><strong>A weapon action owns the pose and its category is forbidden</strong> (or no permission exists, e.g. a
+     *   reload or an inspection while airborne) - no locomotion pose is composed at all; only the action's own authored
+     *   motion is visible.</li>
+     *   <li><strong>A shot owns the pose</strong> - the firing clip is the base and the movement root motion is added to it
+     *   through {@link WeaponPoseLayers#composeActionMovement}, because a shot on the move is part of the gait. Which
+     *   categories a shot may compose is decided by {@code AnimationBlendSettings} ({@code FIRING_WITH_*}); see
+     *   {@link AnimationActionPriority}. A shot composes nothing where the settings forbid it.</li>
+     * </ul>
+     *
+     * <p>The additive reference is <em>always</em> the base pose, including the first shot. That base pose is the visible
+     * cross-fade from the ADS idle/walk pose into the firing clip, so adding the gait to it preserves the cross-fade; using
+     * the raw incoming clip as the anchor would replace the cross-fade on the very first frame and snap the weapon from its
+     * ADS pose into the recoil.</p>
+     *
+     * <p>While the player aims, an action must not change the ADS retention either. A walking aim clip that authors
+     * {@code ads_offset} supplies its evaluated value; a clip that does not is covered by {@link #adsRetention}, which is the
+     * last evaluated {@code ads_offset} of the real ADS pose. This is what makes the constraint apply during
+     * {@code walk_aiming} without new keyframes, and what keeps the ADS positioning stable through a burst.</p>
      *
      * @param base   the pose the base clip produced, may be {@code null}
      * @param offset the frame's sub-tick sampling offset
      * @return the merged pose, exactly {@code base} when the layer contributes nothing
      */
     private WeaponPose overlayMovement(WeaponPose base, double offset) {
+        // A dedicated action owns the pose. The locomotion timeline keeps running (so it resumes in
+        // phase); whether its pose is composed is the category permission's answer. A forbidden
+        // combination (for example a reload while airborne, which has no permission) leaves the action's
+        // own authored motion alone.
+        if (AnimationActionPriority.suppressesLocomotion(firePlaying, reloadPlaying, inspectPlaying,
+                equipPlaying && drawingWeapon, equipPlaying && !drawingWeapon,
+                movement.state(), walkAimingClipActive())) {
+            return preserveAdsRetention(base, null);
+        }
         if (movement.isEmpty()) {
-            return base;
+            // No locomotion clips bound: there is no gait to add, but an aimed action still must not replace the ADS
+            // retention with its own static default.
+            return preserveAdsRetention(base, null);
         }
         WeaponPose layer = movement.pose(offset);
         if (layer == null) {
-            return base;
+            return preserveAdsRetention(base, null);
         }
         // The weight is sampled at the frame's own offset: the fade resolves once per tick, and applying the tick value to
         // every frame of that tick would turn a 0.10 s fade into a two-step staircase.
-        return WeaponPoseLayers.overlay(base, layer, movement.weightAt(offset));
+        float weight = movement.weightAt(offset);
+        boolean actionTailActive = actionTail && transition.isActive();
+        boolean actionOwnsPose = firePlaying || reloadPlaying || inspectPlaying || equipPlaying || actionTailActive;
+        // A reload authors the ads_offset it wants the constraint to use; the idle-retention fallback must not replace it.
+        boolean preserveAds = aimingHeld && actionOwnsPose && !reloadingAds();
+        WeaponPose composed;
+        if (firePlaying) {
+            // First shot and re-fire use the same anchor: the base pose already contains the visible cross-fade from the
+            // previous pose (ADS idle or walk) into the firing clip. Any movement state composes here - a jump or a sprint
+            // keeps its root motion under the recoil - and the action's own bones stay untouched.
+            composed = WeaponPoseLayers.composeActionMovement(base, layer, base, preserveAds, weight);
+        } else if (reloadPlaying || inspectPlaying || equipPlaying || actionTailActive) {
+            // The action (or its return fade) is the base and the movement is added to it, so the action keeps the bones it
+            // animates and the root motion it authored while the gait contributes on top. Treating the return fade the same
+            // way is what makes a shot settle into the gait instead of being replaced by it on the tick the clip ends.
+            composed = WeaponPoseLayers.composeActionMovement(base, layer, base, preserveAds, weight);
+        } else {
+            composed = WeaponPoseLayers.overlay(base, layer, weight);
+        }
+        return preserveAdsRetention(composed, layer);
+    }
+
+    /**
+     * Keeps the ADS retention bone on an action pose while the player aims.
+     *
+     * <p>An action clip carries its own {@code ads_offset} default, which is not the ADS retention. When the movement pose
+     * does not animate the bone, the last evaluated ADS sample is applied over the action pose instead. The result is the
+     * same retention the player sees while idling or walking, so the constraint does not change at the shot boundary, and
+     * the aiming walk does not need to author {@code ads_offset} for the constraint to work.</p>
+     *
+     * <p>A reload is the deliberate exception: its {@code ads_offset} group is authored per reload clip and is the value
+     * the constraint must follow, including through the cross-fade back to idle. The fallback is therefore suspended for
+     * the whole reload, which removes the state-dependent retention that made the same keyframes behave differently.</p>
+     *
+     * @param pose  the composed pose, may be {@code null}
+     * @param layer the movement pose, or {@code null} when there is none
+     * @return the pose with the ADS retention preserved, or {@code pose} when nothing applies
+     */
+    private WeaponPose preserveAdsRetention(WeaponPose pose, WeaponPose layer) {
+        boolean actionOrTail = isActionPlaying() || (actionTail && transition.isActive());
+        if (!aimingHeld || !actionOrTail || reloadingAds()) {
+            // A reload (and its return fade) owns its authored ads_offset keyframes. Overlaying an older idle sample here
+            // made the same reload depend on whether ADS happened to be sampled before it started.
+            return pose;
+        }
+        if (layer != null && layer.bone(ModelBoneNames.ADS_OFFSET) != null) {
+            // The aiming walk authored its own evaluated retention; the action composition already preserved it.
+            return pose;
+        }
+        return WeaponPoseLayers.overlayBone(pose, adsRetention, 1.0F);
+    }
+
+    /**
+     * @return whether a reload owns the pose or its return cross-fade is still running
+     */
+    private boolean reloadingAds() {
+        return reloadPlaying || (reloadAdsTail && transition.isActive());
+    }
+
+    /**
+     * @param pose the evaluated pose, may be {@code null}
+     * @return its {@code ads_offset} sample, or the neutral sample when the pose does not animate the bone
+     */
+    private static SampledBone retentionOf(WeaponPose pose) {
+        SampledBone bone = pose == null ? null : pose.bone(ModelBoneNames.ADS_OFFSET);
+        return bone != null ? bone : NEUTRAL_ADS_OFFSET;
     }
 
     /**
@@ -477,29 +675,50 @@ public final class WeaponViewController {
     /**
      * [Aiming] Whether the aiming overlay may contribute to the current base pose.
      *
-     * <p>The same rule as the movement overlay: an action clip owns the whole pose while it plays. The aiming layer keeps
-     * its own state either way, so it returns where it was instead of replaying {@code aim_in}.</p>
+     * <p>The layer keeps its state independent of the action gate: a held aim stays in {@code HOLD}, and only its
+     * contribution is ramped out over {@value AimAnimationLayer#OVERLAY_SECONDS} seconds while a higher-priority clip owns
+     * the pose. It is ramped back in over the same duration afterwards, so a shot that starts and ends leaves the aim layer
+     * exactly where it was.</p>
      *
      * @return {@code true} when aiming may be merged into the current base pose
      */
     private boolean aimCompatible() {
-        return movementCompatible();
+        return !isActionPlaying();
     }
 
     /**
-     * [Movement] Whether the movement overlay may contribute at full weight right now.
+     * [Movement] Whether a weapon action currently <em>owns</em> the pose, for the locomotion state machine's post-action
+     * gate.
      *
-     * <p>This is the layer's <em>fade target</em>, not a gate: the value is fed to
-     * {@link MovementLayer#update(MovementState, double, boolean, boolean, boolean)} every tick, which moves the overlay's
-     * weight towards {@code 1} or {@code 0} over {@link MovementLayer#FADE_SECONDS}. An action clip still owns the pose - the
-     * weight reaches zero within two ticks and stays there for as long as the action plays - but the movement travels in and
-     * out of the action instead of being switched off, which is the difference between a cross-fade and a jump. Aiming needs
-     * no special case: it is an additive placement, not a clip.</p>
+     * <p>This flag is the state machine's post-action gate; the direct pose suppression is
+     * {@link AnimationActionPriority#suppressesLocomotion}. It answers the narrower question the
+     * state machine asks: "an action just took the pose over, so may the machine enter a walking
+     * state yet?" The reference delays that by {@link MovementLayer#POST_ACTION_GRACE_SECONDS} so a
+     * weapon does not start bobbing before it is in the hands.</p>
      *
-     * @return {@code true} when movement may contribute at full weight
+     * <p>A walking shot is excluded on purpose: the reference treats a shot fired on the move as part of the gait, so it must
+     * not restart the walking state on every round of automatic fire. A draw, a holster, a reload and an inspection always
+     * count.</p>
+     *
+     * @return {@code true} when an action that suppresses entering a walking state is playing
      */
-    private boolean movementCompatible() {
-        return !isActionPlaying();
+    private boolean actionOwnsMovementPose() {
+        if (reloadPlaying || inspectPlaying || equipPlaying) {
+            return true;
+        }
+        return firePlaying && !movement.state().isWalking();
+    }
+
+    /**
+     * @return whether the locomotion layer is currently driven by an authored {@code walk_aiming} clip
+     *
+     * <p>This is the actual animation, not the aiming input: the state has to be
+     * {@link LocomotionState#WALKING_AIMING} <em>and</em> the weapon's animation resource has to contain
+     * {@code anim.model.walk_aiming}. A pack that authors no such clip falls back to the directional walk blend, and then
+     * the ordinary walking permission applies - exactly what {@code RELOADING_WITH_WALK_AIMING} is documented to mean.</p>
+     */
+    private boolean walkAimingClipActive() {
+        return movement.state() == LocomotionState.WALKING_AIMING && movement.has(MovementLayer.WALK_AIMING);
     }
 
     /**
@@ -629,7 +848,7 @@ public final class WeaponViewController {
      */
     public synchronized WeaponPose poseFor(ContentPack pack, WeaponDefinition definition, int ammoCount,
                                            float partialTick) {
-        double offset = Double.isFinite(partialTick) ? partialTick * SECONDS_PER_TICK : 0.0;
+        double offset = secondsIntoTick(partialTick);
         // One entry cache: the camera hook and the weapon pass ask for the same frame sample within a few microseconds, and a
         // repeated sample must return the same pose. The key includes the clock, so a new tick always re-samples.
         if (sampledPoseValid && sampledPoseGeneration == playbackGeneration
@@ -649,6 +868,12 @@ public final class WeaponViewController {
         displayed = overlayMovement(displayed, offset);
         // [Aiming] Applied last, so an aiming clip wins the channels it animates while movement keeps the rest.
         displayed = overlayAim(displayed, offset);
+        // [Aiming] While the player aims and no action owns playback, remember the evaluated ADS retention. Capturing it
+        // from the composed pose means an aiming walk that authors ads_offset contributes its own values; capturing it only
+        // once the fire/idle cross-fade has finished keeps the action's static default out of the sample.
+        if (aimingHeld && !isActionPlaying() && !transition.isActive()) {
+            adsRetention = retentionOf(displayed);
+        }
         sampledPose = displayed == null || displayed.isEmpty() ? null : displayed;
         sampledPoseTime = animation.elapsedSeconds();
         sampledPoseOffset = offset;
@@ -666,6 +891,25 @@ public final class WeaponViewController {
             lastDisplayedPose = null;
         }
         return sampledPose;
+    }
+
+    /**
+     * Turns a frame's partial tick into a sampling offset in seconds.
+     *
+     * <p>The partial tick is a fraction of the tick that is currently being rendered, so the only scale that puts the frame
+     * on the same timeline as the clocks is the length of that very tick - see {@link #tickSeconds}. The fraction is clamped
+     * into {@code [0, 1]} first, because a caller that has already crossed the tick boundary must sample the current tick,
+     * not the next one.</p>
+     *
+     * @param partialTick the frame's partial tick, may be any finite number or {@code NaN}
+     * @return the offset in seconds inside the tick being rendered
+     */
+    private double secondsIntoTick(float partialTick) {
+        if (!Float.isFinite(partialTick)) {
+            return 0.0;
+        }
+        float fraction = Math.max(0.0F, Math.min(1.0F, partialTick));
+        return fraction * tickSeconds;
     }
 
     /**
@@ -724,7 +968,7 @@ public final class WeaponViewController {
 
     /** @return one root channel of a pose, or the identity delta when the pose does not animate it. */
     private static Vec3 rootChannel(WeaponPose pose, ChannelKind kind) {
-        SampledBone root = pose.bone("root");
+        SampledBone root = pose.bone(ModelBoneNames.BASE);
         Vec3 value = root == null ? null : root.channel(kind);
         if (value != null) {
             return value;
@@ -761,7 +1005,19 @@ public final class WeaponViewController {
      * @param durationSeconds the length of the fade; {@code 0} or less disables it
      */
     private void beginBlend(WeaponPose from, double durationSeconds) {
-        transition.start(from, keepOutsideClipBoundary(durationSeconds));
+        beginBlend(from, durationSeconds, false);
+    }
+
+    /**
+     * Starts a cross-fade, optionally marking it as the tail of a weapon action.
+     *
+     * @param from            the pose to fade out, may be {@code null}
+     * @param durationSeconds the length of the fade; {@code 0} or less disables it
+     * @param fromAction      whether the fade returns from a shot, a reload, an inspection or a draw/holster
+     */
+    private void beginBlend(WeaponPose from, double durationSeconds, boolean fromAction) {
+        actionTail = fromAction && from != null && !from.isEmpty();
+        transition.start(from, keepOutsideClipBoundary(durationSeconds), actionTail);
         invalidateSampledPose();
     }
 
@@ -782,6 +1038,39 @@ public final class WeaponViewController {
             return requested;
         }
         return Math.min(requested, animation.durationSeconds() * 0.5);
+    }
+
+    /**
+     * The source pose for a fade into an action, chosen so the locomotion overlay is never counted twice.
+     *
+     * <p>When the action will compose the overlay, the source is the <em>base</em> pose: the overlay is added on top of the
+     * cross-fade, and fading from the displayed pose (which already contains it) would make the weapon jump by one gait
+     * amplitude on the first frame. When the overlay is suppressed, the source is the <em>displayed</em> pose, so the gait
+     * that disappears does not snap.</p>
+     *
+     * @param composesLocomotion whether the action that is starting may compose the locomotion overlay
+     * @return the pose to fade out, or {@code null} when nothing was on screen
+     */
+    private WeaponPose entryBlendSource(boolean composesLocomotion) {
+        return composesLocomotion ? blendSource() : actionBlendSource();
+    }
+
+    /**
+     * @param firing     whether the clip that is starting is a shot
+     * @param reloading  whether it is a reload
+     * @param inspecting whether it is an inspection
+     * @param drawing    whether it is a draw
+     * @param holstering whether it is a holster
+     * @return whether that clip may compose the locomotion overlay for the current locomotion state
+     */
+    private boolean composesLocomotion(boolean firing, boolean reloading, boolean inspecting, boolean drawing,
+                                       boolean holstering) {
+        // The layer has to be contributing a pose right now - a standing player's layer contributes nothing, and then the
+        // ordinary displayed-pose fade is the right source because it keeps other overlays (the aim layer in particular)
+        // continuous. When it does contribute, the base pose is used so the overlay is not counted twice.
+        return movement.active()
+                && !AnimationActionPriority.suppressesLocomotion(firing, reloading, inspecting, drawing, holstering,
+                        movement.state(), walkAimingClipActive());
     }
 
     /**
@@ -821,20 +1110,45 @@ public final class WeaponViewController {
     }
 
     /**
+     * The source pose for a fade into a suppressing action.
+     *
+     * <p>Those actions remove the locomotion and aiming overlays on their first frame. Starting the
+     * fade from the <em>displayed</em> pose (which contains them) keeps the hand-off continuous; the
+     * base pose alone would make the gait offset disappear in one frame. Firing keeps using
+     * {@link #blendSource()} because its gait is intentionally additive and must not be counted
+     * twice.</p>
+     *
+     * @return the pose the player is looking at, or the normal blend source when nothing was drawn
+     */
+    private WeaponPose actionBlendSource() {
+        if (lastDisplayedPose != null && !lastDisplayedPose.isEmpty()) {
+            return lastDisplayedPose;
+        }
+        return blendSource();
+    }
+
+    /**
      * Advances the cross-fade by one client tick and drops it once it is over, so a finished fade costs nothing.
      *
      * @param deltaSeconds the wall-clock time the tick covered
      */
     private void advanceBlend(double deltaSeconds) {
         if (!transition.isActive()) {
+            actionTail = false;
+            reloadAdsTail = false;
             return;
         }
-        transition.advance(deltaSeconds);
+        if (!transition.advance(deltaSeconds)) {
+            actionTail = false;
+            reloadAdsTail = false;
+        }
         invalidateSampledPose();
     }
 
     /** Forgets any running cross-fade. */
     private void clearBlend() {
+        actionTail = false;
+        reloadAdsTail = false;
         transition.clear();
         invalidateSampledPose();
     }
@@ -913,12 +1227,13 @@ public final class WeaponViewController {
                     reloadAnimation, reloadHoldSeconds);
             WeaponPose outgoing = displayedPose();
             reloadPlaying = false;
+            reloadAdsTail = true;
             reloadAnimation = null;
             reloadDurationSeconds = 0.0;
             reloadPlaybackRate = 1.0;
             reloadHoldSeconds = 0.0;
             resumeIdle(pack, definition);
-            beginBlend(outgoing, IDLE_BLEND_SECONDS);
+            beginBlend(outgoing, IDLE_BLEND_SECONDS, true);
             return;
         }
         if (inspectPlaying) {
@@ -927,7 +1242,7 @@ public final class WeaponViewController {
             inspectAnimation = null;
             inspectPlaybackRate = 1.0;
             resumeIdle(pack, definition);
-            beginBlend(outgoing, IDLE_BLEND_SECONDS);
+            beginBlend(outgoing, IDLE_BLEND_SECONDS, true);
             return;
         }
         if (firePlaying) {
@@ -935,7 +1250,7 @@ public final class WeaponViewController {
             firePlaying = false;
             fireAnimation = null;
             resumeIdle(pack, definition);
-            beginBlend(outgoing, IDLE_BLEND_SECONDS);
+            beginBlend(outgoing, IDLE_BLEND_SECONDS, true);
         }
     }
 
@@ -968,9 +1283,18 @@ public final class WeaponViewController {
         if (selected == null) {
             return false;
         }
+        // Whether this shot replaces another action or the idle/locomotion pose. Only the latter is categorised by
+        // AnimationBlendSettings; a re-fire or a fade out of another action keeps its existing timing.
+        boolean replacesAction = isActionPlaying();
         // Captured before the clip changes, so the fade starts from the pose that is on screen (TaCZ freezes the outgoing
-        // runner at the switch for the same reason).
+        // runner at the switch for the same reason). The base pose of every later frame is the same cross-fade, which is
+        // what the movement composition anchors to on both a first shot and a re-fire.
         WeaponPose outgoing = blendSource();
+        // A shot started on the very first aimed frame may not have had a settled ADS pose sampled yet. The outgoing pose
+        // is the ADS pose the player is looking at, so its retention is the correct fallback.
+        if (aimingHeld && adsRetention == null) {
+            adsRetention = retentionOf(outgoing);
+        }
         parkIdlePhase();
         if (!startDeclaredAnimation(pack, definition, selected)) {
             return false;
@@ -980,9 +1304,13 @@ public final class WeaponViewController {
         inspectPlaying = false;
         inspectAnimation = null;
         inspectPlaybackRate = 1.0;
+        reloadAdsTail = false;
         fireAnimation = selected;
         firePlaying = true;
-        beginBlend(outgoing, FIRE_BLEND_SECONDS);
+        // A shot's fade source is the base clip, so FIRING_WITH_IDLE is the permission that governs it. The walking and
+        // jumping permissions act on the gait composed under the recoil instead (see overlayMovement).
+        beginBlend(outgoing, replacesAction ? FIRE_BLEND_SECONDS
+                : AnimationActionPriority.firingEntryBlend(FIRE_BLEND_SECONDS, movement.state()));
         return true;
     }
 
@@ -1034,13 +1362,20 @@ public final class WeaponViewController {
         if (reloadPlaying && name.equals(reloadAnimation)) {
             return true;
         }
-        WeaponPose outgoing = blendSource();
+        // Whether this clip replaces another action or the displayed idle/locomotion/aim pose. A staged reload is a
+        // reload-to-reload hand-off and keeps its configured transition; only the entry from the player's pose is gated by
+        // RELOADING_WITH_WALKING and RELOADING_WITH_WALK_AIMING.
+        boolean replacesAction = isActionPlaying();
+        // The fade source depends on whether the reload will compose the gait: from the base pose then, so the overlay is
+        // not counted twice; from the displayed pose otherwise, so a suppressed overlay does not snap.
+        WeaponPose outgoing = entryBlendSource(composesLocomotion(false, true, false, false, false));
         parkIdlePhase();
         if (!startDeclaredAnimation(pack, definition, name)) {
             return false;
         }
         reloadAnimation = name;
         reloadPlaying = true;
+        reloadAdsTail = false;
         reloadHoldSeconds = 0.0;
         reloadDurationSeconds = Double.isFinite(durationSeconds) && durationSeconds > 0.0 ? durationSeconds : 0.0;
         reloadPlaybackRate = playbackRateFor(animation.durationSeconds(), reloadDurationSeconds);
@@ -1049,10 +1384,13 @@ public final class WeaponViewController {
         inspectPlaying = false;
         inspectAnimation = null;
         inspectPlaybackRate = 1.0;
-        beginBlend(outgoing, transitionSeconds);
+        double blendSeconds = replacesAction ? transitionSeconds
+                : AnimationActionPriority.reloadingEntryBlend(transitionSeconds, movement.state(),
+                        walkAimingClipActive());
+        beginBlend(outgoing, blendSeconds);
         Constants.LOG.debug("[ARG] Reload clip '{}' started: {}s long, {}s configured, playback rate {}, "
                         + "cross-fade {}s", name, animation.durationSeconds(), reloadDurationSeconds,
-                reloadPlaybackRate, transitionSeconds);
+                reloadPlaybackRate, blendSeconds);
         return true;
     }
 
@@ -1122,18 +1460,27 @@ public final class WeaponViewController {
         if (inspectPlaying && name.equals(inspectAnimation)) {
             return true;
         }
-        WeaponPose outgoing = blendSource();
+        // Whether this clip replaces another action or the displayed idle/locomotion/aim pose. Only the latter is categorised
+        // by AnimationBlendSettings; an inspection-to-inspection hand-off keeps its existing timing.
+        boolean replacesAction = isActionPlaying();
+        // From the base pose when the gait will be composed (so it is not counted twice), from the displayed pose when it
+        // will be suppressed (so it does not snap).
+        WeaponPose outgoing = entryBlendSource(composesLocomotion(false, false, true, false, false));
         parkIdlePhase();
         if (!startDeclaredAnimation(pack, definition, name)) {
             return false;
         }
         inspectAnimation = name;
         inspectPlaying = true;
+        reloadAdsTail = false;
         inspectPlaybackRate = playbackRateFor(animation.durationSeconds(),
                 Double.isFinite(durationSeconds) && durationSeconds > 0.0 ? durationSeconds : 0.0);
         firePlaying = false;
         fireAnimation = null;
-        beginBlend(outgoing, INSPECT_BLEND_SECONDS);
+        // An inspection's fade source contains the walk, the sprint run or the idle pose it replaces, so the matching
+        // INSPECT_WITH_* permission decides whether that blend happens at all.
+        beginBlend(outgoing, replacesAction ? INSPECT_BLEND_SECONDS
+                : AnimationActionPriority.inspectingEntryBlend(INSPECT_BLEND_SECONDS, movement.state()));
         Constants.LOG.debug("[ARG] Inspection clip '{}' started: {}s long, {}s configured, playback rate {}", name,
                 animation.durationSeconds(), durationSeconds, inspectPlaybackRate);
         return true;
@@ -1187,13 +1534,14 @@ public final class WeaponViewController {
         // cross-faded instead of cutting. A cancelled reload takes the same path.
         WeaponPose outgoing = blendSource();
         reloadPlaying = false;
+        reloadAdsTail = true;
         reloadAnimation = null;
         reloadDurationSeconds = 0.0;
         reloadPlaybackRate = 1.0;
         reloadHoldSeconds = 0.0;
         idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo);
         resumeIdle(pack, definition);
-        beginBlend(outgoing, IDLE_BLEND_SECONDS);
+        beginBlend(outgoing, IDLE_BLEND_SECONDS, true);
     }
 
     /** @return {@code true} while a reload animation owns playback. */
@@ -1207,7 +1555,7 @@ public final class WeaponViewController {
     }
 
     /**
-     * [DrawHolster hook] Starts a draw or holster clip.
+     * [DrawHolster hook] Starts a draw clip.
      *
      * <p>Called by the client's equip state machine when it starts a window, never from the render path, so a frame cannot
      * start or restart an equip clip. The clip outranks every other owner: a firing, reload or inspection clip is dropped
@@ -1217,13 +1565,30 @@ public final class WeaponViewController {
      *
      * @param pack            the content pack that owns the weapon
      * @param definition      the weapon definition
-     * @param name            the declared draw or holster clip name
+     * @param name            the declared draw clip name
      * @param durationSeconds the authored window, in seconds
      * @return {@code true} when the clip started
      */
     public synchronized boolean playEquip(ContentPack pack, WeaponDefinition definition, String name,
                                           double durationSeconds) {
-        return playEquip(pack, definition, name, durationSeconds, null, false);
+        return playEquip(pack, definition, name, durationSeconds, null, false, true);
+    }
+
+    /**
+     * [DrawHolster hook] Starts a holster clip.
+     *
+     * <p>The holster permissions are separate from the draw ones, so the caller states which clip this is instead of the
+     * controller guessing from its name. Everything else is identical to {@link #playEquip}.</p>
+     *
+     * @param pack            the content pack that owns the weapon
+     * @param definition      the weapon definition
+     * @param name            the declared holster clip name
+     * @param durationSeconds the authored window, in seconds
+     * @return {@code true} when the clip started
+     */
+    public synchronized boolean playHolster(ContentPack pack, WeaponDefinition definition, String name,
+                                             double durationSeconds) {
+        return playEquip(pack, definition, name, durationSeconds, null, false, false);
     }
 
     /**
@@ -1248,7 +1613,7 @@ public final class WeaponViewController {
      */
     public synchronized boolean armEquip(ContentPack pack, WeaponDefinition definition, String name,
                                          double durationSeconds, WeaponPose blendFrom) {
-        return playEquip(pack, definition, name, durationSeconds, blendFrom, true);
+        return playEquip(pack, definition, name, durationSeconds, blendFrom, true, true);
     }
 
     /**
@@ -1281,16 +1646,23 @@ public final class WeaponViewController {
     }
 
     private synchronized boolean playEquip(ContentPack pack, WeaponDefinition definition, String name,
-                                           double durationSeconds, WeaponPose blendFrom, boolean paused) {
+                                           double durationSeconds, WeaponPose blendFrom, boolean paused,
+                                           boolean drawing) {
         if (owner == null || definition == null || name == null || name.isBlank()) {
             return false;
         }
         if (equipPlaying && name.equals(equipAnimation)) {
             return true;
         }
+        // Whether this clip replaces another action or the displayed locomotion pose. Only the latter is categorised by
+        // AnimationBlendSettings; an action-to-action hand-off keeps its existing timing.
+        boolean replacesAction = isActionPlaying();
         // [DrawHolster hook] Capture what the player is looking at before the clip changes: an interrupted raise continues
-        // from the displayed pose, and a weapon switch continues from the pose the outgoing weapon was drawn with.
-        WeaponPose outgoing = blendFrom != null ? blendFrom : blendSource();
+        // from the displayed pose, and a weapon switch continues from the pose the outgoing weapon was drawn with. A pose
+        // supplied by the caller is already a base pose; otherwise the same no-double-count rule as the other actions
+        // applies.
+        WeaponPose outgoing = blendFrom != null ? blendFrom
+                : entryBlendSource(composesLocomotion(false, false, false, drawing, !drawing));
         parkIdlePhase();
         if (Constants.LOG.isDebugEnabled()) {
             reportBlendSource(name, outgoing);
@@ -1300,12 +1672,14 @@ public final class WeaponViewController {
         }
         equipAnimation = name;
         equipPlaying = true;
+        drawingWeapon = drawing;
         equipPlaybackRate = playbackRateFor(animation.durationSeconds(),
                 Double.isFinite(durationSeconds) && durationSeconds > 0.0 ? durationSeconds : 0.0);
         heldEquipSeconds = 0.0;
         firePlaying = false;
         fireAnimation = null;
         reloadPlaying = false;
+        reloadAdsTail = false;
         reloadAnimation = null;
         reloadDurationSeconds = 0.0;
         reloadPlaybackRate = 1.0;
@@ -1315,7 +1689,15 @@ public final class WeaponViewController {
         // [DrawHolster hook] The carried pose is consumed by this clip and by nothing else, so a later change inside the same
         // owner fades from what this clip is drawing instead of from the previous weapon.
         carriedPose = null;
-        beginBlend(outgoing, EQUIP_BLEND_SECONDS);
+        // A draw and a holster each have their own four permissions. The fade source is the displayed pose, which contains
+        // the locomotion overlay, so a forbidden category switches without blending with it.
+        if (replacesAction) {
+            beginBlend(outgoing, EQUIP_BLEND_SECONDS);
+        } else if (drawing) {
+            beginBlend(outgoing, AnimationActionPriority.drawingEntryBlend(EQUIP_BLEND_SECONDS, movement.state()));
+        } else {
+            beginBlend(outgoing, AnimationActionPriority.holsteringEntryBlend(EQUIP_BLEND_SECONDS, movement.state()));
+        }
         if (paused) {
             animation.pause();
         }
@@ -1378,7 +1760,7 @@ public final class WeaponViewController {
         heldEquipSeconds = 0.0;
         idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo);
         resumeIdle(pack, definition);
-        beginBlend(outgoing, EQUIP_BLEND_SECONDS);
+        beginBlend(outgoing, EQUIP_BLEND_SECONDS, true);
     }
 
     /** [DrawHolster hook] @return {@code true} while a draw or holster clip owns playback. */
@@ -1393,14 +1775,6 @@ public final class WeaponViewController {
      */
     public synchronized boolean isEquipClipFinished() {
         return equipPlaying && animation.isFinished();
-    }
-
-    /**
-     * @return the authored length of the equip clip currently playing, in seconds, or {@code 0} when none is playing. The
-     *         handoff subsystem uses this length as its window, so the clip and the window cannot drift apart.
-     */
-    public synchronized double equipClipDurationSeconds() {
-        return equipPlaying ? animation.durationSeconds() : 0.0;
     }
 
     /** [DrawHolster hook] @return the draw or holster clip currently playing, or {@code null}. */
@@ -1581,6 +1955,8 @@ public final class WeaponViewController {
         lastBasePose = null;
         poseRendered = false;
         carriedPose = null;
+        // A tick length belongs to the timeline that measured it; the next owner starts from the nominal one.
+        tickSeconds = SECONDS_PER_TICK;
         // [Movement] A locomotion track belongs to the weapon that played it, so a reset restarts it from rest as well - and a
         // timeline waiting to be adopted must not outlive the reset either.
         pendingLocomotion = null;
@@ -1595,6 +1971,11 @@ public final class WeaponViewController {
         aimLibraries = List.of();
         aimInName = null;
         aimOutName = null;
+        // [Aiming] The ADS retention is a sample of this weapon's aiming pose, not of the next owner's.
+        aimingHeld = false;
+        adsRetention = null;
+        actionTail = false;
+        reloadAdsTail = false;
     }
 
     /** @return the firing animation currently playing, or {@code null} when idle owns playback. */

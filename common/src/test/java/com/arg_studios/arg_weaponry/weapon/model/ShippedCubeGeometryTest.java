@@ -42,7 +42,7 @@ class ShippedCubeGeometryTest {
     private static final String PACK_DIRECTORY = "assets/arg_weaponry/weapon_packs/arg_default_pack";
     private static final String MODELS_DIRECTORY = "assets/arg_pack/models/weapons";
     private static final String SPAS12 = "shotguns/spas12/spas12.json";
-    private static final String DMR = "dmrs/m100_dmr/m100_dmr.json";
+    private static final String DMR = "dmrs/m100_dmr/ak74m.json";
 
     /** Tolerance in model units for a corner comparison. */
     private static final float TOLERANCE = 1.0E-3F;

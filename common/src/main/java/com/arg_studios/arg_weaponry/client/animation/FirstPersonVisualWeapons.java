@@ -1,6 +1,5 @@
 package com.arg_studios.arg_weaponry.client.animation;
 
-import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 import com.arg_studios.arg_weaponry.weapon.equip.OffhandRestriction;
 import net.minecraft.world.InteractionHand;
@@ -64,15 +63,6 @@ public final class FirstPersonVisualWeapons {
      */
     public static WeaponPose poseFor(InteractionHand hand, float partialTick) {
         return VisualWeapons.instance().poseFor(hand, partialTick);
-    }
-
-    /**
-     * @param hand   the hand being rendered
-     * @param stack  the stack the renderer is about to draw
-     * @return whether that stack is a weapon this mod draws itself
-     */
-    public static boolean isWeaponStack(InteractionHand hand, ItemStack stack) {
-        return stack != null && !stack.isEmpty() && stack.getItem() instanceof WeaponItem;
     }
 
     /**

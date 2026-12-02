@@ -12,9 +12,10 @@
   "time_between_bursts" : 0.02,
   "rpm":300,
   "range": 195.0, // how much Far it can fire the range of the weapon
-  "custom_hud_ui": "default_pack_ui",
+  "custom_hud_ui": "weapons/default_pack_ui",
   "allow_firing_when_sprinting": false,
-  // Muzzle Flash
+
+
   "muzzle_flash": {
     "enabled": true,
     "bone": "muzzle_flash",
@@ -62,7 +63,8 @@
 
   "aiming" : {
     "enabled": true,
-    "aiming_zoom": 0.8,
+    // Magnification at full ADS: 1.0 does not zoom, 2.0 doubles the image, higher values zoom further in.
+    "aiming_zoom": 1.25,
     "aiming_zoom_type" : "ease_out",
     "aiming_speed": 1.15,
     "aiming_animation_type" : "smooth",
@@ -90,6 +92,7 @@
     "ads_reload_zoom_control": {
       "enabled": true,
       "zoom_effect_type": "smooth",
+      // Fraction of the current view width added while reloading in ADS (a temporary zoom-out).
       "zoom_amount": 0.08
     }
 
@@ -145,13 +148,6 @@
     "sway_sensitivity": 3.0,
     "return_speed": 6.0,
     "aim_multiplier": 0.25
-  },
-
-  "sustained_firing_Recoil": {
-    "positionZCap": 0.32,  // weapon moves backward slightly each shot.
-    "positionZIncrement": 0.05, // after about 3 shots, it reaches the maximum sustained rearward movement.
-    "pitchIncrement": -0.04, // additional upward climb over sustained fire.
-    "positionYIncrement": 0.3 //  vertical displacement buildup.
   },
 
   "idle_anims": [

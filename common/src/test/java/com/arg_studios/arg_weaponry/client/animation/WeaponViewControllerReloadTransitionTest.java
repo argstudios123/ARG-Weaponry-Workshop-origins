@@ -68,15 +68,15 @@ class WeaponViewControllerReloadTransitionTest {
                     "anim.test.idle": {
                       "loop": true,
                       "animation_length": 2.0,
-                      "bones": { "root": { "position": [0, 0, 0] } }
+                      "bones": { "base": { "position": [0, 0, 0] } }
                     },
                     "anim.test.stage_one": {
                       "animation_length": 0.5,
-                      "bones": { "root": { "position": [0, 5, 0] } }
+                      "bones": { "base": { "position": [0, 5, 0] } }
                     },
                     "anim.test.stage_two": {
                       "animation_length": 0.5,
-                      "bones": { "root": { "position": [0, 9, 0] } }
+                      "bones": { "base": { "position": [0, 9, 0] } }
                     }
                   }
                 }
@@ -189,7 +189,7 @@ class WeaponViewControllerReloadTransitionTest {
 
     private double rootY(WeaponViewController controller) {
         WeaponPose pose = controller.poseFor(pack, definition, 10, 0.0F);
-        return pose == null ? Double.NaN : pose.bone("root").position().y();
+        return pose == null ? Double.NaN : pose.bone("base").position().y();
     }
 
     private WeaponViewController activated() {
@@ -223,7 +223,7 @@ class WeaponViewControllerReloadTransitionTest {
                 null,
                 null,
                 null,
-                new WeaponDefinition.Aiming(true, false, false, 0.7, "linear", "smooth", 1.0, 1.0,
+                new WeaponDefinition.Aiming(true, false, false, 1.5, "linear", "smooth", 1.0, 1.0,
                         null, null),
                 List.of(),
                 List.of(),

@@ -22,7 +22,7 @@ class WeaponDefinitionParserAimingTest {
             {
               "aiming": {
                 "enabled": true,
-                "aiming_zoom": 0.3,
+                "aiming_zoom": 3.0,
                 "aiming_zoom_type": "ease_out",
                 "aiming_speed": 0.3,
                 "aiming_animation_type": "smooth",
@@ -55,7 +55,7 @@ class WeaponDefinitionParserAimingTest {
         assertTrue(aiming.enabled());
         assertTrue(aiming.noAimingOnInspect());
         assertTrue(aiming.noAimingOnReload());
-        assertEquals(0.3, aiming.zoom());
+        assertEquals(3.0, aiming.zoom());
         assertEquals(ZoomCurve.EASE_OUT_QUAD, aiming.zoomCurve());
         assertEquals(ZoomCurve.SMOOTH, aiming.animationCurve());
         assertEquals(0.3, aiming.animationSpeed());
@@ -136,10 +136,10 @@ class WeaponDefinitionParserAimingTest {
         ValidationReport report = new ValidationReport();
 
         WeaponDefinition.Aiming aiming = read("""
-                {"aiming": {"enabled": true, "aimimg_zoom": 0.5}}
+                {"aiming": {"enabled": true, "aimimg_zoom": 2.0}}
                 """, report);
 
-        assertEquals(0.5, aiming.zoom(), "an existing pack keeps its zoom after the spelling was corrected");
+        assertEquals(2.0, aiming.zoom(), "an existing pack keeps its zoom after the spelling was corrected");
         assertFalse(report.diagnostics().isEmpty(), "and the creator is told about the deprecated property");
     }
 
@@ -148,10 +148,10 @@ class WeaponDefinitionParserAimingTest {
         ValidationReport report = new ValidationReport();
 
         WeaponDefinition.Aiming aiming = read("""
-                {"aiming": {"enabled": true, "aiming_zoom": 0.4, "aimimg_zoom": 0.9}}
+                {"aiming": {"enabled": true, "aiming_zoom": 2.5, "aimimg_zoom": 1.5}}
                 """, report);
 
-        assertEquals(0.4, aiming.zoom(), "the documented property is authoritative");
+        assertEquals(2.5, aiming.zoom(), "the documented property is authoritative");
         assertFalse(report.diagnostics().isEmpty(), "the duplicate is reported instead of being silently resolved");
     }
 
@@ -202,10 +202,10 @@ class WeaponDefinitionParserAimingTest {
         ValidationReport report = new ValidationReport();
 
         WeaponDefinition.Aiming aiming = read("""
-                {"aiming": {"enabled": true, "aiming_zoom": 0.7, "aimimg_zoom_speed": 9.0}}
+                {"aiming": {"enabled": true, "aiming_zoom": 1.5, "aimimg_zoom_speed": 9.0}}
                 """, report);
 
-        assertEquals(0.7, aiming.zoom());
+        assertEquals(1.5, aiming.zoom());
         assertFalse(report.diagnostics().isEmpty(), "a typo in a property name is visible");
     }
 

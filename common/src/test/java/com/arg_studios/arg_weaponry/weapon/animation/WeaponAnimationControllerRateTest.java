@@ -89,14 +89,14 @@ class WeaponAnimationControllerRateTest {
     }
 
     private static double rootY(WeaponPose pose) {
-        return pose == null || pose.isEmpty() ? Double.NaN : pose.bone("root").position().y();
+        return pose == null || pose.isEmpty() ? Double.NaN : pose.bone("base").position().y();
     }
 
     /** A one-minute ramp, so no test runs into the loop seam. */
     private static WeaponAnimationController controller() {
         WeaponAnimationController controller = new WeaponAnimationController();
         controller.play(new BedrockAnimation("anim.test.ramp", 60.0, LoopMode.LOOP,
-                Map.of("root", new BoneAnimation("root", null, new AnimationChannel.Keyframed(List.of(
+                Map.of("base", new BoneAnimation("base", null, new AnimationChannel.Keyframed(List.of(
                         Keyframe.plain(0.0, new Vec3(0.0F, 0.0F, 0.0F)),
                         Keyframe.plain(60.0, new Vec3(0.0F, 600.0F, 0.0F)))), null))));
         return controller;

@@ -61,12 +61,12 @@ class MovementLayerTest {
 
         feed(layer, new MovementState(1.0, 0.0, false));
         assertEquals(LocomotionState.WALKING, layer.state());
-        assertEquals(1.0, (double) layer.pose(0.0).bone("root").position().y(), 1.0E-6);
+        assertEquals(1.0, (double) layer.pose(0.0).bone("base").position().y(), 1.0E-6);
 
         feed(layer, MovementState.of(1.0, 1.0, false));
         WeaponPose pose = layer.pose(0.0);
-        assertEquals(0.5, (double) pose.bone("root").position().y(), 1.0E-3, "half of the forward clip");
-        assertEquals(0.5, (double) pose.bone("root").position().x(), 1.0E-3, "half of the right clip");
+        assertEquals(0.5, (double) pose.bone("base").position().y(), 1.0E-3, "half of the forward clip");
+        assertEquals(0.5, (double) pose.bone("base").position().x(), 1.0E-3, "half of the right clip");
     }
 
     @Test
@@ -167,8 +167,8 @@ class MovementLayerTest {
 
         assertEquals(LocomotionState.COMPLETE_RUNNING, layer.state());
         WeaponPose after = layer.pose(0.0);
-        double beforeY = before.bone("root").position().y();
-        double afterY = after.bone("root").position().y();
+        double beforeY = before.bone("base").position().y();
+        double afterY = after.bone("base").position().y();
         assertTrue(Math.abs(afterY - beforeY) < 1.0,
                 "run_end starts at the mirrored phase, so the pose continues instead of snapping to the run pose "
                         + "(" + beforeY + " -> " + afterY + ")");
@@ -179,7 +179,7 @@ class MovementLayerTest {
         MovementLayer layer = new MovementLayer();
         layer.bind(new AnimationFile(new ResourceId("arg_pack", "movement"), "", Map.of(
                 MovementLayer.WALK_FORWARD, new BedrockAnimation(MovementLayer.WALK_FORWARD, 0.8, LoopMode.LOOP,
-                        Map.of("root", new BoneAnimation("root", null, null,
+                        Map.of("base", new BoneAnimation("base", null, null,
                                 AnimationChannel.Constant.ofVector(new Vec3(3.0F, 3.0F, 3.0F))))))));
         feed(layer, new MovementState(1.0, 0.0, false));
 
@@ -294,8 +294,8 @@ class MovementLayerTest {
     }
 
     private static BedrockAnimation clip(String name, double length, Vec3 position) {
-        return new BedrockAnimation(name, length, LoopMode.LOOP, Map.of("root",
-                new BoneAnimation("root", null, AnimationChannel.Constant.ofVector(position), null)));
+        return new BedrockAnimation(name, length, LoopMode.LOOP, Map.of("base",
+                new BoneAnimation("base", null, AnimationChannel.Constant.ofVector(position), null)));
     }
 }
 

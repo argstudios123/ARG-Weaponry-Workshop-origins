@@ -32,17 +32,17 @@ class MovementLayerBlendingTest {
      *         same bone - which is what makes the layer weight visible in the result
      */
     private static double renderedY(MovementLayer layer) {
-        WeaponPose base = new WeaponPose("base", 0.0, Map.of("root", new SampledBone("root", null,
+        WeaponPose base = new WeaponPose("base", 0.0, Map.of("base", new SampledBone("base", null,
                 new Vec3(0.0F, 0.0F, 0.0F), null)), List.of());
         WeaponPose merged = WeaponPoseLayers.overlay(base, layer.pose(0.0), layer.weight());
-        return merged.bone("root").position().y();
+        return merged.bone("base").position().y();
     }
 
     @Test
     void aDirectionChangeMovesThroughIntermediatePoses() {
         MovementLayer layer = walkLayer();
         feed(layer, new MovementState(1.0, 0.0, false));
-        assertEquals(1.0, layer.pose(0.0).bone("root").position().y(), 1.0E-6);
+        assertEquals(1.0, layer.pose(0.0).bone("base").position().y(), 1.0E-6);
 
         layer.update(new MovementState(0.0, 1.0, false), TICK);
         // The pose is sampled part-way through the tick, because that is what a frame is: offset 0 is the instant the tick
@@ -50,16 +50,16 @@ class MovementLayerBlendingTest {
         // resolved, so the change is spread over the frames instead of landing on the boundary.
         WeaponPose first = layer.pose(0.6 * TICK);
 
-        double x = first.bone("root").position().x();
-        double y = first.bone("root").position().y();
+        double x = first.bone("base").position().x();
+        double y = first.bone("base").position().y();
         assertTrue(x > 0.0 && x < 1.0, "the new direction is not switched to in one frame");
         assertTrue(y > 0.0 && y < 1.0, "the old direction is not dropped in one frame either");
 
         for (int tick = 0; tick < 16; tick++) {
             layer.update(new MovementState(0.0, 1.0, false), TICK);
         }
-        assertEquals(1.0, layer.pose(0.0).bone("root").position().x(), 1.0E-6);
-        assertEquals(0.0, layer.pose(0.0).bone("root").position().y(), 1.0E-6);
+        assertEquals(1.0, layer.pose(0.0).bone("base").position().x(), 1.0E-6);
+        assertEquals(0.0, layer.pose(0.0).bone("base").position().y(), 1.0E-6);
     }
 
     @Test
@@ -78,7 +78,7 @@ class MovementLayerBlendingTest {
         }
 
         assertTrue(layer.walkPhase() > phaseBefore, "the shared clock kept advancing");
-        double x = layer.pose(0.0).bone("root").position().x();
+        double x = layer.pose(0.0).bone("base").position().x();
         assertTrue(x > 1.0, "the lateral clip is sampled at the shared phase, not restarted at its first frame");
     }
 
@@ -89,8 +89,8 @@ class MovementLayerBlendingTest {
 
         WeaponPose pose = layer.pose(0.0);
 
-        assertEquals(0.5, pose.bone("root").position().y(), 1.0E-6);
-        assertEquals(0.5, pose.bone("root").position().x(), 1.0E-6);
+        assertEquals(0.5, pose.bone("base").position().y(), 1.0E-6);
+        assertEquals(0.5, pose.bone("base").position().x(), 1.0E-6);
     }
 
     @Test
@@ -110,7 +110,7 @@ class MovementLayerBlendingTest {
             }
             previous = current;
         }
-        assertEquals(-1.0, layer.pose(0.0).bone("root").position().y(), 1.0E-6);
+        assertEquals(-1.0, layer.pose(0.0).bone("base").position().y(), 1.0E-6);
         assertEquals(1.0F, layer.weight(), 1.0E-6);
         assertTrue(intermediateFrames >= 2,
                 "the reversal passes through intermediate poses instead of switching clips (" + intermediateFrames + ")");
@@ -154,8 +154,8 @@ class MovementLayerBlendingTest {
                         + ")");
 
         hidden.update(walking, TICK, true);
-        assertEquals(visible.pose(0.0).bone("root").position().y(),
-                hidden.pose(0.0).bone("root").position().y(), 1.0E-9,
+        assertEquals(visible.pose(0.0).bone("base").position().y(),
+                hidden.pose(0.0).bone("base").position().y(), 1.0E-9,
                 "the pose is sampled at the preserved phase");
 
         for (int tick = 0; tick < 4; tick++) {
@@ -163,20 +163,20 @@ class MovementLayerBlendingTest {
             hidden.update(walking, TICK, true);
         }
         assertEquals(1.0F, hidden.weight(), 1.0E-6, "the overlay fades back in");
-        assertEquals(visible.pose(0.0).bone("root").position().y(),
-                hidden.pose(0.0).bone("root").position().y(), 1.0E-9,
+        assertEquals(visible.pose(0.0).bone("base").position().y(),
+                hidden.pose(0.0).bone("base").position().y(), 1.0E-9,
                 "so the movement resumes where it was instead of restarting");
     }
 
     void walkingIntoRunningIsCrossFaded() {
         MovementLayer layer = combinedLayer();
         feed(layer, new MovementState(1.0, 0.0, false));
-        assertEquals(1.0, layer.pose(0.0).bone("root").position().y(), 1.0E-6);
+        assertEquals(1.0, layer.pose(0.0).bone("base").position().y(), 1.0E-6);
 
         layer.update(new MovementState(1.0, 0.0, true), TICK);
 
         assertEquals(LocomotionState.PREPARE_RUNNING, layer.state());
-        double y = layer.pose(0.0).bone("root").position().y();
+        double y = layer.pose(0.0).bone("base").position().y();
         assertTrue(y > 1.0 && y < 2.0, "the raise into the running pose is blended, not cut");
     }
 
@@ -213,18 +213,18 @@ class MovementLayerBlendingTest {
         for (int tick = 0; tick < 8; tick++) {
             layer.update(sprinting, TICK);
         }
-        double before = layer.pose(0.0).bone("root").position().y();
+        double before = layer.pose(0.0).bone("base").position().y();
         double runningTime = layer.runTime();
 
         layer.update(new MovementState(0.0, 0.0, true, true), TICK);
-        assertEquals(before, layer.pose(0.0).bone("root").position().y(), 1.0E-4,
+        assertEquals(before, layer.pose(0.0).bone("base").position().y(), 1.0E-4,
                 "the first airborne frame continues the running phase; run_hold is not a point of the cycle, so fading to "
                         + "it would move the weapon by the distance between them");
 
         for (int tick = 0; tick < 4; tick++) {
             layer.update(new MovementState(0.0, 0.0, true, true), TICK);
         }
-        assertEquals(before, layer.pose(0.0).bone("root").position().y(), 1.0E-4,
+        assertEquals(before, layer.pose(0.0).bone("base").position().y(), 1.0E-4,
                 "the running cycle is held at the phase the player left the ground with");
         assertEquals(runningTime, layer.runTime(), 0.0, "and its clock is frozen, not restarted");
     }
@@ -242,7 +242,7 @@ class MovementLayerBlendingTest {
             layer.update(new MovementState(0.0, 0.0, true, true), TICK);
         }
 
-        assertEquals(1.0, layer.pose(0.0).bone("root").position().y(), 1.0E-4,
+        assertEquals(1.0, layer.pose(0.0).bone("base").position().y(), 1.0E-4,
                 "with nothing to hold the cycle at, the authored run_hold pose is what the pack asked for");
     }
 
@@ -296,7 +296,7 @@ class MovementLayerBlendingTest {
             layer.update(walking, TICK);
         }
         assertTrue(layer.walkPhase() > takeOffPhase, "landing resumes the same cycle");
-        assertEquals(1.0, layer.pose(0.0).bone("root").position().y(), 1.0E-6,
+        assertEquals(1.0, layer.pose(0.0).bone("base").position().y(), 1.0E-6,
                 "and the direction is still the one the player was walking in");
     }
 
@@ -427,7 +427,7 @@ class MovementLayerBlendingTest {
     }
 
     private static BedrockAnimation clip(String suffix, double length, AnimationChannel position, LoopMode loopMode) {
-        return new BedrockAnimation("anim.model." + suffix, length, loopMode, Map.of("root",
-                new BoneAnimation("root", null, position, null)));
+        return new BedrockAnimation("anim.model." + suffix, length, loopMode, Map.of("base",
+                new BoneAnimation("base", null, position, null)));
     }
 }

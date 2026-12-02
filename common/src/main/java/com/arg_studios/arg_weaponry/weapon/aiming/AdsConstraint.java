@@ -27,24 +27,22 @@ import java.util.Map;
  *
  * <h2>What is corrected</h2>
  * <ul>
- *   <li>the weapon's {@code main} bone (ARG's {@code root} is accepted when a model has no {@code main}), because the
- *   reference corrects its root {@code main} snapshot;</li>
+ *   <li>the weapon's {@code base} bone, the single supported master transform, because the reference corrects its root
+ *   snapshot;</li>
  *   <li>optionally the {@code camera} bone. When {@code camera_constraint_modifier} is declared, that retention is used
  *   for all six camera axes; otherwise the camera uses the same {@code ads_offset} values. This is a retention, not an
  *   additive offset: {@code 0.7} keeps 70 % of the camera movement and removes 30 %.</li>
  * </ul>
+ *
  * <p>Only animated channels are touched. Authored Blockbench transforms are never rewritten, the {@code ads_offset} bone
- * itself is never modified, and a model missing the retention bone leaves the main pose untouched. When the weapon
+ * itself is never modified, and a model missing the retention bone leaves the master pose untouched. When the weapon
  * declares an explicit camera retention, the camera can still be corrected without it. The function is pure and returns
  * the original pose object when nothing changes, so it cannot accumulate corrections across frames.</p>
  */
 public final class AdsConstraint {
 
-    /** The bone the reference authors as the weapon's main/root transform. */
-    public static final String MAIN_BONE = ModelBoneNames.MAIN;
-
-    /** The fallback main bone used by ARG models that predate the explicit {@code main} bone. */
-    public static final String MAIN_BONE_FALLBACK = ModelBoneNames.MAIN_FALLBACK;
+    /** The only supported name of the weapon's master transform. */
+    public static final String BASE_BONE = ModelBoneNames.BASE;
 
     /** The dedicated Blockbench bone that encodes the retention values. */
     public static final String ADS_OFFSET_BONE = ModelBoneNames.ADS_OFFSET;
@@ -57,16 +55,10 @@ public final class AdsConstraint {
 
     /**
      * @param model the weapon model, may be {@code null}
-     * @return the bone the constraint corrects, or {@code null} when the model has neither {@code main} nor {@code root}
+     * @return the bone the constraint corrects, or {@code null} when the model has no {@code base} bone
      */
-    public static String mainBoneName(WeaponModel model) {
-        if (model == null) {
-            return null;
-        }
-        if (model.bone(MAIN_BONE) != null) {
-            return MAIN_BONE;
-        }
-        return model.bone(MAIN_BONE_FALLBACK) != null ? MAIN_BONE_FALLBACK : null;
+    public static String masterBoneName(WeaponModel model) {
+        return ModelBoneNames.masterBone(model);
     }
 
     /**
@@ -87,9 +79,9 @@ public final class AdsConstraint {
         if (weight <= 0.0) {
             return pose;
         }
-        String mainName = mainBoneName(model);
+        String masterName = masterBoneName(model);
         ModelBone offsetBone = model.bone(ADS_OFFSET_BONE);
-        if (mainName == null && offsetBone == null
+        if (masterName == null && offsetBone == null
                 && !(config.camera() && config.hasCameraConstraint())) {
             return pose;
         }
@@ -102,10 +94,10 @@ public final class AdsConstraint {
 
         Map<String, SampledBone> corrected = new LinkedHashMap<>(pose.bones());
         boolean changed = false;
-        if (mainName != null && offsetBone != null) {
-            changed = correct(corrected, pose.bone(mainName), rotationRetention, positionRetention, weight);
+        if (masterName != null && offsetBone != null) {
+            changed = correct(corrected, pose.bone(masterName), rotationRetention, positionRetention, weight);
         }
-        if (config.camera() && !CAMERA_BONE.equals(mainName)) {
+        if (config.camera() && !CAMERA_BONE.equals(masterName)) {
             double[] cameraRotation;
             double[] cameraPosition;
             if (config.hasCameraConstraint()) {

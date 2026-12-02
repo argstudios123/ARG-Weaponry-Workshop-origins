@@ -5,9 +5,10 @@ import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 /**
  * One display transform as authored in the display configuration.
  *
- * <p>The values are kept exactly as written; nothing is clamped or reordered. The rotation is in
- * degrees and is applied as Z, then Y, then X when a context needs it, matching the convention the
- * model format uses.</p>
+ * <p>The values are kept exactly as written; nothing is clamped or reordered. The rotation is in degrees and is applied as
+ * Z, then Y, then X ({@code Rz * Ry * Rx}), which is the order the ARG Blockbench plugin pins on
+ * {@code DisplayMode.display_base.rotation.order} for its preview. Translation is measured from the item origin - the centre
+ * of the model's {@code 16} unit block - not from the Bedrock pivot {@code (0, 0, 0)}.</p>
  *
  * @param translation the translation in 1/16 block units, as authored
  * @param rotation    the rotation in degrees, as authored

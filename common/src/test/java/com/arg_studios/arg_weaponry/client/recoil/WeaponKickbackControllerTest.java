@@ -54,8 +54,8 @@ class WeaponKickbackControllerTest {
 
     @Test
     void theSustainedBlockAloneNeverStartsKickback() {
-        // The sustained block used to add a stepped displacement of its own. It is still parsed and preserved, but it no
-        // longer drives the weapon transform, so on its own it cannot move the weapon at all.
+        // The sustained block is a separate layer. It is parsed and applied by SustainedRecoilController, but it must
+        // never start or add to this controller's per-shot kickback.
         RecoilProfile profile = RecoilProfile.of(
                 new WeaponDefinition.Recoil(null, 0.0, null, null, null),
                 new WeaponDefinition.SustainedRecoil(0.32, 0.05, -0.04, 0.3));

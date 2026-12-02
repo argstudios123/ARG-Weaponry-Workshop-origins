@@ -175,7 +175,9 @@ public final class VisualWeapon {
     }
 
     /**
-     * Starts a draw or holster clip on this weapon's animator, at its authored speed.
+     * Starts a draw clip on this weapon's animator, at its authored speed.
+     *
+     * <p>This is the draw path; {@link #playHolster} starts a holster, which uses its own permission set.</p>
      *
      * @param clipName the resolved clip
      * @param seconds  the authored length of that clip, used as the window so the playback rate is exactly one
@@ -183,6 +185,19 @@ public final class VisualWeapon {
      */
     public boolean playEquip(String clipName, double seconds) {
         return animator.playEquip(pack, definition, clipName, seconds);
+    }
+    /**
+     * Starts a holster clip on this weapon's animator, at its authored speed.
+     *
+     * <p>Separate from {@link #playEquip} because the holster permissions are a different set from the draw ones; the
+     * animator is told which kind of clip this is.</p>
+     *
+     * @param clipName the resolved clip
+     * @param seconds  the authored length of that clip, used as the window so the playback rate is exactly one
+     * @return {@code true} when the clip started
+     */
+    public boolean playHolster(String clipName, double seconds) {
+        return animator.playHolster(pack, definition, clipName, seconds);
     }
 
     /**

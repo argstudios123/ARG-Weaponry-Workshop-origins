@@ -314,28 +314,60 @@ public final class WeaponReferenceValidator {
         }
     }
 
+    /**
+     * Resolves the HUD a weapon selects, the same way {@code WeaponHudConfigs} does at runtime.
+     *
+     * <p>{@code hud_id} may be a bare name - looked up as {@code hud_ui/<name>.json} in every namespace the pack provides - or
+     * a full {@code namespace:name} identifier, which is looked up in that namespace only. The older {@code custom_hud_ui}
+     * spelling selects the same document, so a pack written against either schema validates identically.</p>
+     */
+    /** The directories a {@code hud_id} is resolved in, in the order the runtime resolves them. */
+    private static final List<String> HUD_DIRECTORIES = List.of("hud_ui", "hud_ui/weapons");
+
     private void validateHudUi() {
         String hud = weapon.customHudUi();
         if (hud == null) {
             return;
         }
-
-        String relativePath = "hud_ui/" + hud;
-        for (String namespace : pack.resourceNamespaces()) {
-            String found = index.findFirstExisting(namespace, relativePath, ContentPackResources.JSON_SUFFIXES);
-            if (found == null) {
-                continue;
+        String pointer = "$.hud_id";
+        String value = hud.trim();
+        String path = value;
+        List<String> namespaces = pack.resourceNamespaces();
+        int separator = value.indexOf(':');
+        if (separator > 0) {
+            String namespace = value.substring(0, separator);
+            path = value.substring(separator + 1);
+            if (!pack.providesNamespace(namespace)) {
+                report.warning(pack.id(), sourceName, pointer, "The HUD '" + hud + "' names namespace '" + namespace
+                        + "', which this pack does not provide (it provides " + pack.resourceNamespaces()
+                        + "); the weapon falls back to the default HUD");
+                return;
             }
-            if (index.isEmpty(namespace, found)) {
-                report.warning(pack.id(), sourceName, "$.custom_hud_ui", "The HUD configuration '" + hud
-                        + "' resolves to an empty file (" + namespace + ":" + found + ")");
+            namespaces = List.of(namespace);
+        }
+        if (path.endsWith(".json")) {
+            path = path.substring(0, path.length() - ".json".length());
+        }
+        for (String namespace : namespaces) {
+            for (String directory : HUD_DIRECTORIES) {
+                String found = index.findFirstExisting(namespace, directory + "/" + path,
+                        ContentPackResources.JSON_SUFFIXES);
+                if (found == null) {
+                    continue;
+                }
+                if (index.isEmpty(namespace, found)) {
+                    report.warning(pack.id(), sourceName, pointer, "The HUD configuration '" + hud
+                            + "' resolves to an empty file (" + namespace + ":" + found + "); the weapon falls back "
+                            + "to the default HUD");
+                }
+                return;
             }
-            return;
         }
 
-        report.warning(pack.id(), sourceName, "$.custom_hud_ui", "The HUD configuration '" + hud
-                + "' could not be resolved; tried hud_ui/" + hud + ".json in namespace(s) "
-                + pack.resourceNamespaces() + ". This reference carries no namespace and its convention is not settled");
+        report.warning(pack.id(), sourceName, pointer, "The HUD configuration '" + hud
+                + "' could not be resolved; tried " + path + ".json below " + HUD_DIRECTORIES + " in namespace(s) "
+                + namespaces + ". The weapon falls back to the default HUD. ('hud_id' is the documented name; "
+                + "'custom_hud_ui' selects the same document)");
     }
 
     /**

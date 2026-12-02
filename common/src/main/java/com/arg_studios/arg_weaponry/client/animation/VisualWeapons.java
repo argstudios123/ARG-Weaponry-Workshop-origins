@@ -243,18 +243,6 @@ public final class VisualWeapons {
         return false;
     }
 
-    /**
-     * @param hand the hand
-     * @return whether that hand currently draws a visual weapon of its own
-     */
-    public synchronized boolean holdsVisualWeapon(InteractionHand hand) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null) {
-            return false;
-        }
-        return weapons.containsKey(new WeaponViewKey(player.getUUID(), hand));
-    }
-
     /** Drops every visual weapon. Used on death, respawn, disconnect, world changes and resource reloads. */
     public synchronized void reset() {
         // Sway belongs to the world the weapon was drawn in: a spring left mid-movement must not carry into the next one.

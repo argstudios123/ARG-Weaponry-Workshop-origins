@@ -10,6 +10,7 @@ import com.arg_studios.arg_weaponry.client.render.WeaponModelCache;
 import com.arg_studios.arg_weaponry.config.ArgConfig;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.aiming.AimZoom;
 import com.arg_studios.arg_weaponry.weapon.aiming.AdsReloadZoomControl;
 import com.arg_studios.arg_weaponry.weapon.aiming.ZoomCurve;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
@@ -263,35 +264,33 @@ public final class WeaponAiming {
      */
     public static float fovMultiplier(float partialTick) {
         float eased = zoomEasedProgress(partialTick);
-        float target = Float.isFinite(zoom) ? zoom : 1.0F;
+        // The configured value is a magnification factor (higher means further in), while the camera consumes a
+        // field-of-view multiplier (lower means further in). AimZoom owns that conversion, so this method only eases
+        // between the neutral multiplier and the target one.
+        float target = (float) AimZoom.fovMultiplier(Float.isFinite(zoom) ? zoom : AimZoom.DEFAULT_ZOOM);
         float aiming = 1.0F + (target - 1.0F) * eased;
         // The reload effect is a separate multiplier: it works while normal aiming is refused by no_aiming_on_reload, and
         // is exactly 1.0 whenever there is no active reload zoom.
         return aiming * RELOAD_ZOOM.multiplier(partialTick, reloadZoomConfig);
     }
 
-    /**
-     * @param partialTick the frame's partial tick
-     * @return the reload-specific zoom multiplier alone, for diagnostics and tests; {@code 1.0} when inactive
-     */
-    public static float reloadZoomMultiplier(float partialTick) {
-        return RELOAD_ZOOM.multiplier(partialTick, reloadZoomConfig);
-    }
-
-    /**
-     * @return whether the player is currently fully or partially aimed; this includes the tick an aim was requested on,
-     *         so a shot fired immediately after the click is already treated as an aimed shot
-     */
     public static boolean isAiming() {
         return holdingAim || aimProgress > 0.0F || zoomProgress > 0.0F;
     }
 
     /**
-     * @return whether aiming is wanted and allowed this tick. This is the state the weapon animation layers consume: it
-     *         changes on the tick the player aims or stops aiming, not when the visual transition happens to finish.
+     * Whether the player is asking to aim right now, including while a temporarily refusing action (a reload or an
+     * inspection) is running.
+     *
+     * <p>This is the flag the animation layers need. {@link #isAiming()} is the <em>accepted, visually active</em> state
+     * and therefore drops while {@code no_aiming_on_reload} refuses the transition; the locomotion state machine still must
+     * not start a run clip under a held aim during that window. It deliberately excludes "a reload is running": a reload is
+     * not aiming, and feeding it as one made every hip reload select the aiming walk.</p>
+     *
+     * @return whether an aim is held, latched or requested this tick
      */
-    public static boolean isHoldingAim() {
-        return holdingAim;
+    public static boolean isAimIntent() {
+        return holdingAim || aimRequested || INPUT.latched();
     }
 
     /** @return the reason aiming is currently refused, or {@link AimBlockReason#NONE}. */
@@ -310,30 +309,25 @@ public final class WeaponAiming {
      *   <li>it becomes false on the tick the aim is released, so sprinting is available again immediately instead of after
      *   the blend-out.</li>
      * </ul>
-     * <p>The rule itself lives in {@link AimInput#blocksSprint(boolean, boolean)} so it can be unit tested.</p>
+     * <p>A running reload and a running inspection block a sprint as well. The inspection is checked on both hands because
+     * either hand may be the one being inspected; it is timed by its authoritative session, so the block ends on the same
+     * tick the inspection does.</p>
      *
-     * @return whether sprinting is refused while aiming
+     * @return whether sprinting is refused while aiming, reloading or inspecting
      */
     public static boolean blocksSprint() {
+        boolean inspecting = WeaponInspectInput.isInspecting(InteractionHand.MAIN_HAND)
+                || WeaponInspectInput.isInspecting(InteractionHand.OFF_HAND);
         return AimInput.blocksSprint(holdingAim, INPUT.latched(), aimRequested,
-                WeaponReloadInput.isReloading(InteractionHand.MAIN_HAND));
+                WeaponReloadInput.isReloading(InteractionHand.MAIN_HAND), inspecting);
     }
 
     /**
-     * @return whether the player is asking to aim this tick, even if aiming is temporarily refused by a reload, an
-     *         inspection or a draw. This is the intent the reload zoom and the sprint guards use; {@link #isAiming()}
-     *         remains the accepted, visually active state.
-     */
-    public static boolean isAimRequested() {
-        return aimRequested;
-    }
-
-    /**
-     * Stops a running sprint because the player is now aiming or reloading.
+     * Stops a running sprint because the player is now aiming, reloading or inspecting.
      *
-     * <p>Called from the client tick: the aim state is authoritative on the client, so the ordinary vanilla stop command is
-     * all that is needed and both sides agree. A sprint that is already running is ended cleanly; every <em>new</em> sprint
-     * is refused by {@link #blocksSprint()} - both in {@code LocalPlayer#canStartSprinting} and in
+     * <p>Called from the client tick: the action state is authoritative on the client, so the ordinary vanilla stop command
+     * is all that is needed and both sides agree. A sprint that is already running is ended cleanly; every <em>new</em>
+     * sprint is refused by {@link #blocksSprint()} - both in {@code LocalPlayer#canStartSprinting} and in
      * {@code Entity#setSprinting}, which is the setter every other caller goes through.</p>
      *
      * @param player the local player, may be {@code null}

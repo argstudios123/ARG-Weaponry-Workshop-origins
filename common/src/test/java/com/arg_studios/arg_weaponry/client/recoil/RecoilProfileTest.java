@@ -52,6 +52,23 @@ class RecoilProfileTest {
     }
 
     @Test
+    void aimingModifierOnlyAffectsSustainedChannels() {
+        WeaponDefinition.SustainedRecoil noAds = new WeaponDefinition.SustainedRecoil(0.08, 0.05, 0.0, 0.03, 0.0);
+        WeaponDefinition.SustainedRecoil fullAds = new WeaponDefinition.SustainedRecoil(0.08, 0.05, 0.0, 0.03, 1.0);
+
+        RecoilProfile disabled = RecoilProfile.of(CONFIGURED, noAds);
+        RecoilProfile enabled = RecoilProfile.of(CONFIGURED, fullAds);
+
+        assertEquals(disabled.kickbackBlocks(), enabled.kickbackBlocks(),
+                "the ADS modifier must not touch per-shot weapon kickback");
+        assertEquals(disabled.viewRecoilImpulse(randomThatAlwaysPicksRight(), false, false).pitchDegrees(),
+                enabled.viewRecoilImpulse(randomThatAlwaysPicksRight(), false, false).pitchDegrees(),
+                1.0E-12, "the ADS modifier must not touch per-shot camera recoil");
+        assertEquals(0.0, disabled.sustained().aimingModifier(), 0.0);
+        assertEquals(1.0, enabled.sustained().aimingModifier(), 0.0);
+    }
+
+    @Test
     void theHorizontalDirectionKeepsTheTwoConfiguredMagnitudesIndependent() {
         RecoilProfile symmetric = RecoilProfile.of(CONFIGURED, null);
 

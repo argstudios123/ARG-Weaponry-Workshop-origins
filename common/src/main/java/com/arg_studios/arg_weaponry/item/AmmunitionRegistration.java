@@ -18,30 +18,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Applies the loaded ammunition definitions to Minecraft's item registry.
- *
- * <p>This is the ammunition counterpart of {@link WeaponRegistration} and deliberately mirrors it: common
- * code performs the registry write, each loader decides <em>when</em> (Fabric during mod initialisation,
- * NeoForge from the {@code RegisterEvent} for the item registry), and registration is idempotent and
- * collision checked.</p>
- *
- * <h2>Registry identity is {@code ammo_id}</h2>
- * <p>The item is registered under the definition's {@code ammo_id}, verbatim. That is a different identity
- * from the logical {@code ammo_name} a weapon references, and different again from the weapon's own item id;
- * none of the three is derived from another.</p>
- *
- * <h2>Why this cannot happen later</h2>
- * <p>Minecraft freezes its item registry after initialisation, so an ammunition item can only be registered
- * where the project already registers weapons. Content packs are therefore discovered and installed during
- * initialisation, which is what makes pack-supplied ammunition registrable at all. A pack that appears while
- * the game is running cannot have its items registered by this milestone; that limit is reported by the pack
- * scanner and is not worked around by touching a frozen registry.</p>
- *
- * <h2>Collisions</h2>
- * <p>An id that is already taken — by another mod, by vanilla, or by a weapon registered earlier — is reported
- * as an error and skipped. Nothing is overwritten and no substitute item is invented.</p>
- */
+
 public final class AmmunitionRegistration {
 
     private static final List<RegisteredAmmunition> REGISTERED_AMMUNITION = new ArrayList<>();

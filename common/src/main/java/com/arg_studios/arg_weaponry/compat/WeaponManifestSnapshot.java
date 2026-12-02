@@ -153,7 +153,8 @@ public final class WeaponManifestSnapshot {
         WeaponDefinition.SustainedRecoil sustained = definition.sustainedFiringRecoil();
         canonical.append("sustained").append(SEPARATOR).append(sustained == null ? "-"
                 : number(sustained.positionZCap()) + "," + number(sustained.positionZIncrement()) + ","
-                        + number(sustained.pitchIncrement()) + "," + number(sustained.positionYIncrement()))
+                        + number(sustained.pitchIncrement()) + "," + number(sustained.positionYIncrement()) + ","
+                        + number(sustained.aimingModifier()) + "," + number(sustained.sustainedRecoilGlobalStrength()))
                 .append(SEPARATOR);
 
         canonical.append("reload").append(SEPARATOR);

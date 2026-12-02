@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.config;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,6 +94,52 @@ class ArgConfigTest {
         assertTrue(config.toggleAimingValue(), "the defaults are used...");
         assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("broken"),
                 "...but the file the player may want to repair is left alone");
+    }
+
+    @Test
+    void theWeaponHudIsOnByDefault() {
+        assertTrue(ArgConfig.parse("{}").hudEnabledValue(), "the documented default is an enabled HUD");
+        assertTrue(ArgConfig.defaults().hudEnabledValue());
+        assertTrue(ArgConfig.DEFAULT_HUD_ENABLED);
+    }
+
+    @Test
+    void theTwoSwitchesAreReadIndependently() {
+        assertFalse(ArgConfig.parse("{\"hud_enabled\": false}").hudEnabledValue());
+        assertTrue(ArgConfig.parse("{\"hud_enabled\": false}").toggleAimingValue(),
+                "a file that only carries the HUD switch keeps the aiming default");
+        assertFalse(ArgConfig.parse("{\"toggle_aiming\": false}").toggleAimingValue());
+        assertTrue(ArgConfig.parse("{\"toggle_aiming\": false}").hudEnabledValue(),
+                "and the other way round");
+        assertFalse(ArgConfig.parse("{\"toggle_aiming\": false, \"hud_enabled\": false}").hudEnabledValue());
+        assertTrue(ArgConfig.parse("{\"hud_enabled\": \"no\"}").hudEnabledValue(),
+                "a wrongly typed value cannot switch the HUD off");
+    }
+
+    @Test
+    void aWrittenFileCarriesBothKeys() throws Exception {
+        Path file = root.resolve("arg_weaponry.json");
+
+        ArgConfig.write(file, new ArgConfig(false, false));
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+
+        assertTrue(text.contains("toggle_aiming"));
+        assertTrue(text.contains("hud_enabled"));
+        assertFalse(ArgConfig.read(file).hudEnabledValue());
+        assertFalse(ArgConfig.read(file).toggleAimingValue());
+    }
+
+    @Test
+    void theHudSwitchCanBeChangedWithoutTouchingTheAimingSwitch() {
+        try {
+            boolean aiming = ArgConfig.toggleAiming();
+
+            ArgConfig.setHudEnabled(false);
+            assertFalse(ArgConfig.hudEnabled(), "the renderer reads this every frame");
+            assertEquals(aiming, ArgConfig.toggleAiming(), "the other switch is preserved");
+        } finally {
+            ArgConfig.setHudEnabled(ArgConfig.DEFAULT_HUD_ENABLED);
+        }
     }
 
     @Test

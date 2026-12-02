@@ -44,15 +44,16 @@ class AdsReloadZoomControlTest {
     }
 
     @Test
-    void theMultiplierIsAFractionOfTheCurrentZoomNotAnAbsoluteZoom() {
+    void theMultiplierWidensTheCurrentZoomInsteadOfNarrowingIt() {
         AdsReloadZoomControl control = fullEffect();
 
-        assertEquals(0.94F, control.multiplier(1.0F, CONFIG), EPSILON,
-                "0.06 removes 6 % of the aiming zoom at full effect");
+        assertEquals(1.06F, control.multiplier(1.0F, CONFIG), EPSILON,
+                "0.06 adds 6 % to the current view width at full effect, so the reload zooms out");
         assertEquals(1.0F, control.multiplier(1.0F,
                 new WeaponDefinition.AdsReloadZoom(true, "linear", 0.0)), EPSILON);
-        assertEquals(0.0F, control.multiplier(1.0F,
-                new WeaponDefinition.AdsReloadZoom(true, "linear", 1.0)), EPSILON);
+        assertEquals(2.0F, control.multiplier(1.0F,
+                new WeaponDefinition.AdsReloadZoom(true, "linear", 1.0)), EPSILON,
+                "a full amount doubles the field of view, which is the widest zoom-out the schema allows");
     }
 
     @Test
@@ -70,7 +71,7 @@ class AdsReloadZoomControlTest {
             WeaponDefinition.AdsReloadZoom config = new WeaponDefinition.AdsReloadZoom(true, name, 0.2);
             AdsReloadZoomControl control = fullEffect();
 
-            assertEquals(0.8F, control.multiplier(1.0F, config), 2.0E-5, "the easing '" + name + "' must apply");
+            assertEquals(1.2F, control.multiplier(1.0F, config), 2.0E-5, "the easing '" + name + "' must apply");
             assertTrue(config.curve() != null);
         }
     }
@@ -83,7 +84,7 @@ class AdsReloadZoomControlTest {
         control.update(true, true, true, 0.20);
 
         assertTrue(control.active());
-        assertEquals(0.94F, control.multiplier(1.0F, CONFIG), EPSILON);
+        assertEquals(1.06F, control.multiplier(1.0F, CONFIG), EPSILON);
     }
 
     @Test

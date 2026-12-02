@@ -114,11 +114,15 @@ public final class WeaponInspectService {
 
         WeaponInspectRuntime.StartResult start = WeaponInspectRuntime.start(session);
         if (start == WeaponInspectRuntime.StartResult.ALREADY_INSPECTING) {
+            player.setSprinting(false);
             return reply(player, hand, sequence, WeaponActionResult.INSPECT_IN_PROGRESS, null, 0, false, false);
         }
         if (start == WeaponInspectRuntime.StartResult.STALE_REQUEST) {
             return reply(player, hand, sequence, WeaponActionResult.STALE_REQUEST, null, 0, false, false);
         }
+        // Inspection is a two-handed animation: the server stops a running sprint as well, so a client that ignored the
+        // local guard cannot keep sprinting through it. The stop is repeated every server tick while the session lives.
+        player.setSprinting(false);
 
         boolean aimingBlocked = definition.aiming() != null && definition.aiming().noAimingOnInspect();
         Constants.LOG.debug("[ARG] {} is inspecting '{}' in {} with '{}' for {} tick(s) (empty magazine: {}, aiming "
@@ -172,6 +176,11 @@ public final class WeaponInspectService {
             if (!player.isAlive() || player.isSpectator()) {
                 cancel(session.playerId(), session.hand(), WeaponActionResult.INVALID_CONTEXT);
                 continue;
+            }
+            if (player.isSprinting()) {
+                // The inspection owns both hands and a steady animation. This is the authoritative half of the client
+                // sprint guard: a sprint command that slips through is corrected on the next server tick.
+                player.setSprinting(false);
             }
             ItemStack stack = player.getItemInHand(session.hand());
             if (!(stack.getItem() instanceof WeaponItem) || !itemIdOf(stack).equals(session.itemId())

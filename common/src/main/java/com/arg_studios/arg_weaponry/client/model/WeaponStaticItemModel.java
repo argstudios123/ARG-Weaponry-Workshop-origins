@@ -1,7 +1,6 @@
 package com.arg_studios.arg_weaponry.client.model;
 
 import com.arg_studios.arg_weaponry.Constants;
-import com.arg_studios.arg_weaponry.client.display.DisplayTransformMatrix;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponContexts;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
@@ -10,6 +9,7 @@ import com.arg_studios.arg_weaponry.client.render.WeaponModelCache;
 import com.arg_studios.arg_weaponry.client.render.WeaponStaticRenderer;
 import com.arg_studios.arg_weaponry.client.render.WeaponTextureCache;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
+import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.item.ItemModel;
@@ -27,7 +27,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The item model of a weapon: a static 3D model in every context that is not first person or the GUI.
+ * The item model of a weapon: a static 3D model in every context that is not first person.
  *
  * <h2>Why an item model at all</h2>
  * <p>Weapon ids come from content packs, so Minecraft finds no item-model definition for them and would draw the missing-model
@@ -36,24 +36,27 @@ import java.util.concurrent.ConcurrentHashMap;
  * <h2>Why this is the right seam for the third-person model</h2>
  * <p>{@link ItemModel#update} is the only place that receives all three things a world-space weapon needs: the
  * {@link ItemStack}, the {@link ItemDisplayContext} and the render state to fill. Every static context - another player's hand,
- * the ground, an item frame, a shelf, a container - obtains its item render state from this method, so one implementation covers
- * them all without patching any entity renderer, and the animated first-person pass stays completely separate: it never asks the
- * item-model system for anything.</p>
+ * the GUI, the ground, a worn head slot, an item frame, a shelf, a container - obtains its item render state from this method,
+ * so one implementation covers them all without patching any entity renderer, and the animated first-person pass stays completely
+ * separate: it never asks the item-model system for anything.</p>
  *
  * <h2>What it fills in</h2>
  * <ul>
  *   <li>one layer whose geometry is drawn by {@link WeaponStaticRenderer} (the weapon's own Bedrock model and texture);</li>
- *   <li>an item transform that cancels vanilla's implicit centring of the {@code [0, 1]} model cube, so the anchor really lands on
- *   the item origin (see {@link #NO_CENTRING});</li>
+ *   <li>an item transform that cancels vanilla's centring of the {@code [0, 1]} model cube, because the model's item origin is
+ *   already aligned by {@link com.arg_studios.arg_weaponry.client.render.ViewBoneTransform#staticItemPlacement()}
+ *   (see {@link #RIGHT_HAND_ITEM_TRANSFORM});</li>
  *   <li>the display transform authored for that context in {@code display_views}, as the layer's local transform, so vanilla
  *   applies it to the model <em>and</em> to the reported extents;</li>
- *   <li>the model's extents, so a dropped gun sits on the ground instead of sinking into it.</li>
+ *   <li>the model's real extents, so a dropped gun sits on the ground and a shelved gun rests on the shelf.</li>
  * </ul>
+ * <p>The GUI and the hotbar are deliberately <em>not</em> drawn here: {@code StaticWeaponContexts} routes them to the flat
+ * {@code slot} icon, so the inventory keeps its 2D texture and {@code display_views.gui} has no runtime effect.</p>
  * <p>Every failure path falls back to the model this instance was created with - the item model Minecraft baked for the
  * weapon's id (a pack's own {@code items/<id>.json}, or the slot icon this mod synthesises for the GUI), or the built-in
  * placeholder when nothing was baked - which is exactly what the weapon rendered as before: a missing display document, a
  * missing geometry, a missing texture, a context whose scale is zero (a pack hiding the weapon in that context) and the
- * first-person and GUI contexts themselves.</p>
+ * first-person contexts themselves.</p>
  *
  * <h2>Runtime evidence</h2>
  * <p>Which of those two happened is reported once per weapon and display context, as {@code [ARG] Static weapon model: ...}
@@ -66,29 +69,38 @@ public final class WeaponStaticItemModel implements ItemModel {
     private static final Set<String> LOGGED = ConcurrentHashMap.newKeySet();
 
     /**
-     * An item transform that leaves the geometry where it is.
+     * The item transform that cancels vanilla's model-cube centring, one per hand.
      *
-     * <p>Vanilla item models are baked into the {@code [0, 1]} cube and are <em>centred</em> by the render state itself: with the
-     * default {@link ItemTransform#NO_TRANSFORM} every layer is translated by {@code (-0.5, -0.5, -0.5)} before the display
-     * transform, so a model's cube centre lands on the item origin. Weapon geometry is already expressed around the item origin -
-     * the anchor pose puts the weapon's {@code default_view} bone exactly at {@code (0, 0, 0)} - so that implicit half-block shift
-     * would move it half a block away from the hand, half a block into the wall behind an item frame and half a block under the
-     * ground.</p>
+     * <p>Vanilla's {@code ItemTransform#apply} ends with {@code translate(-0.5, -0.5, -0.5)} on both of its branches, so every
+     * layer - including one drawn by a special model renderer - is shifted half a block in all three axes. A Bedrock weapon is
+     * not a vanilla {@code [0, 1]} cube: its X and Z are already centred on zero and {@code ViewBoneTransform} aligns its own
+     * origin, so that term has to be cancelled instead of used. The inverse translation is {@code +0.5} on every axis; the
+     * left-hand transform stores a pre-negated X because vanilla negates a left-hand item transform's X translation before
+     * applying it. Both hands therefore compose to exactly the identity, which is verified by
+     * {@code M100DmrDisplayCompatibilityTest}.</p>
      *
-     * <p>This transform is the exact inverse of that centring: {@code T(0.5) * identity * identity * T(-0.5)}, i.e. nothing. It is
-     * deliberately a real transform rather than {@code NO_TRANSFORM}, because the centring only happens on the
-     * {@code NO_TRANSFORM} path. The per-context {@code display_views} transform is then applied as this layer's local transform,
-     * which multiplies on the right and is therefore measured from the anchor - the same meaning a pack's numbers would have in a
-     * vanilla {@code display} block, relative to the model's centre.</p>
+     * <p>These are deliberately two real transformer instances rather than {@code ItemTransform.NO_TRANSFORM}: the singleton is
+     * special-cased, and none of its values can be expressed through it.</p>
      */
-    private static final ItemTransform NO_CENTRING = new ItemTransform(new Vector3f(),
-            new Vector3f(0.5F, 0.5F, 0.5F), new Vector3f(1.0F, 1.0F, 1.0F));
+    private static final ItemTransform RIGHT_HAND_ITEM_TRANSFORM = centringCancellation(false);
+    private static final ItemTransform LEFT_HAND_ITEM_TRANSFORM = centringCancellation(true);
 
     private final ItemModel fallback;
 
     /**
-     * @param fallback the flat icon model to use wherever the static path does not draw - the GUI, the first-person contexts
-     *                 and every failure path - or {@code null} when no icon is available at all
+     * @param leftHand whether the display context is left-handed
+     * @return the item transform that cancels vanilla's centring for that hand
+     */
+    private static ItemTransform centringCancellation(boolean leftHand) {
+        Vec3 translation = StaticWeaponPlacement.centringCancellation(leftHand);
+        return new ItemTransform(new Vector3f(),
+                new Vector3f(translation.x(), translation.y(), translation.z()),
+                new Vector3f(1.0F, 1.0F, 1.0F));
+    }
+
+    /**
+     * @param fallback the flat icon model to use where the static path does not draw - the first-person contexts and every
+     *                 failure path - or {@code null} when no icon is available at all
      */
     public WeaponStaticItemModel(ItemModel fallback) {
         this.fallback = fallback;
@@ -117,7 +129,9 @@ public final class WeaponStaticItemModel implements ItemModel {
             return false;
         }
         String contextName = displayContext.getSerializedName();
-        if (!StaticWeaponContexts.rendersStatically(contextName)) {
+        if (!StaticWeaponContexts.rendersStatically(contextName)
+                || StaticWeaponContexts.ignoresAuthoredTransform(contextName)) {
+            // The GUI is the icon context: its authored transform is stored but never applied to the 3D model.
             return false;
         }
         if (!(item.getItem() instanceof WeaponItem weapon)) {
@@ -148,10 +162,12 @@ public final class WeaponStaticItemModel implements ItemModel {
 
         ItemStackRenderState.LayerRenderState layer = output.newLayer();
         layer.setupSpecialModel(WeaponStaticRenderer.INSTANCE, new WeaponStaticRenderer.Target(weapon, model, texture));
-        // Cancel vanilla's implicit centring of the [0, 1] model cube, then apply the authored per-context transform about the
-        // anchor the static renderer draws in. See NO_CENTRING.
-        layer.setItemTransform(NO_CENTRING);
-        layer.setLocalTransform(DisplayTransformMatrix.of(display.transform(contextName)));
+        // Cancel vanilla's model-cube centring, then apply the authored per-context transform about the item origin. This is
+        // the only per-context transform: Blockbench applies exactly the same numbers to display_base, so no hand frame
+        // correction may be added here. See RIGHT_HAND_ITEM_TRANSFORM / StaticWeaponPlacement#localTransform.
+        layer.setItemTransform(displayContext.leftHand() ? LEFT_HAND_ITEM_TRANSFORM : RIGHT_HAND_ITEM_TRANSFORM);
+        layer.setLocalTransform(StaticWeaponPlacement.localTransform(display.transform(contextName),
+                displayContext.leftHand()));
         layer.setExtents(WeaponStaticRenderer.extents(model));
         logOnce("static|" + identity(weapon, contextName),
                 "[ARG] Static weapon model: weapon '{}' of pack '{}' draws in '{}' from display '{}' with geometry '{}' and "

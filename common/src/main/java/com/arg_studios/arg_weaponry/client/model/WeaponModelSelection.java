@@ -21,14 +21,14 @@ import java.util.Set;
  * pack owns this item" is what hid every weapon in the world.</p>
  *
  * <p>The rule is therefore: a registered weapon id is always taken over by {@link WeaponStaticItemModel}, and the model baked
- * for that id becomes the <em>icon</em> the static model falls back to (the GUI, the first-person contexts, and any weapon whose
+ * for that id becomes the <em>icon</em> the static model falls back to (the first-person contexts and any weapon whose
  * display cannot be resolved). A pack that ships its own {@code items/<id>.json} keeps that document as its icon, exactly as
  * before - the only thing that changes is that world contexts draw the weapon's own geometry.</p>
  */
 public final class WeaponModelSelection {
 
     /**
-     * Where the icon of a static weapon - the flat model drawn in the GUI, in the first-person contexts and whenever the 3D
+     * Where the icon of a static weapon - the flat model drawn in the first-person contexts and whenever the 3D
      * model cannot be drawn - comes from.
      */
     public enum Icon {

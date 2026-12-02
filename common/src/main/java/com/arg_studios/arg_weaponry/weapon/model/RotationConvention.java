@@ -13,7 +13,7 @@ package com.arg_studios.arg_weaponry.weapon.model;
  * way it acts on a position: in camera space a bone rotation becomes {@code M * R * M}. Conjugating the ZYX triple
  * {@code (a, b, c)} that way gives {@code (a, -b, -c)}, i.e. <strong>pitch and roll inverted while yaw is kept</strong>.
  * The weapon body is nearly symmetric, so nobody noticed on the static mesh, but the reload clips animate
- * {@code root} by about {@code (-13.3, -13.0, -13.8)} degrees per axis: with inverted pitch and roll the whole rifle
+ * {@code base} by about {@code (-13.3, -13.0, -13.8)} degrees per axis: with inverted pitch and roll the whole rifle
  * tilts the wrong way while its yaw is correct, which is exactly the "mirrored / inverted movement" that was
  * reported.</p>
  *

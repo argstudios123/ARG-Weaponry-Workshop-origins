@@ -37,7 +37,7 @@ class ShippedWeaponEquipSoundTest {
     /** Classpath prefix of the bundled default pack. */
     private static final String PACK = "assets/arg_weaponry/weapon_packs/arg_default_pack/assets/";
 
-    private static final String WEAPON = PACK + "arg_pack/weapons_registry/weapons/dmrs/m100_dmr.json";
+    private static final String WEAPON = PACK + "arg_pack/weapons_registry/weapons/dmrs/ak74m.json";
 
     /** The keys whose audio a draw or holster must never borrow. */
     private static final List<String> OTHER_ACTIONS = List.of("fire", "fire_suppressed", "reload", "reload_empty",

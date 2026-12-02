@@ -1,21 +1,21 @@
 package com.arg_studios.arg_weaponry.client.render;
 
 import com.arg_studios.arg_weaponry.Constants;
-import com.arg_studios.arg_weaponry.client.animation.AnimationTester;
 import com.arg_studios.arg_weaponry.client.animation.VisualWeapons;
 import com.arg_studios.arg_weaponry.client.animation.WeaponHandoffManager;
 import com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera;
 import com.arg_studios.arg_weaponry.client.animation.FirstPersonVisualWeapons;
 import com.arg_studios.arg_weaponry.client.aiming.WeaponAiming;
-import com.arg_studios.arg_weaponry.client.recoil.WeaponKickbackAxis;
+import com.arg_studios.arg_weaponry.client.recoil.SustainedRecoilController;
 import com.arg_studios.arg_weaponry.client.recoil.WeaponKickbackController;
 import com.arg_studios.arg_weaponry.client.recoil.WeaponRecoil;
+import com.arg_studios.arg_weaponry.client.recoil.WeaponRecoilPose;
+import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreviewRenderer;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 import com.mojang.blaze3d.vertex.PoseStack;
-import org.joml.Vector3f;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.client.player.LocalPlayer;
@@ -30,62 +30,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
-/**
- * Submits the held ARG weapon(s) for the first-person pass, in clean camera space.
- *
- * <h2>Where this is called, and why exactly there</h2>
- * <p>{@code GameRenderer.renderItemInHand} builds the first-person pose in two stages. It starts a fresh
- * {@link PoseStack} and multiplies in the inverse of {@link CameraRenderState#viewRotationMatrix}, which
- * gives Minecraft's camera space; after that it applies the transformations that belong to the
- * <em>vanilla hand</em> only:</p>
- * <ul>
- *   <li>{@code bobHurt} - the damage tilt,</li>
- *   <li>{@code bobView} - the walking view bob, gated by the {@code View Bobbing} option, and</li>
- *   <li>the two {@code 0.1} view-lag rotations in
- *       {@code FirstPersonHandsAndItemsRenderer.submitHandsWithItems}.</li>
- * </ul>
- * <p>A weapon whose pose is entirely defined by its own {@code default_view} bone must receive none of
- * them, otherwise the model sways relative to the crosshair on top of its own animation. This class is
- * therefore called from {@code GameRendererFirstPersonMixin} at the point where the pose is still
- * camera space - immediately before {@code bobHurt} - and rebuilds that pose from the camera's view
- * rotation matrix, which is the same matrix vanilla multiplies in.</p>
- *
- * <p>The alternative - drawing inside {@code submitArmWithItem} and undoing the transforms that were
- * applied before it - would have to guess what the pose contains, so it is deliberately not used.
- * Nothing global is disabled: the {@code View Bobbing} option, the camera orientation and every
- * ordinary item keep the vanilla path untouched, and the vanilla hand pass is only cancelled for a
- * weapon stack that this pass can draw (see {@link WeaponRenderer#isFirstPersonRenderable}).</p>
- *
- * <h2>The weapon owns its placement; there is no vanilla hand transform</h2>
- * <p>Between this camera space and the first vertex, {@link ViewBoneTransform} applies exactly three
- * things, once each: the global model-to-view scale, the Bedrock-to-Minecraft X handedness conversion,
- * and the inverse of the {@code default_view} anchor frame. Nothing else is added.</p>
- *
- * <p>In particular the vanilla arm transform, the item's {@code firstperson_righthand} display
- * transform and the attack swing are <em>not</em> reproduced. {@code default_view} is authored as the
- * eye the weapon is seen from - the shipped M100 DMR stores it at the same pivot as its {@code camera}
- * animation bone, and its {@code aiming_view} sits behind the sights - so the anchor already expresses
- * "where the camera is relative to the gun". Adding a hand or display-context transform on top would
- * place the weapon a second time, which is precisely the class of duplicated transform this milestone
- * had to remove. That is also why the display definition needs no {@code firstperson_righthand} entry:
- * the per-context transforms in it describe how the <em>item</em> is held, and a model-driven view has
- * no item pose to describe. {@link com.arg_studios.arg_weaponry.client.display.WeaponDisplay} keeps
- * parsing them for the third-person and GUI work that will need them; this pass does not read them.</p>
- *
- * <p>Both hands go through the identical chain. The hand decides which stack is drawn and which
- * controller advances, not how the weapon is placed, so a weapon is never mirrored, rotated by 180
- * degrees or offset for the off hand, and switching hands cannot accumulate transforms: every
- * submission pushes its own pose and pops it again. Handedness lives in the model (the anchor the
- * author placed), so a future left-handed-specific view would be a model-side anchor rather than a
- * hidden renderer rule.</p>
- *
- * <h2>Once per hand per frame</h2>
- * <p>This is the only place that advances gameplay weapon playback, and it runs once per rendered hand
- * per frame, exactly as the previous hook in {@code submitArmWithItem} did. Pose precedence is
- * unchanged: the Animation Tester wins while it is running, then the development playback fixture, and
- * only then the visual weapon's own pose, which is still updated
- * before that choice so its clock stays current.</p>
- */
+
 public final class FirstPersonWeaponPass {
 
     private FirstPersonWeaponPass() {
@@ -105,6 +50,12 @@ public final class FirstPersonWeaponPass {
         }
         FirstPersonHandsAndItemsRenderState hands = playerState.firstPersonHandsAndItems;
         if (hands == null || hands.isScoping) {
+            return;
+        }
+        // The sustained-recoil previewer owns the first-person pass while its screen is open. It draws the selected weapon
+        // with its own isolated controller and returns before any gameplay hand, recoil or handoff state is read or
+        // written, which is what keeps tuning completely separate from the equipped weapon.
+        if (RecoilPreviewRenderer.render(playerState, cameraState, collector)) {
             return;
         }
         // The hand selection is what keeps F1, the "hide hand" paths and the off-hand swap behaving the
@@ -381,25 +332,20 @@ public final class FirstPersonWeaponPass {
         }
 
         // Development-only playback: advances one controller once per frame and hands the evaluated pose
-        // to the renderer. Both are no-ops unless -Darg_weaponry.dev_weapon_playback=true.
+        // to the renderer. It is a no-op unless -Darg_weaponry.dev_weapon_playback=true.
         DevelopmentAnimationPlayback.beginFrame(weaponItem.pack(), weaponItem.definition());
-        // Development-only tester: takes precedence over the fixed playback fixture when it is running.
-        AnimationTester.onWeaponFrame(weaponItem.pack(), weaponItem.definition());
 
         // Gameplay path: the held weapon's own view controller owns idle playback. It is updated exactly
         // once per hand per frame, before the development poses are preferred below, so its clock stays
         // current and closing a development pose does not jump.
         WeaponPose gameplayPose = FirstPersonVisualWeapons.poseFor(hand, cameraState.cameraEntityPartialTicks);
 
-        WeaponPose pose = AnimationTester.instance().poseFor(weaponItem.definition());
-        if (pose == null) {
-            pose = DevelopmentAnimationPlayback.currentPose();
-        }
+        WeaponPose pose = DevelopmentAnimationPlayback.currentPose();
         if (pose == null) {
             pose = gameplayPose;
         }
         // ADS constraint: only the gameplay pose of the aiming main hand, and only when the weapon declares the feature.
-        // Development playback and the Animation Tester deliberately stay raw.
+        // Development playback deliberately stays raw.
         if (pose == gameplayPose && hand == InteractionHand.MAIN_HAND) {
             pose = WeaponAiming.constrainPose(pose, WeaponAiming.modelFor(weaponItem), weaponItem.definition(),
                     cameraState.cameraEntityPartialTicks);
@@ -431,12 +377,12 @@ public final class FirstPersonWeaponPass {
             // Recoil kickback: a displacement backwards along the weapon's own longitudinal axis, composed on top of the
             // camera-bone rotation above and before the placement below, so it composes with ADS instead of replacing it
             // and recovers into whatever pose is current. It is sampled from elapsed time (never accumulated), so a
-            // repeated sample of the same instant returns the same transform.
+            // repeated sample of the same instant returns the same transform. The exact same helper is used by the
+            // sustained-recoil previewer, so gameplay and preview cannot apply a different transform.
             WeaponKickbackController.Kickback kickback = WeaponRecoil.kickback(cameraState.cameraEntityPartialTicks);
-            if (!kickback.isZero()) {
-                Vector3f backward = WeaponKickbackAxis.offset(placement, kickback.backwardBlocks());
-                poseStack.translate(backward.x, backward.y, backward.z);
-            }
+            SustainedRecoilController.Offsets sustained = WeaponRecoil.sustained(cameraState.cameraEntityPartialTicks);
+            WeaponRecoilPose.apply(poseStack, placement, kickback.backwardBlocks() + sustained.backwardBlocks(),
+                    sustained.verticalModelUnits(), sustained.pitchDegrees());
 
             // Weapon sway: an additive view transform that follows the camera's mouse movement, applied after the kickback
             // and before the placement, so it composes with every pose, with ADS (through its own multiplier) and with the

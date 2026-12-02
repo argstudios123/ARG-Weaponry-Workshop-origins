@@ -23,28 +23,28 @@ class WeaponPoseLayersTest {
 
     @Test
     void aChannelTheLayerAnimatesReplacesTheBaseChannel() {
-        WeaponPose base = pose("idle", bone("root", Vec3.ZERO, new Vec3(0.0F, 0.0F, 0.0F), null));
-        WeaponPose layer = pose("walk", bone("root", Vec3.ZERO, new Vec3(0.0F, 0.5F, 0.0F), null));
+        WeaponPose base = pose("idle", bone("base", Vec3.ZERO, new Vec3(0.0F, 0.0F, 0.0F), null));
+        WeaponPose layer = pose("walk", bone("base", Vec3.ZERO, new Vec3(0.0F, 0.5F, 0.0F), null));
 
         WeaponPose merged = WeaponPoseLayers.overlay(base, layer, 1.0F);
 
-        assertEquals(0.5, (double) merged.bone("root").position().y(), 1.0E-9);
+        assertEquals(0.5, (double) merged.bone("base").position().y(), 1.0E-9);
     }
 
     @Test
     void theWeightBlendsBetweenTheBaseAndTheLayer() {
-        WeaponPose base = pose("idle", bone("root", null, new Vec3(0.0F, 0.0F, 0.0F), null));
-        WeaponPose layer = pose("walk", bone("root", null, new Vec3(0.0F, 1.0F, 0.0F), null));
+        WeaponPose base = pose("idle", bone("base", null, new Vec3(0.0F, 0.0F, 0.0F), null));
+        WeaponPose layer = pose("walk", bone("base", null, new Vec3(0.0F, 1.0F, 0.0F), null));
 
-        assertEquals(0.25, WeaponPoseLayers.overlay(base, layer, 0.25F).bone("root").position().y(), 1.0E-9);
+        assertEquals(0.25, WeaponPoseLayers.overlay(base, layer, 0.25F).bone("base").position().y(), 1.0E-9);
     }
 
     @Test
     void bonesTheLayerDoesNotAnimateKeepTheirBasePose() {
         WeaponPose base = pose("idle",
-                bone("root", null, Vec3.ZERO, null),
+                bone("base", null, Vec3.ZERO, null),
                 bone("right_hand", null, new Vec3(1.0F, 2.0F, 3.0F), null));
-        WeaponPose layer = pose("walk", bone("root", null, new Vec3(0.0F, 4.0F, 0.0F), null));
+        WeaponPose layer = pose("walk", bone("base", null, new Vec3(0.0F, 4.0F, 0.0F), null));
 
         WeaponPose merged = WeaponPoseLayers.overlay(base, layer, 1.0F);
 
@@ -54,42 +54,42 @@ class WeaponPoseLayersTest {
 
     @Test
     void channelsTheLayerDoesNotAnimateKeepTheirBaseValue() {
-        WeaponPose base = pose("idle", bone("root", new Vec3(3.0F, 0.0F, 0.0F), new Vec3(0.0F, 0.0F, 0.0F), null));
-        WeaponPose layer = pose("walk", bone("root", null, new Vec3(0.0F, 1.0F, 0.0F), null));
+        WeaponPose base = pose("idle", bone("base", new Vec3(3.0F, 0.0F, 0.0F), new Vec3(0.0F, 0.0F, 0.0F), null));
+        WeaponPose layer = pose("walk", bone("base", null, new Vec3(0.0F, 1.0F, 0.0F), null));
 
         WeaponPose merged = WeaponPoseLayers.overlay(base, layer, 1.0F);
 
-        assertEquals(new Vec3(3.0F, 0.0F, 0.0F), merged.bone("root").rotation());
-        assertEquals(1.0, (double) merged.bone("root").position().y(), 1.0E-9);
+        assertEquals(new Vec3(3.0F, 0.0F, 0.0F), merged.bone("base").rotation());
+        assertEquals(1.0, (double) merged.bone("base").position().y(), 1.0E-9);
     }
 
     @Test
     void aScaleChannelIsNeverTakenFromTheLayer() {
-        WeaponPose base = pose("idle", bone("root", null, Vec3.ZERO, new Vec3(1.0F, 1.0F, 1.0F)));
-        WeaponPose layer = pose("walk", bone("root", null, null, new Vec3(2.0F, 2.0F, 2.0F)));
+        WeaponPose base = pose("idle", bone("base", null, Vec3.ZERO, new Vec3(1.0F, 1.0F, 1.0F)));
+        WeaponPose layer = pose("walk", bone("base", null, null, new Vec3(2.0F, 2.0F, 2.0F)));
 
         WeaponPose merged = WeaponPoseLayers.overlay(base, layer, 1.0F);
 
-        assertEquals(new Vec3(1.0F, 1.0F, 1.0F), merged.bone("root").scale(),
+        assertEquals(new Vec3(1.0F, 1.0F, 1.0F), merged.bone("base").scale(),
                 "no movement animation may rescale the weapon");
     }
 
     @Test
     void aScaleOnlyLayerBoneIsIgnoredEntirely() {
-        WeaponPose base = pose("idle", bone("root", null, Vec3.ZERO, null));
+        WeaponPose base = pose("idle", bone("base", null, Vec3.ZERO, null));
 
         WeaponPose merged = WeaponPoseLayers.overlay(base, pose("walk",
-                bone("root", null, null, new Vec3(2.0F, 2.0F, 2.0F))), 1.0F);
+                bone("base", null, null, new Vec3(2.0F, 2.0F, 2.0F))), 1.0F);
 
         assertSame(base, merged, "nothing applicable means the base pose is returned untouched");
     }
 
     @Test
     void aNullLayerOrZeroWeightReturnsTheBasePose() {
-        WeaponPose base = pose("idle", bone("root", null, Vec3.ZERO, null));
+        WeaponPose base = pose("idle", bone("base", null, Vec3.ZERO, null));
 
         assertSame(base, WeaponPoseLayers.overlay(base, null, 1.0F));
-        assertSame(base, WeaponPoseLayers.overlay(base, pose("walk", bone("root", null, Vec3.ZERO, null)), 0.0F));
+        assertSame(base, WeaponPoseLayers.overlay(base, pose("walk", bone("base", null, Vec3.ZERO, null)), 0.0F));
     }
 
     @Test
@@ -97,10 +97,10 @@ class WeaponPoseLayersTest {
         WeaponPose base = pose("idle", bone("right_hand", null, Vec3.ZERO, null));
 
         WeaponPose merged = WeaponPoseLayers.overlay(base,
-                pose("walk", bone("root", null, new Vec3(0.0F, 2.0F, 0.0F), null)), 1.0F);
+                pose("walk", bone("base", null, new Vec3(0.0F, 2.0F, 0.0F), null)), 1.0F);
 
-        assertNotNull(merged.bone("root"));
-        assertEquals(2.0, (double) merged.bone("root").position().y(), 1.0E-9);
+        assertNotNull(merged.bone("base"));
+        assertEquals(2.0, (double) merged.bone("base").position().y(), 1.0E-9);
         assertTrue(merged.hasBone("right_hand"));
     }
 
@@ -154,13 +154,28 @@ class WeaponPoseLayersTest {
 
     @Test
     void thePoseNameStaysTheBaseOneSoDiagnosticsKeepNamingTheBaseClip() {
-        WeaponPose base = pose("anim.model.idle", bone("root", null, Vec3.ZERO, null));
+        WeaponPose base = pose("anim.model.idle", bone("base", null, Vec3.ZERO, null));
 
         WeaponPose merged = WeaponPoseLayers.overlay(base,
-                pose("anim.model.walk_forward", bone("root", null, new Vec3(0.0F, 1.0F, 0.0F), null)), 1.0F);
+                pose("anim.model.walk_forward", bone("base", null, new Vec3(0.0F, 1.0F, 0.0F), null)), 1.0F);
 
         assertEquals("anim.model.idle", merged.animationName());
     }
+
+    @Test
+    void aSingleBoneCanBeOverlaidWithoutBuildingALayerPose() {
+        WeaponPose base = pose("anim.model.idle", bone("base", Vec3.ZERO, new Vec3(0.0F, 1.0F, 0.0F), null));
+        SampledBone retention = bone("ads_offset", new Vec3(1.0F, 2.0F, 3.0F),
+                new Vec3(4.0F, 5.0F, 6.0F), null);
+
+        WeaponPose merged = WeaponPoseLayers.overlayBone(base, retention, 1.0F);
+
+        assertEquals(1.0F, merged.bone("base").position().y(), 1.0E-6, "the other bone is untouched");
+        assertEquals(new Vec3(1.0F, 2.0F, 3.0F), merged.bone("ads_offset").rotation());
+        assertEquals(new Vec3(4.0F, 5.0F, 6.0F), merged.bone("ads_offset").position());
+        assertNull(merged.bone("ads_offset").scale(), "scale is never carried by an overlay bone");
+    }
+
 
     // ---------------------------------------------------------------- helpers
 

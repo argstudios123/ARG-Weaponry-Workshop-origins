@@ -5,35 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The outcome of comparing the server's weapon manifest with a client's.
- *
- * <p>Everything here is pure data and pure logic: no Minecraft types, no I/O, no player references, which is
- * what lets the whole comparison be verified headlessly. The report is produced by the server from two
- * manifests the server itself validated, so a client can influence the result only by what it actually
- * registered.</p>
- *
- * <h2>What blocks a connection</h2>
- * <p>Two classes of problem are <em>blocking</em>:</p>
- * <ul>
- *   <li>{@link IssueKind#INVALID_MANIFEST} — the manifest is unparseable, uses a schema this build does not
- *       understand, repeats an identifier, or contains an identifier or digest that is not well formed.
- *       Nothing about the client's content can be trusted in that case.</li>
- *   <li>{@link IssueKind#MISSING_ON_CLIENT} and {@link IssueKind#MISSING_ON_SERVER} — the two sides registered
- *       different weapon item identifiers. This is the registry-safety case: item stacks are synchronised by
- *       numeric registry id, so a different identifier set means the two registries are laid out differently
- *       and a stack can be decoded as a different item. The connection is refused rather than risking that.</li>
- * </ul>
- *
- * <p>Everything else is recorded and logged but does not block: a matching identifier whose gameplay digest or
- * pack fingerprint differs is a {@link Status#WARNINGS} result. Two sides can play together, but they are never
- * reported as identical — the client's copy of that weapon may behave differently, and a later gameplay
- * milestone must consult {@link WeaponCompatibility} before acting on it.</p>
- *
- * @param status        the overall outcome
- * @param issues        every difference found, in a deterministic order
- * @param matchedEntries how many identifiers both sides registered
- */
 public record WeaponCompatibilityReport(Status status, List<Issue> issues, int matchedEntries) {
 
     /** The overall outcome of a comparison. */

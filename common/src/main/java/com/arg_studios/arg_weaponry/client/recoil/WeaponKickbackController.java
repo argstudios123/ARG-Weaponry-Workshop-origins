@@ -22,8 +22,10 @@ import java.util.List;
  *   still-nonzero sustained displacement was dropped: {@code 0.017045} blocks to exactly {@code 0.000000} in one frame -
  *   the snap that was reported.</li>
  * </ul>
- * <p>Both are gone now, because the backward displacement has exactly one source: the per-shot impulse below, which is a
- * pure function of the shot's age and therefore continuous everywhere, endpoints included.</p>
+ * <p>Both are gone from <em>this</em> controller: its backward displacement has exactly one source, the per-shot impulse
+ * below, which is a pure function of the shot's age and therefore continuous everywhere, endpoints included. Sustained
+ * fire is a separate {@link SustainedRecoilController} contribution to the same pose; it renders an interpolated sample
+ * between ticks and recovers after the burst, so it cannot introduce a step through this controller.</p>
  *
  * <h2>The response: one impulse per shot, two phases</h2>
  * <pre>

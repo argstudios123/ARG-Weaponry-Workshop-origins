@@ -58,19 +58,19 @@ class EquipClipsTest {
                     "anim.test.idle": {
                       "loop": true,
                       "animation_length": 2.0,
-                      "bones": { "root": { "rotation": [0, 0, 0] } }
+                      "bones": { "base": { "rotation": [0, 0, 0] } }
                     },
                     "anim.test.holster": {
                       "animation_length": 0.74,
-                      "bones": { "root": { "rotation": [0, -30, 0] } }
+                      "bones": { "base": { "rotation": [0, -30, 0] } }
                     },
                     "anim.test.draw_first": {
                       "animation_length": 1.63,
-                      "bones": { "root": { "rotation": [0, 20, 0] } }
+                      "bones": { "base": { "rotation": [0, 20, 0] } }
                     },
                     "anim.test.draw": {
                       "animation_length": 0.87,
-                      "bones": { "root": { "rotation": [0, 15, 0] } }
+                      "bones": { "base": { "rotation": [0, 15, 0] } }
                     }
                   }
                 }

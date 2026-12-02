@@ -25,12 +25,16 @@ import com.arg_studios.arg_weaponry.weapon.animation.WeaponAnimationCache;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 
 /**
- * Action priority: the movement and aiming overlays must never modify a reload or an inspection pose.
+ * The animation-category permissions, as the renderer sees them.
  *
- * <p>The regression this pins is a report that a walking weapon still bobbed while it was reloading or being inspected. The
- * controller is driven through a real (temporary) content pack here, so the test checks the pose a caller renders instead of
- * the flags the gate reads: two controllers play the same action clip, one is fed a walking player and one a standing one,
- * and both must produce the same pose on every tick.</p>
+ * <p>The controller is driven through a real (temporary) content pack here, so every assertion is about the pose a caller
+ * renders rather than about a flag. The settings are compile-time constants, so these tests pin the shipped defaults:
+ * a permitted combination composes the locomotion overlay into the action's final pose, and a combination with no
+ * permission (a reload while airborne, an aim overlay over an inspection) stays suppressed.</p>
+ *
+ * <p>The four draw and four holster permissions are exercised through {@link WeaponViewController#playEquip} and
+ * {@link WeaponViewController#playHolster}, which is also what verifies that the controller knows which of the two it is
+ * playing instead of inferring it from a clip name.</p>
  */
 class WeaponViewControllerActionPriorityTest {
 
@@ -63,24 +67,51 @@ class WeaponViewControllerActionPriorityTest {
                     "anim.test.idle": {
                       "loop": true,
                       "animation_length": 2.0,
-                      "bones": { "root": { "position": [0, 0, 0] } }
+                      "bones": { "base": { "position": [0, 0, 0] } }
                     },
                     "anim.test.reload": {
                       "animation_length": 1.0,
-                      "bones": { "root": { "position": [0, 1, 0] } }
+                      "bones": { "base": { "position": [0, 1, 0] } }
                     },
                     "anim.test.inspect": {
                       "animation_length": 1.0,
-                      "bones": { "root": { "position": [0, 2, 0] } }
+                      "bones": { "base": { "position": [0, 2, 0] } }
+                    },
+                    "anim.test.fire": {
+                      "animation_length": 0.6,
+                      "bones": { "base": { "position": [0, 8, 0] } }
                     },
                     "anim.test.aim_in": {
                       "animation_length": 0.3,
-                      "bones": { "root": { "position": [0, 4, 0] } }
+                      "bones": { "base": { "position": [0, 4, 0] } }
                     },
                     "anim.model.walk_forward": {
                       "loop": true,
                       "animation_length": 0.8,
-                      "bones": { "root": { "position": [0, 5, 0] } }
+                      "bones": { "base": { "position": [0, 5, 0] } }
+                    },
+                    "anim.model.walk_aiming": {
+                      "loop": true,
+                      "animation_length": 0.8,
+                      "bones": { "base": { "position": [0, 9, 0] } }
+                    },
+                    "anim.model.off_ground": {
+                      "loop": true,
+                      "animation_length": 0.8,
+                      "bones": { "base": { "position": [0, 6, 0] } }
+                    },
+                    "anim.model.run_start": {
+                      "animation_length": 0.3333,
+                      "bones": { "base": { "position": [0, 3, 0] } }
+                    },
+                    "anim.model.run": {
+                      "loop": true,
+                      "animation_length": 0.62,
+                      "bones": { "base": { "position": [0, 3, 0] } }
+                    },
+                    "anim.model.run_end": {
+                      "animation_length": 0.42,
+                      "bones": { "base": { "position": [0, 3, 0] } }
                     }
                   }
                 }
@@ -91,37 +122,116 @@ class WeaponViewControllerActionPriorityTest {
     }
 
     @Test
-    void aReloadIsNotModifiedByWalking() {
+    void aReloadComposesThePermittedWalkOverItsAuthoredPose() {
         WeaponViewController walking = activated();
         WeaponViewController standing = activated();
+        MovementState moving = new MovementState(1.0, 0.0, false);
+        // Settle the walk blend first, so the number read below is exactly one gait amplitude.
+        for (int tick = 0; tick < 20; tick++) {
+            walking.tick(pack, definition, 10, TICK, moving);
+        }
         assertTrue(walking.playReload(pack, definition, "anim.test.reload", 2.0));
         assertTrue(standing.playReload(pack, definition, "anim.test.reload", 2.0));
 
         for (int tick = 0; tick < 5; tick++) {
-            walking.tick(pack, definition, 10, TICK, new MovementState(1.0, 0.0, false));
+            walking.tick(pack, definition, 10, TICK, moving);
             standing.tick(pack, definition, 10, TICK, MovementState.STILL);
         }
 
-        assertEquals(1.0, rootY(walking), 1.0E-6, "the reload clip owns the pose");
-        assertEquals(rootY(standing), rootY(walking), 1.0E-6,
-                "a walking player and a standing player see exactly the same reload pose");
+        // RELOADING_WITH_WALKING is enabled, so the walk clip drives the root under the reload's own authored root.
+        assertEquals(1.0, rootY(standing), 1.0E-6, "a standing player sees the authored reload");
+        assertEquals(6.0, rootY(walking), 1.0E-4,
+                "a permitted walk is composed into the reload instead of being ignored");
     }
 
     @Test
-    void anInspectionIsNotModifiedByWalkingOrAiming() {
+    void anInspectionComposesThePermittedWalkButNeverTheAimOverlay() {
         WeaponViewController walking = activated();
         WeaponViewController standing = activated();
+        MovementState moving = new MovementState(1.0, 0.0, false);
+        for (int tick = 0; tick < 20; tick++) {
+            walking.tick(pack, definition, 10, TICK, moving, true);
+        }
         assertTrue(walking.playInspect(pack, definition, "anim.test.inspect", 2.0));
         assertTrue(standing.playInspect(pack, definition, "anim.test.inspect", 2.0));
 
         for (int tick = 0; tick < 5; tick++) {
-            walking.tick(pack, definition, 10, TICK, new MovementState(1.0, 0.0, false), true);
+            walking.tick(pack, definition, 10, TICK, moving, true);
             standing.tick(pack, definition, 10, TICK, MovementState.STILL, true);
         }
 
-        assertEquals(2.0, rootY(walking), 1.0E-6, "the inspection clip owns the pose");
-        assertEquals(rootY(standing), rootY(walking), 1.0E-6,
-                "neither the walk cycle nor the aiming layer may touch an inspection");
+        assertEquals(2.0, rootY(standing), 1.0E-6,
+                "the inspection owns the pose of a standing player, aim or no aim");
+        // The aim overlay contributes 4.0 on its own (see theAimingOverlayReturnsAfterTheActionEnds); the aim-walk clip adds
+        // 9.0. INSPECT_WITH_WALKING composes the gait, inspection has no aiming permission and keeps the aim layer out.
+        assertEquals(11.0, rootY(walking), 1.0E-4,
+                "a permitted walk is composed into the inspection while the aim layer stays suppressed");
+    }
+
+    @Test
+    void aReloadIgnoresTheJumpPoseWhenReloadingWithJumpingIsOff() {
+        WeaponViewController jumping = activated();
+        WeaponViewController standing = activated();
+        MovementState airborne = MovementState.of(0.0, 0.0, false, true);
+        for (int tick = 0; tick < 10; tick++) {
+            jumping.tick(pack, definition, 10, TICK, airborne);
+        }
+        assertTrue(rootY(jumping) > 1.0, "the jump pose is visible before the reload");
+
+        assertTrue(jumping.playReload(pack, definition, "anim.test.reload", 2.0));
+        assertTrue(standing.playReload(pack, definition, "anim.test.reload", 2.0));
+        for (int tick = 0; tick < 5; tick++) {
+            jumping.tick(pack, definition, 10, TICK, airborne);
+            standing.tick(pack, definition, 10, TICK, MovementState.STILL);
+        }
+
+        assertEquals(1.0, rootY(standing), 1.0E-6, "the reload clip owns the standing pose");
+        assertEquals(1.0, rootY(jumping), 1.0E-6,
+                "RELOADING_WITH_JUMPING = false keeps the airborne pose out of the reload");
+    }
+
+    @Test
+    void anInspectAndAReloadDoNotBlendWithAnActiveSprint() {
+        MovementState sprinting = new MovementState(1.0, 0.0, true);
+
+        WeaponViewController inspecting = activated();
+        for (int tick = 0; tick < 20; tick++) {
+            inspecting.tick(pack, definition, 10, TICK, sprinting);
+        }
+        assertTrue(rootY(inspecting) > 1.0, "the run clip owns the pose before the inspection");
+        assertTrue(inspecting.playInspect(pack, definition, "anim.test.inspect", 2.0));
+        for (int tick = 0; tick < 6; tick++) {
+            inspecting.tick(pack, definition, 10, TICK, sprinting);
+        }
+        assertEquals(2.0, rootY(inspecting), 1.0E-4,
+                "INSPECT_WITH_SPRINTING = false leaves the inspection alone while sprinting");
+
+        WeaponViewController reloading = activated();
+        for (int tick = 0; tick < 20; tick++) {
+            reloading.tick(pack, definition, 10, TICK, sprinting);
+        }
+        assertTrue(rootY(reloading) > 1.0, "the run clip owns the pose before the reload");
+        assertTrue(reloading.playReload(pack, definition, "anim.test.reload", 2.0, 0.15));
+        for (int tick = 0; tick < 6; tick++) {
+            reloading.tick(pack, definition, 10, TICK, sprinting);
+        }
+        assertEquals(1.0, rootY(reloading), 1.0E-4,
+                "RELOADING_WITH_SPRINTING = false leaves the reload alone while sprinting");
+    }
+
+    @Test
+    void anInspectionIgnoresTheJumpPoseWhenInspectWithJumpingIsOff() {
+        WeaponViewController controller = activated();
+        MovementState airborne = MovementState.of(0.0, 0.0, false, true);
+        for (int tick = 0; tick < 10; tick++) {
+            controller.tick(pack, definition, 10, TICK, airborne);
+        }
+        assertTrue(controller.playInspect(pack, definition, "anim.test.inspect", 2.0));
+        for (int tick = 0; tick < 6; tick++) {
+            controller.tick(pack, definition, 10, TICK, airborne);
+        }
+        assertEquals(2.0, rootY(controller), 1.0E-6,
+                "INSPECT_WITH_JUMPING = false keeps the airborne pose out of the inspection");
     }
 
     @Test
@@ -140,11 +250,156 @@ class WeaponViewControllerActionPriorityTest {
                 "once the inspection ends, the aim overlay is applied again - it was hidden, not forgotten");
     }
 
+    // ---------------------------------------------------------------- category permissions
+
+    @Test
+    void aShotOnTheMoveKeepsTheGait() {
+        WeaponViewController controller = activated();
+        MovementState walking = new MovementState(1.0, 0.0, false);
+        for (int tick = 0; tick < 10; tick++) {
+            controller.tick(pack, definition, 10, TICK, walking);
+        }
+        assertTrue(rootY(controller) > 1.0, "the walk pose is visible before the shot");
+
+        assertTrue(controller.playFire(pack, definition, 10));
+        for (int tick = 0; tick < 6; tick++) {
+            controller.tick(pack, definition, 10, TICK, walking);
+        }
+
+        // The shot authors 8.0 on the root and the walk clip adds 5.0: the recoil and the gait are both there.
+        assertEquals(13.0, rootY(controller), 1.0E-4,
+                "FIRING_WITH_WALKING keeps the gait composed under the recoil");
+    }
+
+    @Test
+    void aShotInTheAirInheritsThePermittedJumpPose() {
+        WeaponViewController controller = activated();
+        MovementState airborne = MovementState.of(0.0, 0.0, false, true);
+        for (int tick = 0; tick < 10; tick++) {
+            controller.tick(pack, definition, 10, TICK, airborne);
+        }
+        assertTrue(rootY(controller) > 1.0, "the jump pose is visible before the shot");
+
+        assertTrue(controller.playFire(pack, definition, 10));
+        for (int tick = 0; tick < 6; tick++) {
+            controller.tick(pack, definition, 10, TICK, airborne);
+        }
+
+        // The shot authors 8.0 and the airborne clip adds 6.0: FIRING_WITH_JUMPING is enabled, so both are composed.
+        assertEquals(14.0, rootY(controller), 1.0E-4,
+                "FIRING_WITH_JUMPING keeps the airborne pose composed under the recoil");
+    }
+
+    @Test
+    void aReloadStartedWhileAimingBlendsFromTheAimedPose() {
+        WeaponViewController controller = activated();
+        for (int tick = 0; tick < 10; tick++) {
+            controller.tick(pack, definition, 10, TICK, MovementState.STILL, true);
+        }
+        assertEquals(4.0, rootY(controller), 1.0E-4, "the aim overlay owns the pose");
+
+        assertTrue(controller.playReload(pack, definition, "anim.test.reload", 2.0, 0.15));
+        assertEquals(4.0, rootY(controller), 1.0E-4,
+                "an aimed hand-off keeps its cross-fade; the walk-aiming permission governs the walk_aiming clip only");
+
+        for (int tick = 0; tick < 10; tick++) {
+            controller.tick(pack, definition, 10, TICK, MovementState.STILL, true);
+        }
+        assertEquals(1.0, rootY(controller), 1.0E-4, "and the reload settles on its own authored pose");
+    }
+
+    @Test
+    void aDrawBlendsWithAllFourPermittedMovementStates() {
+        assertEquals(1.0, drawRootY(MovementState.STILL, false), 1.0E-4, "draw + idle composes no gait");
+        assertEquals(6.0, drawRootY(new MovementState(1.0, 0.0, false), false), 1.0E-4,
+                "DRAW_WITH_WALKING composes the walk under the draw");
+        assertEquals(1.0, drawRootY(new MovementState(1.0, 0.0, true), false), 1.0E-4,
+                "DRAW_WITH_RUNNING = false leaves the run pose out of the draw");
+        assertEquals(7.0, drawRootY(MovementState.of(0.0, 0.0, false, true), false), 1.0E-4,
+                "DRAW_WITH_JUMPING composes the airborne pose under the draw");
+    }
+
+    @Test
+    void aHolsterBlendsWithAllFourPermittedMovementStates() {
+        assertEquals(1.0, drawRootY(MovementState.STILL, true), 1.0E-4, "holster + idle composes no gait");
+        assertEquals(6.0, drawRootY(new MovementState(1.0, 0.0, false), true), 1.0E-4,
+                "HOLSTER_WITH_WALKING composes the walk under the holster");
+        assertEquals(4.0, drawRootY(new MovementState(1.0, 0.0, true), true), 1.0E-4,
+                "HOLSTER_WITH_RUNNING composes the run under the holster");
+        assertEquals(7.0, drawRootY(MovementState.of(0.0, 0.0, false, true), true), 1.0E-4,
+                "HOLSTER_WITH_JUMPING composes the airborne pose under the holster");
+    }
+
+    @Test
+    void aReloadComposesTheActualWalkAimingClip() {
+        WeaponViewController controller = activated();
+        MovementState aimingWalk = new MovementState(1.0, 0.0, false);
+        for (int tick = 0; tick < 20; tick++) {
+            controller.tick(pack, definition, 10, TICK, aimingWalk, true);
+        }
+        assertEquals(4.0, rootY(controller), 1.0E-4, "the aim overlay owns the pose before the reload");
+
+        assertTrue(controller.playReload(pack, definition, "anim.test.reload", 2.0, 0.15));
+        for (int tick = 0; tick < 5; tick++) {
+            controller.tick(pack, definition, 10, TICK, aimingWalk, true);
+        }
+
+        // RELOADING_WITH_WALK_AIMING governs the dedicated walk_aiming clip, not a generic aiming flag: the reload's
+        // authored 1.0 and the aim-walk clip's 9.0 are both composed (the aim overlay itself stays suppressed).
+        assertEquals(10.0, rootY(controller), 1.0E-4,
+                "the dedicated walk_aiming animation is composed into the reload");
+    }
+
+    @Test
+    void anInspectionAndAReloadStartedWhileWalkingBlendFromTheWalkPose() {
+        MovementState walking = new MovementState(1.0, 0.0, false);
+
+        WeaponViewController inspecting = activated();
+        for (int tick = 0; tick < 10; tick++) {
+            inspecting.tick(pack, definition, 10, TICK, walking);
+        }
+        assertEquals(5.0, rootY(inspecting), 1.0E-4, "the walk pose is on screen");
+        assertTrue(inspecting.playInspect(pack, definition, "anim.test.inspect", 2.0));
+        assertEquals(5.0, rootY(inspecting), 1.0E-4,
+                "INSPECT_WITH_WALKING keeps the cross-fade from the displayed walk pose");
+
+        WeaponViewController reloading = activated();
+        for (int tick = 0; tick < 10; tick++) {
+            reloading.tick(pack, definition, 10, TICK, walking);
+        }
+        assertEquals(5.0, rootY(reloading), 1.0E-4, "the walk pose is on screen");
+        assertTrue(reloading.playReload(pack, definition, "anim.test.reload", 2.0, 0.15));
+        assertEquals(5.0, rootY(reloading), 1.0E-4,
+                "RELOADING_WITH_WALKING keeps the cross-fade from the displayed walk pose");
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * Draws or holsters while the player is in one movement state and returns the composed root offset.
+     *
+     * @param movement the movement to settle into before the clip starts
+     * @param holster  {@code true} to start a holster clip, {@code false} for a draw
+     * @return the evaluated root {@code y} of the composed pose
+     */
+    private double drawRootY(MovementState movement, boolean holster) {
+        WeaponViewController controller = activated();
+        for (int tick = 0; tick < 20; tick++) {
+            controller.tick(pack, definition, 10, TICK, movement);
+        }
+        boolean started = holster
+                ? controller.playHolster(pack, definition, "anim.test.reload", 2.0)
+                : controller.playEquip(pack, definition, "anim.test.reload", 2.0);
+        assertTrue(started, (holster ? "the holster" : "the draw") + " clip starts");
+        for (int tick = 0; tick < 6; tick++) {
+            controller.tick(pack, definition, 10, TICK, movement);
+        }
+        return rootY(controller);
+    }
 
     private double rootY(WeaponViewController controller) {
         WeaponPose pose = controller.poseFor(pack, definition, 10, 0.0F);
-        return pose == null ? Double.NaN : pose.bone("root").position().y();
+        return pose == null ? Double.NaN : pose.bone("base").position().y();
     }
 
     private WeaponViewController activated() {
@@ -179,7 +434,7 @@ class WeaponViewControllerActionPriorityTest {
                 null,
                 null,
                 null,
-                new WeaponDefinition.Aiming(true, false, false, 0.7, "linear", "smooth", 1.0, 1.0,
+                new WeaponDefinition.Aiming(true, false, false, 1.5, "linear", "smooth", 1.0, 1.0,
                         "anim.test.aim_in", null),
                 List.of(),
                 List.of(),
@@ -193,7 +448,7 @@ class WeaponViewControllerActionPriorityTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
+                List.of(new WeaponDefinition.AnimationSelection("anim.test.fire", 0.6, null)),
                 null,
                 null,
                 null);

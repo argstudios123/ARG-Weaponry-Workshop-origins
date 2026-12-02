@@ -4,11 +4,14 @@ import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.compat.WeaponCompatibility;
 import com.arg_studios.arg_weaponry.compat.WeaponCompatibilityProtocol;
 import com.arg_studios.arg_weaponry.network.WeaponFireProtocol;
+import com.arg_studios.arg_weaponry.network.BulletHoleProtocol;
 import com.arg_studios.arg_weaponry.network.WeaponInspectProtocol;
 import com.arg_studios.arg_weaponry.network.WeaponTriggerProtocol;
 import com.arg_studios.arg_weaponry.network.WeaponReloadProtocol;
 import com.arg_studios.arg_weaponry.network.WeaponManifestPayload;
+import com.arg_studios.arg_weaponry.network.RecoilPreviewProtocol;
 import com.arg_studios.arg_weaponry.platform.Services;
+import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionService;
 import com.arg_studios.arg_weaponry.weapon.fire.WeaponFireModeService;
 import com.arg_studios.arg_weaponry.weapon.fire.WeaponFireRuntime;
 import com.arg_studios.arg_weaponry.weapon.fire.WeaponFireSessions;
@@ -57,6 +60,8 @@ public final class FabricWeaponNetworking {
         WeaponTriggerProtocol.declarePayloads(Services.NETWORK, false);
         WeaponInspectProtocol.declarePayloads(Services.NETWORK, false);
         WeaponReloadProtocol.declarePayloads(Services.NETWORK, false);
+        RecoilPreviewProtocol.declarePayloads(Services.NETWORK, false);
+        BulletHoleProtocol.declarePayloads(Services.NETWORK, false);
         // [DrawHolster hook] The equip request payload (serverbound only; the client needs nothing back).
         com.arg_studios.arg_weaponry.weapon.equip.EquipProtocol.declarePayloads(Services.NETWORK);
 
@@ -88,6 +93,7 @@ public final class FabricWeaponNetworking {
             WeaponInspectRuntime.clearAll();
             WeaponFireModeService.clearAll();
             WeaponReloadRuntime.clearAll();
+            BlockDestructionService.clearAll();
             // [DrawHolster hook] A new server starts with no equip state.
             com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.clearAll();
         });
@@ -96,6 +102,7 @@ public final class FabricWeaponNetworking {
             WeaponReloadService.serverTick(server);
             WeaponFireSessions.serverTick(server);
             WeaponInspectService.serverTick(server);
+            BlockDestructionService.serverTick(server);
             // [DrawHolster hook] The authoritative draw/holster windows advance with the same server tick.
             com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.serverTick(server);
         });
@@ -106,6 +113,7 @@ public final class FabricWeaponNetworking {
             WeaponInspectRuntime.clearAll();
             WeaponFireModeService.clearAll();
             WeaponReloadRuntime.clearAll();
+            BlockDestructionService.clearAll();
             // [DrawHolster hook] Nothing may outlive the server.
             com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.clearAll();
         });
@@ -118,6 +126,8 @@ public final class FabricWeaponNetworking {
         WeaponTriggerProtocol.declarePayloads(Services.NETWORK, true);
         WeaponInspectProtocol.declarePayloads(Services.NETWORK, true);
         WeaponReloadProtocol.declarePayloads(Services.NETWORK, true);
+        RecoilPreviewProtocol.declarePayloads(Services.NETWORK, true);
+        BulletHoleProtocol.declarePayloads(Services.NETWORK, true);
     }
 
     private static void onConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server) {

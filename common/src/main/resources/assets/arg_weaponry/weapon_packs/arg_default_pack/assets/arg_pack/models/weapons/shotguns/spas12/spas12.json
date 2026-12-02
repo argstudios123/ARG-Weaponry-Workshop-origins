@@ -12,12 +12,12 @@
 			},
 			"bones": [
 				{
-					"name": "main",
+					"name": "base",
 					"pivot": [0, 4.28942, 5.40494]
 				},
 				{
 					"name": "extra_rotation",
-					"parent": "main",
+					"parent": "base",
 					"pivot": [0, 4.28942, 5.40494]
 				},
 				{

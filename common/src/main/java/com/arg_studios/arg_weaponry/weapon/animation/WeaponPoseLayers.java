@@ -1,8 +1,10 @@
 package com.arg_studios.arg_weaponry.weapon.animation;
 
+import com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -12,7 +14,7 @@ import java.util.Map;
  * <p>{@link WeaponPoseBlend#blend(WeaponPose, WeaponPose, float)} combines two complete poses: it fills every channel of the
  * result, so a channel the incoming clip does not animate is silently pulled towards an identity value. That is exactly the
  * behaviour an equip cross-fade wants, and exactly the behaviour a movement layer must not have - the shipped walking clips
- * animate {@code root} only and must leave the weapon's hand and weapon-part poses untouched.</p>
+ * animate {@code base} only and must leave the weapon's hand and weapon-part poses untouched.</p>
  *
  * <p>This overlay therefore walks the <em>layer's</em> bones only, and for each of them copies the position and rotation
  * channels it actually animates, interpolated towards the base by the layer weight. Everything else - every other bone,
@@ -80,6 +82,197 @@ public final class WeaponPoseLayers {
             return source;
         }
         return new WeaponPose(source.animationName(), source.timeSeconds(), bones, source.issues());
+    }
+
+    /**
+     * Composes the walking movement into a firing pose.
+     *
+     * <p>The firing clip owns the pose, so its recoil, bolt, hands, camera and ADS transform stay as authored. The walking
+     * layer's {@code base} is added to the firing {@code base}, which keeps the gait without destroying the recoil. When the
+     * movement is the dedicated aiming walk, its {@code ads_offset} is preserved as well: that bone encodes the ADS camera
+     * retention (see {@code AdsConstraint}), so the firing clip's static default must not replace the aiming walk's value
+     * while the player is ADS. The firing camera bone itself is untouched, so recoil camera motion remains the firing
+     * clip's.</p>
+     *
+     * @param base              the firing base pose
+     * @param movement          the walking pose (the aim walk when ADS)
+     * @param fireReference     the additive reference for {@code base}; the controller passes the visible base transition,
+     *                          so the idle/ADS pose the shot fades from is preserved
+     * @param preserveAdsOffset whether the movement layer's ADS-retention bone should win over the firing base
+     * @param weight            the movement contribution, {@code 0..1}
+     * @return the composed pose
+     */
+    public static WeaponPose composeWalkingFire(WeaponPose base, WeaponPose movement, WeaponPose fireReference,
+                                                boolean preserveAdsOffset, float weight) {
+        return composeActionMovement(base, movement, fireReference, preserveAdsOffset, weight);
+    }
+
+    /**
+     * Composes the movement overlay into a pose a weapon action owns.
+     *
+     * <p>This is the general form of {@link #composeWalkingFire}: the same composition, documented for every action rather
+     * than for a shot, and used for reloads, inspections, draws and holsters as well. A weapon action animates its own bones -
+     * the magazine, the bolt, the hands, the camera, the weapon root - and it <em>owns</em> all of them. The movement layer
+     * animates that root only (see {@link #rootBoneName}), because a locomotion clip is authored as a gait on top of whatever
+     * the weapon is doing. Composing the two must therefore preserve the action's authored root motion instead of replacing it,
+     * which is exactly what {@link #additively} does: the movement's root delta is <em>added</em> to the action's root, so a
+     * reload that lowers the weapon still lowers it, and the gait rides along on top. A plain {@link #overlay} would overwrite
+     * that authored root motion and make the action look broken - the weapon would stop descending on a holster, for example -
+     * so it is deliberately not used here.</p>
+     *
+     * <p>Every other bone is left exactly as the action produced it: the movement layer cannot reach the bolt, the magazine,
+     * the hands or the camera, so the action's timing and its intend look survive any amount of walking. The action's own
+     * playback - its clip, its time and its cross-fade - is never touched by this method at all; it only reads poses.</p>
+     *
+     * <h4>The reference pose</h4>
+     * <p>{@code reference} selects what the movement delta is added to. The controller passes the visible base transition for
+     * every action, including a shot, so any cross-fade the action started from is preserved on the root instead of being
+     * replaced by the raw incoming clip (see {@link #composeWalkingFire}).</p>
+     *
+     * @param base              the pose the action produced, may be {@code null}
+     * @param movement          the movement pose to add, may be {@code null}
+     * @param reference         the pose whose root the movement delta is added to; the base's own root when {@code null}
+     * @param preserveAdsOffset whether the movement layer's ADS-retention bone should win over the action's base
+     * @param weight            the movement contribution, {@code 0..1}
+     * @return the composed pose; exactly {@code base} when the movement cannot contribute
+     */
+    public static WeaponPose composeActionMovement(WeaponPose base, WeaponPose movement, WeaponPose reference,
+                                                  boolean preserveAdsOffset, float weight) {
+        WeaponPose composed = additively(base, movement, reference, rootBoneName(movement), weight);
+        return preserveAdsOffset ? overlayBone(composed, movement, "ads_offset", weight) : composed;
+    }
+
+    /**
+     * The bone a pose uses as its root, i.e. the one bone a locomotion pose is allowed to animate.
+     *
+     * <p>Only one convention is supported: the weapon's master bone is named {@code base}, so the movement overlay and the
+     * additive action composition target that bone. The overlay itself is bone-agnostic - it walks the layer's bones - but
+     * the additive composition has to resolve the same bone the layer actually animates instead of assuming one. A clip that
+     * still animates {@code main}, {@code root} or {@code weapon_base} is therefore not treated as root motion.</p>
+     *
+     * @param pose the pose the composition is about; the master bone is fixed, so its contents are not consulted
+     * @return always {@link ModelBoneNames#BASE}
+     */
+    public static String rootBoneName(WeaponPose pose) {
+        return ModelBoneNames.BASE;
+    }
+
+    /**
+     * Overlays one bone from a layer onto a base pose, leaving every other base bone untouched.
+     *
+     * <p>This is the narrow form of {@link #overlay} used when a layer owns exactly one bone of a composed pose, such as
+     * the {@code ads_offset} retention of the aiming walk. Missing channels keep the base value, exactly as in the full
+     * overlay.</p>
+     *
+     * @param base     the pose that owns every other bone
+     * @param layer    the pose that owns the selected bone
+     * @param boneName the bone to take from {@code layer}
+     * @param weight   how much of that bone to apply
+     * @return the composed pose, or {@code base} when the layer does not animate that bone
+     */
+    public static WeaponPose overlayBone(WeaponPose base, WeaponPose layer, String boneName, float weight) {
+        if (layer == null || layer.isEmpty() || boneName == null) {
+            return base;
+        }
+        SampledBone bone = layer.bone(boneName);
+        if (bone == null) {
+            return base;
+        }
+        WeaponPose single = new WeaponPose(layer.animationName(), layer.timeSeconds(),
+                Map.of(boneName, bone), layer.issues());
+        return overlay(base, single, weight);
+    }
+
+    /**
+     * Overlays one bone onto a base pose, leaving every other base bone untouched.
+     *
+     * <p>This is the single-bone form of {@link #overlayBone(WeaponPose, WeaponPose, String, float)}, used for values that
+     * are carried outside a clip - the ADS retention of an aiming pose, for instance. Missing channels keep the base value,
+     * exactly as in the full overlay.</p>
+     *
+     * @param base   the pose that owns every other bone, may be {@code null}
+     * @param bone   the bone to apply, may be {@code null}
+     * @param weight how much of that bone to apply
+     * @return the composed pose, or {@code base} when there is no bone to apply
+     */
+    public static WeaponPose overlayBone(WeaponPose base, SampledBone bone, float weight) {
+        if (bone == null) {
+            return base;
+        }
+        WeaponPose layer = new WeaponPose("layer." + bone.boneName(), 0.0,
+                Map.of(bone.boneName(), bone), List.of());
+        return overlayBone(base, layer, bone.boneName(), weight);
+    }
+
+    /**
+     * Adds one bone's animated channels from a layer onto a base pose, instead of replacing the base bone.
+     *
+     * <p>This is the movement-under-fire composition. The walking clips animate {@code base} only, and the firing clips
+     * animate {@code base} (recoil) plus {@code bolt2}, the hands, {@code camera} and {@code ads_offset}. A normal
+     * {@link #overlay} of the walk over the firing clip would replace the recoil with the walking bob; adding them keeps
+     * both. The other firing bones are deliberately untouched: the firing clip keeps its authored bolt, hand and camera
+     * motion, and the walking layer (which only has {@code base}) cannot overwrite them.</p>
+     *
+     * <h4>Why a reference pose</h4>
+     * <p>The base pose is a cross-fade while a new firing clip starts: from the idle clip on the first shot, or from the
+     * previous firing pose on a re-fire. Its {@code base} channel therefore contains the idle (or the old recoil) as well as
+     * the new clip. {@code reference} selects what the walking delta is added to. The controller passes the base transition
+     * itself in both cases, so the visible cross-fade - and therefore the ADS pose it fades from - is never replaced by the
+     * raw incoming clip. The parameter remains explicit because a caller may legitimately want a different additive anchor;
+     * it is not a first-shot/re-fire switch.</p>
+     *
+     * <p>Only the requested bone is additive; every other bone stays exactly as the base produced it. Rotation is added
+     * component-wise because the movement delta is the small walking bob (well inside the {@code +-180} wrap) and the
+     * firing delta is the authored recoil; position is an additive offset, so it is added component-wise as well.</p>
+     *
+     * @param base      the pose that owns every bone and the channels the layer does not animate, may be {@code null}
+     * @param layer     the movement pose to add, may be {@code null}
+     * @param reference the pose whose bone channels the additive delta is applied to; when {@code null}, the base's bone
+     *                  is used
+     * @param boneName  the only bone this operation adds; all other layer bones are ignored
+     * @param weight    how much of the layer delta to add, clamped to {@code [0, 1]}
+     * @return the composed pose; exactly {@code base} when nothing can be added
+     */
+    public static WeaponPose additively(WeaponPose base, WeaponPose layer, WeaponPose reference, String boneName,
+                                        float weight) {
+        float clamped = Float.isFinite(weight) ? Math.max(0.0F, Math.min(1.0F, weight)) : 0.0F;
+        if (layer == null || layer.isEmpty() || boneName == null || clamped <= 0.0F) {
+            return base;
+        }
+        SampledBone layerBone = layer.bone(boneName);
+        if (layerBone == null || (layerBone.rotation() == null && layerBone.position() == null)) {
+            return base;
+        }
+        WeaponPose source = base == null ? WeaponPose.NONE : base;
+        SampledBone baseBone = source.bone(boneName);
+        SampledBone referenceBone = reference == null ? null : reference.bone(boneName);
+        Vec3 anchorRotation = referenceBone != null && referenceBone.rotation() != null
+                ? referenceBone.rotation() : baseBone == null ? null : baseBone.rotation();
+        Vec3 anchorPosition = referenceBone != null && referenceBone.position() != null
+                ? referenceBone.position() : baseBone == null ? null : baseBone.position();
+        Vec3 rotation = layerBone.rotation() == null ? anchorRotation
+                : add(anchorRotation, layerBone.rotation(), clamped);
+        Vec3 position = layerBone.position() == null ? anchorPosition
+                : add(anchorPosition, layerBone.position(), clamped);
+        Map<String, SampledBone> bones = new LinkedHashMap<>(source.bones());
+        bones.put(boneName, new SampledBone(boneName, rotation, position,
+                baseBone == null ? null : baseBone.scale()));
+        return new WeaponPose(source.animationName(), source.timeSeconds(), bones, source.issues());
+    }
+
+    /**
+     * @param anchor the starting value, or {@code null} for the identity offset
+     * @param delta  the additive delta
+     * @param weight the delta scale
+     * @return the anchored, scaled sum
+     */
+    private static Vec3 add(Vec3 anchor, Vec3 delta, float weight) {
+        if (anchor == null) {
+            return new Vec3(delta.x() * weight, delta.y() * weight, delta.z() * weight);
+        }
+        return new Vec3(anchor.x() + delta.x() * weight,
+                anchor.y() + delta.y() * weight,
+                anchor.z() + delta.z() * weight);
     }
 
     /**

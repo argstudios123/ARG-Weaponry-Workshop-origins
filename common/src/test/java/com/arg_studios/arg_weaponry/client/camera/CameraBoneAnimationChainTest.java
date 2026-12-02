@@ -33,15 +33,15 @@ class CameraBoneAnimationChainTest {
     private static final Vec3 ROOT_ANIMATED = new Vec3(5.0F, -6.0F, 7.0F);
     private static final Vec3 CAMERA_ANIMATED = new Vec3(8.0F, -9.0F, 10.0F);
 
-    private static final ModelBone CAMERA = new ModelBone("camera", "root",
+    private static final ModelBone CAMERA = new ModelBone("camera", "base",
             new Vec3(4.0F, 10.82F, 20.47F), CAMERA_AUTHORED, List.of(), List.of());
-    private static final ModelBone ROOT = new ModelBone("root", null,
+    private static final ModelBone ROOT = new ModelBone("base", null,
             new Vec3(-0.5F, 5.4F, 6.1F), ROOT_AUTHORED, List.of(), List.of(CAMERA));
     private static final WeaponModel MODEL = new WeaponModel(new ResourceId("test", "model/camera"),
             "geometry.test", "1.12.0", 128, 128, List.of(ROOT, CAMERA), List.of(ROOT), 0, 0);
 
     private static final WeaponPose POSE = new WeaponPose("anim.test", 0.0, Map.of(
-            "root", new SampledBone("root", ROOT_ANIMATED, null, null),
+            "base", new SampledBone("base", ROOT_ANIMATED, null, null),
             "camera", new SampledBone("camera", CAMERA_ANIMATED, null, null)), List.of());
 
     @Test

@@ -180,7 +180,7 @@ class MovementLayerTimingTest {
 
     private static double rootY(MovementLayer layer, double offsetSeconds) {
         WeaponPose pose = layer.pose(offsetSeconds);
-        return pose == null ? Double.NaN : pose.bone("root").position().y();
+        return pose == null ? Double.NaN : pose.bone("base").position().y();
     }
 
     private static MovementState walkingForward(double rate) {
@@ -224,14 +224,14 @@ class MovementLayerTimingTest {
         Map<String, BedrockAnimation> clips = new LinkedHashMap<>();
         clips.put(MovementLayer.WALK_FORWARD, rampClip(MovementLayer.WALK_FORWARD, 0.0F));
         clips.put(MovementLayer.RUN_START, new BedrockAnimation(MovementLayer.RUN_START, 0.2, LoopMode.ONCE,
-                Map.of("root", new BoneAnimation("root", null, ramp(0.0F, 60.0, 600.0F), null))));
+                Map.of("base", new BoneAnimation("base", null, ramp(0.0F, 60.0, 600.0F), null))));
         clips.put(MovementLayer.RUN, new BedrockAnimation(MovementLayer.RUN, 60.0, LoopMode.LOOP,
-                Map.of("root", new BoneAnimation("root", null, ramp(0.0F, 60.0, 600.0F), null))));
+                Map.of("base", new BoneAnimation("base", null, ramp(0.0F, 60.0, 600.0F), null))));
         clips.put(MovementLayer.RUN_HOLD, new BedrockAnimation(MovementLayer.RUN_HOLD, 0.04, LoopMode.LOOP,
-                Map.of("root", new BoneAnimation("root", null,
+                Map.of("base", new BoneAnimation("base", null,
                         AnimationChannel.Constant.ofVector(new Vec3(0.0F, -1.0F, 0.0F)), null))));
         clips.put(MovementLayer.RUN_END, new BedrockAnimation(MovementLayer.RUN_END, 0.2, LoopMode.ONCE,
-                Map.of("root", new BoneAnimation("root", null,
+                Map.of("base", new BoneAnimation("base", null,
                         AnimationChannel.Constant.ofVector(new Vec3(0.0F, 0.0F, 0.0F)), null))));
         layer.bind(new AnimationFile(new ResourceId("arg_pack", "movement"), "", clips));
         return layer;
@@ -239,7 +239,7 @@ class MovementLayerTimingTest {
 
     private static BedrockAnimation rampClip(String suffix, float x) {
         return new BedrockAnimation("anim.model." + suffix, 60.0, LoopMode.LOOP,
-                Map.of("root", new BoneAnimation("root", null, ramp(x, 60.0, 600.0F), null)));
+                Map.of("base", new BoneAnimation("base", null, ramp(x, 60.0, 600.0F), null)));
     }
 
     private static AnimationChannel ramp(float x, double length, float endY) {

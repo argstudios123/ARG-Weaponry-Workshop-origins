@@ -31,14 +31,14 @@ class ShippedSlotTextureTest {
     /** Classpath prefix of the bundled default pack. */
     private static final String PACK = "assets/arg_weaponry/weapon_packs/arg_default_pack/assets/";
 
-    private static final String WEAPON = PACK + "arg_pack/weapons_registry/weapons/dmrs/m100_dmr.json";
+    private static final String WEAPON = PACK + "arg_pack/weapons_registry/weapons/assault_rifles/ak74m.json";
 
     @Test
     void theShippedWeaponsSlotReferenceResolvesToItsIcon() throws Exception {
         ResourceId slot = declaredSlot();
         ResourceId texture = SlotTextureId.canonical(slot);
 
-        assertEquals(new ResourceId("arg_pack", "gui/hud/slots/m100_dmr"), texture,
+        assertEquals(new ResourceId("arg_pack", "gui/hud/slots/ak74m"), texture,
                 "the declared slot reference must end up as the texture id the item model can use");
 
         String resource = PACK + texture.namespace() + "/textures/" + texture.path() + ".png";
@@ -56,7 +56,7 @@ class ShippedSlotTextureTest {
         // What an author sees in the pack, and what an installed content pack may still contain; the loader accepts both, so
         // the icon must be found either way.
         assertEquals(SlotTextureId.canonical(declaredSlot()),
-                SlotTextureId.canonical(new ResourceId("arg_pack", "textures/gui/hud/slots/m100_dmr.png")));
+                SlotTextureId.canonical(new ResourceId("arg_pack", "textures/gui/hud/slots/ak74m.png")));
     }
 
     // ---------------------------------------------------------------- helpers

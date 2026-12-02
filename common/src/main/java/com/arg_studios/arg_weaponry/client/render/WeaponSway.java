@@ -29,8 +29,8 @@ import java.util.Map;
  * <p>Onto the pose stack, never into the pose: the translation and the three rotations are multiplied in after the camera-bone
  * animation and the recoil kickback and before the weapon's own placement, so sway is additive to everything else. The pose
  * stack is the single master-bone/root stage of the model, so every child bone inherits one transform; no bone is rotated
- * independently and nothing in this class can overwrite an authored frame. A model that names neither {@code main} nor
- * {@code root} simply has no sway transform and keeps rendering normally.</p>
+ * independently and nothing in this class can overwrite an authored frame. A model without a {@code base} bone simply
+ * has no sway transform and keeps rendering normally.</p>
  */
 public final class WeaponSway {
 
@@ -80,7 +80,7 @@ public final class WeaponSway {
             return;
         }
         // The pose stack is the master-bone stage: the rotation is applied once, to the whole model hierarchy, before
-        // the weapon's placement. A model that names neither `main` nor `root` is left exactly as it was rather than
+        // the weapon's placement. A model that does not name its root `base` is left exactly as it was rather than
         // crashing or inventing a bone; the weapon still renders, it simply has no master transform to sway.
         WeaponModel model = WeaponAiming.modelFor(item);
         if (model != null && ModelBoneNames.masterBone(model) == null) {

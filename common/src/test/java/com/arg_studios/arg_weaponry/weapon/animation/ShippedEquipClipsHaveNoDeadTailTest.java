@@ -34,7 +34,7 @@ class ShippedEquipClipsHaveNoDeadTailTest {
     /** Classpath prefix of the bundled default pack. */
     private static final String PACK = "assets/arg_weaponry/weapon_packs/arg_default_pack/assets/";
 
-    private static final String WEAPON = PACK + "arg_pack/weapons_registry/weapons/dmrs/m100_dmr.json";
+    private static final String WEAPON = PACK + "arg_pack/weapons_registry/weapons/dmrs/ak74m.json";
 
     /** How far an authored length may differ from its last keyframe; floating point only, not a tuning margin. */
     private static final double EPSILON = 1.0E-3;

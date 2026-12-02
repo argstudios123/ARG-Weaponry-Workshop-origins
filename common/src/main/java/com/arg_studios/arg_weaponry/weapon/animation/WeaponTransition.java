@@ -60,12 +60,32 @@ public final class WeaponTransition {
     private double durationSeconds;
 
     /**
+     * Whether this fade is forced onto the zero-velocity smoothstep curve.
+     *
+     * <p>Set for an action tail: the return from a shot, a reload, an inspection or a draw starts from a pose the player
+     * was just looking at, so it must not begin with TaCZ's high initial velocity. The duration - and therefore the timing -
+     * is untouched; only the easing of that return changes.</p>
+     */
+    private boolean smoothEnds;
+
+    /**
      * Starts a transition from the pose that is on screen right now.
      *
      * @param from            the outgoing pose, may be {@code null} or empty (nothing to fade from)
      * @param durationSeconds the fade length; {@code 0} or less disables the fade
      */
     public void start(WeaponPose from, double durationSeconds) {
+        start(from, durationSeconds, false);
+    }
+
+    /**
+     * Starts a transition with an explicit easing choice.
+     *
+     * @param from            the outgoing pose, may be {@code null} or empty (nothing to fade from)
+     * @param durationSeconds the fade length; {@code 0} or less disables the fade
+     * @param smoothEnds      {@code true} to use the zero-velocity smoothstep curve even for a longer fade
+     */
+    public void start(WeaponPose from, double durationSeconds, boolean smoothEnds) {
         clear();
         if (from == null || from.isEmpty() || !(durationSeconds > 0.0) || !Double.isFinite(durationSeconds)) {
             return;
@@ -73,6 +93,7 @@ public final class WeaponTransition {
         this.from = from;
         this.durationSeconds = Math.min(durationSeconds, MAX_SECONDS);
         this.elapsedSeconds = 0.0;
+        this.smoothEnds = smoothEnds;
     }
 
     /**
@@ -124,6 +145,9 @@ public final class WeaponTransition {
         }
         double offset = Double.isFinite(offsetSeconds) ? Math.max(0.0, offsetSeconds) : 0.0;
         double position = Math.min(1.0, Math.max(0.0, (elapsedSeconds + offset) / durationSeconds));
+        if (smoothEnds) {
+            return smoothstep(position);
+        }
         return durationSeconds >= TA_CZ_CURVE_MIN_SECONDS ? easeOutCubic(position) : smoothstep(position);
     }
 
@@ -174,5 +198,6 @@ public final class WeaponTransition {
         from = null;
         elapsedSeconds = 0.0;
         durationSeconds = 0.0;
+        smoothEnds = false;
     }
 }

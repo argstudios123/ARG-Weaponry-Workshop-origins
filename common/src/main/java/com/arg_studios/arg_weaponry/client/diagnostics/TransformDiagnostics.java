@@ -110,7 +110,7 @@ public final class TransformDiagnostics {
                 pitchBefore, pitchAfter, deltaPitch, yawBefore, yawAfter, deltaYaw, kickback);
     }
 
-    /** Forgets the rate limiting, for tests. */
+    /** Forgets the rate limiting; used on world changes and by tests. */
     public static void resetRateLimits() {
         lastCameraNanos = 0L;
         lastRecoilNanos = 0L;

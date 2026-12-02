@@ -74,6 +74,36 @@ class WeaponDisplayTransformsTest {
     }
 
     @Test
+    void theSevenContextExampleConfigurationIsReadExactly() {
+        WeaponDisplay display = load("""
+                {
+                  "model": "testpack:test/model",
+                  "texture": "testpack:test/texture",
+                  "display_views": {
+                    "thirdperson_righthand": { "translation": [0, -2.5, -4.25], "scale": [0.6, 0.6, 0.6] },
+                    "thirdperson_lefthand":  { "translation": [0, -2.5, -4.25], "scale": [0.6, 0.6, 0.6] },
+                    "ground":  { "translation": [0, -5, 0], "scale": [0.6, 0.6, 0.6] },
+                    "gui":     { "translation": [1.25, -1.75, 0], "scale": [0.25, 0.25, 0.25] },
+                    "head":    { "scale": [0, 0, 0] },
+                    "fixed":   { "translation": [-4.75, -4.5, -1.5], "rotation": [0, 88.5, 0], "scale": [1.0, 1.0, 1.0] },
+                    "on_shelf":{ "translation": [5.25, 0, -1.25], "rotation": [39.29, -67.91, 12.46], "scale": [0.6, 0.6, 0.6] }
+                  }
+                }
+                """);
+
+        assertEquals(0.6F, display.transform("thirdperson_righthand").scale().x(), 1.0E-6F);
+        assertEquals(0.6F, display.transform("thirdperson_lefthand").scale().x(), 1.0E-6F);
+        assertEquals(-5.0F, display.transform("ground").translation().y(), 1.0E-6F);
+        assertEquals(0.25F, display.transform("gui").scale().x(), 1.0E-6F);
+        assertEquals(88.5F, display.transform("fixed").rotation().y(), 1.0E-6F);
+        assertEquals(1.0F, display.transform("fixed").scale().x(), 1.0E-6F);
+        assertEquals(-67.91F, display.transform("on_shelf").rotation().y(), 1.0E-6F);
+        assertTrue(StaticWeaponPlacement.isHidden(display, "head"));
+        assertTrue(display.transform("thirdperson_righthand").rotation().isZero(),
+                "an omitted rotation stays the identity rotation");
+    }
+
+    @Test
     void theLeftHandIsNotBorrowedFromTheRightHand() {
         WeaponDisplay display = load("""
                 {

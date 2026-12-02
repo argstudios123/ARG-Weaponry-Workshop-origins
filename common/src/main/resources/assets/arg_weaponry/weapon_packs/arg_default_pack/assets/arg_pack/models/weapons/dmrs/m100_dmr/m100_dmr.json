@@ -12,12 +12,12 @@
 			},
 			"bones": [
 				{
-					"name": "main",
+					"name": "base",
 					"pivot": [-0.55147, 5.4375, 6.0625]
 				},
 				{
 					"name": "Right_arm_with_rifle",
-					"parent": "main",
+					"parent": "base",
 					"pivot": [0, 6.61624, 6.57838]
 				},
 				{
@@ -54153,7 +54153,7 @@
 				},
 				{
 					"name": "magazine_with_LH",
-					"parent": "main",
+					"parent": "base",
 					"pivot": [0, 1.34375, 3.28125]
 				},
 				{

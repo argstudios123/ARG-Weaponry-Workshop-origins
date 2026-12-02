@@ -156,6 +156,9 @@ public final class ClientHandoffVisuals implements HandoffVisuals {
      * weapon's animator, so a clip the animation document does not contain simply falls through to the next candidate. The
      * failed rewrite instead resolved the clip first ({@code EquipClips}) and only then played it, which let the incoming
      * weapon stay in idle when the resolve step silently disagreed with playback.</p>
+     *
+     * <p>Every caller here is the holster path, so the animator is told this is a holster; the draw path uses
+     * {@link #armFirst}. That distinction is what selects the holster permission set instead of the draw one.</p>
      */
     private static EquipAnimationResolver.Selection playFirst(VisualWeapon weapon,
                                                               List<EquipAnimationResolver.Selection> candidates) {
@@ -163,7 +166,7 @@ public final class ClientHandoffVisuals implements HandoffVisuals {
             if (candidate == null || candidate.clip() == null || candidate.clip().isBlank()) {
                 continue;
             }
-            if (weapon.playEquip(candidate.clip(), candidate.durationSeconds())) {
+            if (weapon.playHolster(candidate.clip(), candidate.durationSeconds())) {
                 return candidate;
             }
         }

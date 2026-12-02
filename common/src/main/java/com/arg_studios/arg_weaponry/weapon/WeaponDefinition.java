@@ -3,6 +3,9 @@ package com.arg_studios.arg_weaponry.weapon;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponSwayStyle;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundKey;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundSet;
+import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionConfig;
+import com.arg_studios.arg_weaponry.weapon.bulletholes.BulletHoleOverrides;
+import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunDamage;
 import com.arg_studios.arg_weaponry.weapon.reload.ReloadRules;
 import com.arg_studios.arg_weaponry.weapon.state.FireMode;
 import com.google.gson.JsonElement;
@@ -13,88 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * A parsed weapon registry definition.
- *
- * <p>This is a read-only data model: it mirrors the JSON schema that already exists in the content
- * packs and implements no gameplay behaviour. Property names keep the schema's own spelling
- * (including the {@code kickback_recoil_amplitude} and {@code horizontal_recoil_left} spellings) so
- * creators and the model stay in sync.</p>
- *
- * <p>Optional properties are {@code null} (or an empty collection) when absent; nothing is defaulted
- * or invented, and the source JSON is never modified.</p>
- *
- * @param fileIdentity              identity derived from the file location, for example
- *                                  {@code arg_pack:weapons/dmrs/m100_dmr}; used for diagnostics and
- *                                  resource context, never for item registration
- * @param authoritativeId           the authoritative weapon identity taken from a valid
- *                                  {@code weapon_id}, or {@code null} when it is missing or invalid;
- *                                  item registration uses exactly this value
- * @param declaredWeaponId          the raw {@code weapon_id} value as written, or {@code null}
- * @param name                      {@code weapon_name}
- * @param type                      {@code type}, one of {@link WeaponType}
- * @param display                   {@code display}, the display-configuration resource
- * @param ammoToUse                 {@code ammo_to_use}: the ammunition-compatibility contract, exactly as
- *                                  authored. An entry written as {@code namespace:path} names a Minecraft
- *                                  item and is the only form this build can match against inventory stacks;
- *                                  any other entry is a bare name that is preserved verbatim and currently
- *                                  resolves to nothing (see
- *                                  {@link com.arg_studios.arg_weaponry.weapon.ammo.AmmunitionEntries}). For a
- *                                  weapon whose {@code ammo_capacity} is {@code "unlimited"} the list is kept as
- *                                  <em>metadata only</em>: firing consumes nothing and such a weapon never reloads,
- *                                  so it is never consulted for either, and it is not required to resolve to an
- *                                  ammunition item
- * @param damage                    {@code damage}
- * @param ammoCapacity              {@code ammo_capacity}; required for firearms, {@code null} otherwise. A finite
- *                                  positive integer is a magazine size; the reserved string {@code "unlimited"}
- *                                  selects unlimited ammunition, see {@link AmmoCapacity}
- * @param firingModes               {@code firing_mode}: the firing modes this weapon supports, in the authored
- *                                  order, mapped from the JSON tokens {@code semi}/{@code auto}/{@code burst} onto
- *                                  {@link FireMode}. Empty only for a hand-built definition; the parser always
- *                                  declares at least {@link FireMode#SINGLE}. Which of them a stack is using is
- *                                  stored in {@code WeaponState#fireMode()}, never here
- * @param burstCount                {@code burst_count}: how many shots one burst fires, between
- *                                  {@link #MIN_BURST_COUNT} and {@link #MAX_BURST_COUNT}; {@link #DEFAULT_BURST_COUNT}
- *                                  when the property is absent
- * @param continuousBurst           {@code continuous_burst}: whether a new burst starts automatically while the
- *                                  trigger stays held; {@code false} when absent
- * @param timeBetweenBursts         {@code time_between_bursts}: the delay in <em>seconds</em> between the end of
- *                                  one burst and the start of the next one, when {@code continuous_burst} is on;
- *                                  {@link #DEFAULT_TIME_BETWEEN_BURSTS} when absent
- * @param rpm                       {@code rpm}; required for firearms, {@code null} otherwise
- * @param aimZoom                   {@code aim_zoom}, or {@code null}
- * @param recoil                    the flat recoil properties, or {@code null} when none are declared
- * @param customHudUi               {@code custom_hud_ui}, raw value; the convention is not settled
- * @param aiming                    {@code aiming}, or {@code null}
- * @param reusableDefaultAnimations {@code reusable_default_animations}, raw values
- * @param glowingWeaponParts        {@code glowing_weapon_parts}: the parent bones whose whole bone hierarchy renders
- *                                  emissively. Empty means nothing glows, and the order is the authored order with
- *                                  duplicates already removed, so the resolver never visits the same bone twice
- * @param muzzleFlash               {@code muzzle_flash}, or {@code null} when the weapon declares no flash at all.
- *                                  A parsed block is not necessarily usable: see {@link MuzzleFlash#isUsable()}
- * @param sounds                    {@code sounds}; original keys preserved so creators can add keys. Every entry is the
- *                                  <em>primary</em> identifier of that key, which is exactly what a single-string
- *                                  declaration names; the complete description - every variant plus the tuning - is
- *                                  {@link #soundSets()}
- * @param soundSets                 the playable description of every declared sound key: its samples and the pitch and
- *                                  volume variation the engine may add. Always consistent with {@link #sounds()}: an
- *                                  entry that exists here exists there, with the same primary identifier. Empty only for a
- *                                  hand-built definition, in which case the audio engine falls back to
- *                                  {@link #sounds()} and plays every key at its declared pitch and volume
- * @param accuracy                  {@code accuracy}, or {@code null}
- * @param sustainedFiringRecoil     {@code sustained_firing_Recoil}, or {@code null}
- * @param idleAnimations            {@code idle_anims}
- * @param holsterAnimations         {@code holster_anims}
- * @param drawAnimations            {@code draw_anims}
- * @param inspectAnimations         {@code inspect_anims}; the optional inspection-animation selection. Empty means
- *                                  inspection is not supported for this weapon, and pressing the inspect key then does
- *                                  nothing at all - no animation, no sound and no fallback to another clip
- * @param reloadSequences           {@code reload_sequences}
- * @param fireAnimations            {@code fire_anims}; the firing-animation selection, empty when absent
- * @param range                     {@code range} in blocks for a hitscan shot, or {@code null} when the
- *                                  weapon does not declare one (see {@link #fireRange()})
- * @param source                    the parsed source document, kept for later milestones
- */
+
 public record WeaponDefinition(
         ResourceId fileIdentity,
         ResourceId authoritativeId,
@@ -113,6 +35,7 @@ public record WeaponDefinition(
         Double aimZoom,
         Recoil recoil,
         String customHudUi,
+        String alphaLayerTexture,
         Aiming aiming,
         List<String> reusableDefaultAnimations,
         List<GlowingPart> glowingWeaponParts,
@@ -129,8 +52,105 @@ public record WeaponDefinition(
         List<AnimationSelection> fireAnimations,
         Double range,
         Sway sway,
-        JsonObject source
+        JsonObject source,
+        BulletHoleOverrides bulletHoles,
+        BlockDestructionConfig blockDestruction,
+        ShotgunDamage shotgunDamage
 ) {
+
+    /**
+     * The form every definition used before {@code shotgun_damage} existed.
+     */
+    public WeaponDefinition(ResourceId fileIdentity, ResourceId authoritativeId, String declaredWeaponId, String name,
+                            WeaponType type, ResourceId display, List<String> ammoToUse, double damage,
+                            AmmoCapacity ammoCapacity, List<FireMode> firingModes, int burstCount,
+                            boolean continuousBurst, double timeBetweenBursts, Integer rpm, Double aimZoom,
+                            Recoil recoil, String customHudUi, String alphaLayerTexture, Aiming aiming,
+                            List<String> reusableDefaultAnimations, List<GlowingPart> glowingWeaponParts,
+                            MuzzleFlash muzzleFlash, Map<String, ResourceId> sounds,
+                            Map<String, WeaponSoundSet> soundSets, Accuracy accuracy,
+                            SustainedRecoil sustainedFiringRecoil, List<AnimationSelection> idleAnimations,
+                            List<AnimationSelection> holsterAnimations, List<DrawSelection> drawAnimations,
+                            List<AnimationSelection> inspectAnimations, List<ReloadStep> reloadSequences,
+                            List<AnimationSelection> fireAnimations, Double range, Sway sway, JsonObject source,
+                            BulletHoleOverrides bulletHoles, BlockDestructionConfig blockDestruction) {
+        this(fileIdentity, authoritativeId, declaredWeaponId, name, type, display, ammoToUse, damage, ammoCapacity,
+                firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil, customHudUi,
+                alphaLayerTexture, aiming, reusableDefaultAnimations, glowingWeaponParts, muzzleFlash, sounds,
+                soundSets, accuracy, sustainedFiringRecoil, idleAnimations, holsterAnimations, drawAnimations,
+                inspectAnimations, reloadSequences, fireAnimations, range, sway, source, bulletHoles, blockDestruction,
+                null);
+    }
+
+    /**
+     * The form every definition used before {@code block_destruction} existed.
+     *
+     * <p>A {@code null} configuration is resolved by the service to the Java defaults; explicit configuration still
+     * takes precedence.</p>
+     */
+    public WeaponDefinition(ResourceId fileIdentity, ResourceId authoritativeId, String declaredWeaponId, String name,
+                            WeaponType type, ResourceId display, List<String> ammoToUse, double damage,
+                            AmmoCapacity ammoCapacity, List<FireMode> firingModes, int burstCount,
+                            boolean continuousBurst, double timeBetweenBursts, Integer rpm, Double aimZoom,
+                            Recoil recoil, String customHudUi, String alphaLayerTexture, Aiming aiming,
+                            List<String> reusableDefaultAnimations, List<GlowingPart> glowingWeaponParts,
+                            MuzzleFlash muzzleFlash, Map<String, ResourceId> sounds,
+                            Map<String, WeaponSoundSet> soundSets, Accuracy accuracy,
+                            SustainedRecoil sustainedFiringRecoil, List<AnimationSelection> idleAnimations,
+                            List<AnimationSelection> holsterAnimations, List<DrawSelection> drawAnimations,
+                            List<AnimationSelection> inspectAnimations, List<ReloadStep> reloadSequences,
+                            List<AnimationSelection> fireAnimations, Double range, Sway sway, JsonObject source,
+                            BulletHoleOverrides bulletHoles) {
+        this(fileIdentity, authoritativeId, declaredWeaponId, name, type, display, ammoToUse, damage, ammoCapacity,
+                firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil, customHudUi,
+                alphaLayerTexture, aiming, reusableDefaultAnimations, glowingWeaponParts, muzzleFlash, sounds,
+                soundSets, accuracy, sustainedFiringRecoil, idleAnimations, holsterAnimations, drawAnimations,
+                inspectAnimations, reloadSequences, fireAnimations, range, sway, source, bulletHoles, null);
+    }
+    public WeaponDefinition(ResourceId fileIdentity, ResourceId authoritativeId, String declaredWeaponId, String name,
+                            WeaponType type, ResourceId display, List<String> ammoToUse, double damage,
+                            AmmoCapacity ammoCapacity, List<FireMode> firingModes, int burstCount,
+                            boolean continuousBurst, double timeBetweenBursts, Integer rpm, Double aimZoom,
+                            Recoil recoil, String customHudUi, String alphaLayerTexture, Aiming aiming,
+                            List<String> reusableDefaultAnimations, List<GlowingPart> glowingWeaponParts,
+                            MuzzleFlash muzzleFlash, Map<String, ResourceId> sounds,
+                            Map<String, WeaponSoundSet> soundSets, Accuracy accuracy,
+                            SustainedRecoil sustainedFiringRecoil, List<AnimationSelection> idleAnimations,
+                            List<AnimationSelection> holsterAnimations, List<DrawSelection> drawAnimations,
+                            List<AnimationSelection> inspectAnimations, List<ReloadStep> reloadSequences,
+                            List<AnimationSelection> fireAnimations, Double range, Sway sway, JsonObject source) {
+        this(fileIdentity, authoritativeId, declaredWeaponId, name, type, display, ammoToUse, damage, ammoCapacity,
+                firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil, customHudUi,
+                alphaLayerTexture, aiming, reusableDefaultAnimations, glowingWeaponParts, muzzleFlash, sounds,
+                soundSets, accuracy, sustainedFiringRecoil, idleAnimations, holsterAnimations, drawAnimations,
+                inspectAnimations, reloadSequences, fireAnimations, range, sway, source, null);
+    }
+
+    /**
+     * The form every hand-built definition used before {@code alpha_layer_texture} existed.
+     *
+     * <p>Kept so a definition assembled in code - the animation and display tests do this heavily - does not have to name
+     * a property it has no opinion about. An absent override is exactly what the JSON default is: the HUD document's own
+     * alpha layer is drawn.</p>
+     */
+    public WeaponDefinition(ResourceId fileIdentity, ResourceId authoritativeId, String declaredWeaponId, String name,
+                            WeaponType type, ResourceId display, List<String> ammoToUse, double damage,
+                            AmmoCapacity ammoCapacity, List<FireMode> firingModes, int burstCount,
+                            boolean continuousBurst, double timeBetweenBursts, Integer rpm, Double aimZoom,
+                            Recoil recoil, String customHudUi, Aiming aiming,
+                            List<String> reusableDefaultAnimations, List<GlowingPart> glowingWeaponParts,
+                            MuzzleFlash muzzleFlash, Map<String, ResourceId> sounds,
+                            Map<String, WeaponSoundSet> soundSets, Accuracy accuracy,
+                            SustainedRecoil sustainedFiringRecoil, List<AnimationSelection> idleAnimations,
+                            List<AnimationSelection> holsterAnimations, List<DrawSelection> drawAnimations,
+                            List<AnimationSelection> inspectAnimations, List<ReloadStep> reloadSequences,
+                            List<AnimationSelection> fireAnimations, Double range, Sway sway, JsonObject source) {
+        this(fileIdentity, authoritativeId, declaredWeaponId, name, type, display, ammoToUse, damage, ammoCapacity,
+                firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil, customHudUi, null,
+                aiming, reusableDefaultAnimations, glowingWeaponParts, muzzleFlash, sounds, soundSets, accuracy,
+                sustainedFiringRecoil, idleAnimations, holsterAnimations, drawAnimations, inspectAnimations,
+                reloadSequences, fireAnimations, range, sway, source);
+    }
 
     /**
      * The range a weapon without a declared {@code range} uses, in blocks.
@@ -307,7 +327,7 @@ public record WeaponDefinition(
     // --- nested configuration records ---
 
     /**
-     * The ADS constraint: how much of the weapon's animated {@code main} pose is retained while aiming.
+     * The ADS constraint: how much of the weapon's animated {@code base} pose is retained while aiming.
      *
      * <p>The retained fraction is read from the model's {@code ads_offset} bone exactly like the reference
      * implementation: its authored plus animated rotation (in degrees) and its position set the retention per axis,
@@ -339,15 +359,16 @@ public record WeaponDefinition(
     }
 
     /**
-     * The additional zoom applied while the player holds ADS during a reload.
+     * The temporary zoom-out applied while the player holds ADS during a reload.
      *
-     * <p>This is not an absolute field of view. It follows the reference implementation's meaning: at full effect the
-     * aiming zoom multiplier is multiplied by {@code 1 - zoomAmount}, so {@code 0.06} removes 6 % of the current zoom
-     * distance rather than setting a zoom of {@code 0.06}. The value is clamped into {@code [0, 1]}.</p>
+     * <p>This is not an absolute field of view. At full effect the current <em>field-of-view multiplier</em> is multiplied
+     * by {@code 1 + zoomAmount}, so {@code 0.02} widens the view by 2 % while the reload runs and the ordinary ADS zoom
+     * returns as the envelope fades out. The value is clamped into {@code [0, 1]}; it never changes the weapon's configured
+     * {@code aiming_zoom}.</p>
      *
      * @param enabled        whether the effect runs at all
      * @param zoomEffectType the easing name; {@code smooth} when absent or unknown
-     * @param zoomAmount     the fraction of the current zoom removed at full effect, {@code 0} when absent
+     * @param zoomAmount     the fraction of the current view width added at full effect, {@code 0} when absent
      */
     public record AdsReloadZoom(boolean enabled, String zoomEffectType, double zoomAmount) {
 
@@ -398,7 +419,8 @@ public record WeaponDefinition(
      * @param enabled           whether aim-down-sights may be entered for this weapon
      * @param noAimingOnInspect whether aiming is refused while the weapon is being inspected
      * @param noAimingOnReload  whether aiming is refused while the weapon is being reloaded
-     * @param zoom              the field-of-view multiplier at full ADS; {@code 1.0} means "no zoom"
+     * @param zoom              the magnification factor at full ADS; {@code 1.0} means "no zoom" and higher values zoom
+     *                          further in
      * @param zoomType          the easing name of the zoom transition, or {@code null} when none was declared
      * @param animationType     the easing name of the aiming placement transition, or {@code null} when none was declared
      * @param animationSpeed    the rate multiplier of the aiming placement transition, {@code 1.0} when absent
@@ -439,7 +461,7 @@ public record WeaponDefinition(
          * @param enabled           whether aiming is enabled
          * @param noAimingOnInspect whether inspection refuses aiming
          * @param noAimingOnReload  whether reloading refuses aiming
-         * @param zoom              the field-of-view multiplier at full ADS
+         * @param zoom              the magnification factor at full ADS
          * @param zoomType          the zoom easing name, may be {@code null}
          * @param animationType     the placement easing name, may be {@code null}
          * @param animationSpeed    the placement transition rate
@@ -695,9 +717,49 @@ public record WeaponDefinition(
         }
     }
 
-    /** The {@code sustained_firing_Recoil} block, which uses camelCase keys in the existing schema. */
+    /**
+     * The {@code sustained_firing_Recoil} block: per-shot increments that accumulate while an automatic weapon keeps
+     * firing, and the caps that keep the resulting displacement bounded.
+     *
+     * <p>All six values are optional. A weapon without the block gets no sustained term; a weapon that declares it opts in
+     * explicitly, which is also what makes the feature safe for a semi-automatic weapon that intentionally configures it.
+     * The increment signs follow the content-pack convention: positive {@code positionZIncrement} moves the weapon back,
+     * positive {@code positionYIncrement} moves it up, and negative {@code pitchIncrement} raises the muzzle. The channels
+     * use Point Blank's units: {@code positionZ*} in blocks, {@code positionYIncrement} in model units, and
+     * {@code pitchIncrement} as a quaternion X component. {@code aiming_modifier} scales all three channels while aiming
+     * down sights; it defaults to {@code 0.5} for older definitions. {@code sustained_recoil_global_strength} is the
+     * per-weapon base strength; it defaults to {@code 0.20} when absent or invalid. See
+     * {@link com.arg_studios.arg_weaponry.client.recoil.SustainedRecoilController}.</p>
+     *
+     * @param positionZCap       maximum accumulated backward displacement, in blocks
+     * @param positionZIncrement backward displacement added by every accepted shot, in blocks
+     * @param pitchIncrement     signed quaternion X component added by every accepted shot; negative raises the muzzle
+     * @param positionYIncrement vertical displacement added by every accepted shot, in model units; positive is up
+     * @param aimingModifier     multiplier on sustained recoil at full ADS; {@code 1.0} preserves the configured
+     *                           strength, {@code 0.0} disables sustained recoil at full ADS
+     * @param sustainedRecoilGlobalStrength per-weapon sustained strength, in {@code [0, 1]}; {@code 0.0} disables the
+     *                           sustained layer and {@code 1.0} preserves the authored channel values
+     */
     public record SustainedRecoil(Double positionZCap, Double positionZIncrement, Double pitchIncrement,
-                                  Double positionYIncrement) {
+                                  Double positionYIncrement, Double aimingModifier,
+                                  Double sustainedRecoilGlobalStrength) {
+
+        /**
+         * Legacy four-value form. It leaves both optional multipliers absent so the resolver applies the documented
+         * defaults instead of forcing values into older definitions.
+         */
+        public SustainedRecoil(Double positionZCap, Double positionZIncrement, Double pitchIncrement,
+                               Double positionYIncrement) {
+            this(positionZCap, positionZIncrement, pitchIncrement, positionYIncrement, null, null);
+        }
+
+        /**
+         * Legacy five-value form, before {@code sustained_recoil_global_strength} existed.
+         */
+        public SustainedRecoil(Double positionZCap, Double positionZIncrement, Double pitchIncrement,
+                               Double positionYIncrement, Double aimingModifier) {
+            this(positionZCap, positionZIncrement, pitchIncrement, positionYIncrement, aimingModifier, null);
+        }
     }
 
     /** The {@code accuracy} block. */

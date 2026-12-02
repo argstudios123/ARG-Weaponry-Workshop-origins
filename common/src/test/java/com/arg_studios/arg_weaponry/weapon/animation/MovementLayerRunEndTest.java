@@ -205,7 +205,7 @@ class MovementLayerRunEndTest {
 
     private static double rootY(MovementLayer layer, double offsetSeconds) {
         WeaponPose pose = layer.pose(offsetSeconds);
-        return pose == null ? Double.NaN : pose.bone("root").position().y();
+        return pose == null ? Double.NaN : pose.bone("base").position().y();
     }
 
     private static MovementState walking() {
@@ -232,7 +232,7 @@ class MovementLayerRunEndTest {
         Map<String, BedrockAnimation> clips = new LinkedHashMap<>();
         clips.put(MovementLayer.WALK_FORWARD, ramp(MovementLayer.WALK_FORWARD, 60.0, 0.0F, 600.0F));
         clips.put(MovementLayer.RUN_START, new BedrockAnimation(MovementLayer.RUN_START, 0.3, LoopMode.ONCE,
-                Map.of("root", new BoneAnimation("root", null,
+                Map.of("base", new BoneAnimation("base", null,
                         AnimationChannel.Constant.ofVector(new Vec3(0.0F, 2.0F, 0.0F)), null))));
         clips.put(MovementLayer.RUN, ramp(MovementLayer.RUN, 60.0, 2.0F, 602.0F));
         clips.put(MovementLayer.RUN_END, ramp(MovementLayer.RUN_END, RUN_END_LENGTH, 0.0F, (float) RUN_END_RAMP));
@@ -243,7 +243,7 @@ class MovementLayerRunEndTest {
 
     private static BedrockAnimation ramp(String suffix, double length, float startY, float endY) {
         return new BedrockAnimation("anim.model." + suffix, length, LoopMode.LOOP,
-                Map.of("root", new BoneAnimation("root", null, new AnimationChannel.Keyframed(List.of(
+                Map.of("base", new BoneAnimation("base", null, new AnimationChannel.Keyframed(List.of(
                         Keyframe.plain(0.0, new Vec3(0.0F, startY, 0.0F)),
                         Keyframe.plain(length, new Vec3(0.0F, endY, 0.0F)))), null)));
     }

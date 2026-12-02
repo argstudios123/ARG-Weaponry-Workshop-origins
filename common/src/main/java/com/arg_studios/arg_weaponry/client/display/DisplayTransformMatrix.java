@@ -11,15 +11,29 @@ import org.joml.Matrix4fc;
  * <ul>
  *   <li><strong>translation</strong> is in <em>1/16 block</em>, so it is divided by {@link #UNITS_PER_BLOCK} before it becomes a
  *   block-space offset;</li>
- *   <li><strong>rotation</strong> is in degrees and is composed <em>Z, then Y, then X</em>, which is the order
- *   {@link DisplayTransform} documents and the order the weapon geometry itself uses
- *   ({@code BoneTransformPolicy}), so an authored value means the same thing in both places;</li>
+ *   <li><strong>rotation</strong> is in degrees and is composed <em>Z, then Y, then X</em>.</li>
  *   <li><strong>scale</strong> is a plain multiplier applied after the rotation.</li>
  * </ul>
  *
- * <p>The result is {@code T * Rz * Ry * Rx * S}, i.e. the model is scaled about its own origin, rotated, then moved. This class
- * is deliberately free of Minecraft types apart from {@link Matrix4f}, so the whole mapping is unit tested against the numbers
- * a content pack really contains.</p>
+ * <p>The result is {@code T * Rz * Ry * Rx * S}: the model is scaled about the item origin, rotated, then moved. This class
+ * is deliberately free of Minecraft types apart from {@link Matrix4f}, so the whole mapping is unit tested against the
+ * numbers a content pack really contains.</p>
+ *
+ * <h2>Why Z·Y·X and not vanilla's X·Y·Z</h2>
+ * <p>Vanilla's {@code ItemTransform} builds its rotation with {@code Quaternionf.rotationXYZ}, i.e. {@code Rx * Ry * Rz}.
+ * The ARG contract is the ARG Blockbench plugin's, and that plugin pins
+ * {@code DisplayMode.display_base.rotation.order = 'ZYX'} while the ARG display workspace is active, so the authoring tool's
+ * preview and {@code Rz * Ry * Rx} are what the authored numbers actually mean. This renderer is the only consumer of those
+ * numbers - the weapon never goes through a vanilla {@code ItemTransform} - so it has to compose them the same way. Changing
+ * this order would silently reinterpret every multi-axis context (for example the M100 DMR's {@code on_shelf} rotation) even
+ * though both sides would still compile.</p>
+ *
+ * <h2>Where the model origin comes from</h2>
+ * <p>These numbers are measured from the item origin, not from the Bedrock pivot {@code (0, 0, 0)}. Blockbench's Display mode
+ * places the model group at {@code (0, -8, 0)} model units inside {@code display_base} so that the centre of the {@code 16}
+ * unit block lands on the origin; the static path reproduces that with
+ * {@link com.arg_studios.arg_weaponry.client.render.ViewBoneTransform#staticItemPlacement()}, which is applied to the geometry
+ * <em>before</em> this matrix. It must not be repeated here.</p>
  */
 public final class DisplayTransformMatrix {
 
@@ -34,26 +48,49 @@ public final class DisplayTransformMatrix {
      * @return the matrix for that transform; the identity for {@code null}
      */
     public static Matrix4f of(DisplayTransform transform) {
-        return of(transform, new Matrix4f());
+        return of(transform, false, new Matrix4f());
+    }
+
+    /**
+     * @param transform the authored transform, may be {@code null}
+     * @param leftHand  whether the context is a left-hand context
+     * @return the matrix for that transform, including vanilla's left-hand axis negation
+     */
+    public static Matrix4f of(DisplayTransform transform, boolean leftHand) {
+        return of(transform, leftHand, new Matrix4f());
     }
 
     /**
      * Writes one transform into a matrix, so a caller can reuse it while rendering.
      *
+     * <p>Vanilla's left-hand display contexts negate translation X and rotation Y/Z before applying the
+     * item transform ({@code ItemTransform#apply(boolean, PoseStack.Pose)}). The ARG display document
+     * stores the authored values unchanged for both hands, so the renderer has to reproduce that
+     * view-level mirror here.</p>
+     *
      * @param transform   the authored transform, may be {@code null}
+     * @param leftHand    whether the context is a left-hand context
      * @param destination the matrix to overwrite
      * @return {@code destination}
      */
-    public static Matrix4f of(DisplayTransform transform, Matrix4f destination) {
+    public static Matrix4f of(DisplayTransform transform, boolean leftHand, Matrix4f destination) {
         destination.identity();
         if (transform == null) {
             return destination;
         }
-        destination.translate(transform.translation().x() / UNITS_PER_BLOCK,
+        float x = transform.translation().x();
+        float yRotation = transform.rotation().y();
+        float zRotation = transform.rotation().z();
+        if (leftHand) {
+            x = -x;
+            yRotation = -yRotation;
+            zRotation = -zRotation;
+        }
+        destination.translate(x / UNITS_PER_BLOCK,
                 transform.translation().y() / UNITS_PER_BLOCK,
                 transform.translation().z() / UNITS_PER_BLOCK);
-        destination.rotateZ((float) Math.toRadians(transform.rotation().z()));
-        destination.rotateY((float) Math.toRadians(transform.rotation().y()));
+        destination.rotateZ((float) Math.toRadians(zRotation));
+        destination.rotateY((float) Math.toRadians(yRotation));
         destination.rotateX((float) Math.toRadians(transform.rotation().x()));
         destination.scale(transform.scale().x(), transform.scale().y(), transform.scale().z());
         return destination;

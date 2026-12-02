@@ -222,8 +222,8 @@ class BedrockCubeGeometryTest {
         float[] armRotation = {-87.5F, 5.0F, -179.8F};
 
         Parsed parsed = parse(geometry(
-                bone("root", null, rootPivot, rootRotation, null),
-                bone("arm", "root", armPivot, armRotation, null, cube("box", cube, allFaces()))));
+                bone("base", null, rootPivot, rootRotation, null),
+                bone("arm", "base", armPivot, armRotation, null, cube("box", cube, allFaces()))));
 
         assertCube(parsed.mesh(), cube);
 
@@ -237,7 +237,7 @@ class BedrockCubeGeometryTest {
         }
 
         // An animated pose on the parent must move the cube with it, still matching the authoring tool.
-        Map<String, Vec3> animatedRotations = Map.of("root", new Vec3(10.0F, 0.0F, 0.0F));
+        Map<String, Vec3> animatedRotations = Map.of("base", new Vec3(10.0F, 0.0F, 0.0F));
         for (Vec3 corner : cube.corners()) {
             assertVec(BlockbenchTransformReference.transformPoint(chain, corner, Map.of(), animatedRotations,
                             Map.of()),
@@ -278,13 +278,13 @@ class BedrockCubeGeometryTest {
         float[] bodyRotation = {40.0F, -55.0F, 12.5F};
 
         Parsed parsed = parse(geometry(
-                bone("root", null, rootPivot, rootRotation, null),
-                bone("body", "root", bodyPivot, bodyRotation, null, cube("box", cube, allFaces()))));
+                bone("base", null, rootPivot, rootRotation, null),
+                bone("body", "base", bodyPivot, bodyRotation, null, cube("box", cube, allFaces()))));
 
         assertCube(parsed.mesh(), cube);
 
         List<ModelBone> chain = parsed.model().bonesInOrder();
-        Map<String, Vec3> positions = Map.of("root", new Vec3(1.0F, -2.0F, 3.0F));
+        Map<String, Vec3> positions = Map.of("base", new Vec3(1.0F, -2.0F, 3.0F));
         Map<String, Vec3> animated = Map.of("body", new Vec3(-7.5F, 4.0F, 20.0F));
         Map<String, Vec3> scales = Map.of("body", new Vec3(1.0F, 1.5F, 1.0F));
         for (Vec3 corner : cube.corners()) {

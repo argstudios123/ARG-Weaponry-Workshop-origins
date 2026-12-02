@@ -1,7 +1,6 @@
 package com.arg_studios.arg_weaponry.client.render;
 
 import com.arg_studios.arg_weaponry.Constants;
-import com.arg_studios.arg_weaponry.client.animation.AnimationTester;
 import com.arg_studios.arg_weaponry.client.animation.WeaponViewControllers;
 import com.arg_studios.arg_weaponry.client.audio.WeaponReloadSounds;
 import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
@@ -36,65 +35,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Draws parsed weapon geometry.
- *
- * <p>This class owns the one hierarchy walk: it composes each bone's transform, resolves the pipeline for that bone and
- * hands the bone to the two geometry renderers. It never builds geometry, never parses and never uploads anything
- * itself. Bones are drawn as a hierarchy: every bone applies its own pivot rotation and its children inherit that
- * transform.</p>
- *
- * <p>An optional {@link WeaponPose} may be supplied per draw call. Each animated channel is then applied
- * on top of that bone's authored transform, and every channel the pose does not animate keeps the authored
- * value, so a pose never destroys the model definition. A {@code null} pose is the static path and produces
- * exactly the transforms this class produced before animation support existed. The composition policy lives
- * in {@link AnimatedBoneTransform}, not here: this class only walks the hierarchy and draws.</p>
- *
- * <p>The pose stack handed to {@link #submitFirstPerson} must already be Minecraft's first-person
- * <em>camera space</em>; this class adds nothing to it except the model-to-view placement from
- * {@link ViewBoneTransform}, which is derived from the weapon's own {@code default_view} bone. It is
- * deliberately not called from inside the vanilla held-item pipeline, because that pipeline has already
- * applied the arm transforms, the damage tilt and the walking bob of the vanilla hand by the time it
- * submits an item.</p>
- *
- * <h2>Two geometry systems, one skeleton</h2>
- * <p>A weapon model may hold Bedrock <em>cube</em> geometry and {@code poly_mesh} geometry, in any mix, and both are
- * drawn here under the same animated bone hierarchy and with the same transform, so a model that mixes the two renders
- * completely. The work is split along the same line the geometry was built on:</p>
- * <ul>
- *   <li>{@link BedrockCubeRenderer} submits the cube meshes of a bone;</li>
- *   <li>{@link PolyMeshRenderer} submits the poly meshes of a bone;</li>
- *   <li>{@link MeshVertexWriter} is the one shared step below both, because a parsed mesh is a triangle list with
- *   per-corner position, normal and UV whichever system produced it.</li>
- * </ul>
- * <p>The two renderers are independent: neither refers to the other, so cube rendering does not depend on a poly mesh
- * being present and poly rendering does not depend on the cube path. What they share is data, not code - {@code
- * ModelBone} for the hierarchy and {@link BoneMesh} for the geometry - and the transform is applied once, by
- * {@link AnimatedBoneTransform} during this walk, never during geometry construction.</p>
- *
- * <p>The one exception to "every mesh of a bone is drawn" is an <em>arm rig bone</em>: a cube bone that names one of the
- * player's arms ({@code right_hand}, {@code left_arm}, ...). Its cubes are arm placeholders inside the weapon atlas, so
- * they are skipped and the player's own skin arm is drawn at that bone instead - see {@link PlayerArmRig},
- * {@link ArmPlacement} and {@code ModelBoneNames#armSideOf(String)}.</p>
- *
- * <p>Geometry is drawn with the flat face normals the parser produced, one normal per polygon, and with
- * the packed light the first-person pass supplies. Corners are wound for a mirrored draw because the
- * model-to-view transform mirrors Bedrock's X handedness into Minecraft's; see {@link MeshVertexWriter}.</p>
- *
- * <h2>Two optional effects ride on the same walk</h2>
- * <p>Both are decided once per draw call and cost one lookup per bone, so the hierarchy is never walked twice and no
- * geometry is submitted twice:</p>
- * <ul>
- *   <li><strong>Glowing parts</strong> - {@link GlowingWeaponParts} resolves the {@code glowing_weapon_parts} parents of
- *   the definition onto the model and remembers the whole descendant closure. A bone in that set draws its meshes with
- *   {@link #glowRenderType} instead of the weapon atlas pipeline: same geometry, same texture, emissive. Every mesh of
- *   the bone is affected, whatever kind it is, because the pipeline is chosen per bone and passed to both renderers.</li>
- *   <li><strong>Muzzle flash</strong> - one additive emissive quad, submitted when the hierarchy reaches the attachment
- *   bone of an accepted shot. It is built in that bone's own frame ({@link MuzzleFlashQuad}), so it stays clamped to the
- *   barrel and follows every animated transform instead of billboarding towards the camera. The frame comes from the sprite
- *   sheet's pixel size ({@link MuzzleFlashSpriteSheet}), and once the animation is over nothing is submitted.</li>
- * </ul>
- */
+
 public final class WeaponRenderer {
 
     /**
@@ -362,13 +303,14 @@ public final class WeaponRenderer {
         WeaponItemModels.clearLog();
         WeaponStaticItemModel.clearLog();
         AmmunitionDisplayCache.instance().clear();
+        // The weapon HUD reads its documents, textures and fonts from the same packs, so a reload has to re-read them too.
+        com.arg_studios.arg_weaponry.client.hud.WeaponHudRenderer.invalidate();
         AmmunitionItemModels.clearLog();
         WeaponReloadSounds.reset();
         PlayerArmModels.invalidate();
         com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera.reset();
         DevelopmentAnimationPose.reset();
         DevelopmentAnimationPlayback.reset();
-        AnimationTester.instance().reset();
         WeaponViewControllers.instance().reset();
         PlayerArmRig.resetDiagnostics();
         reportedArmScales.clear();
@@ -380,6 +322,9 @@ public final class WeaponRenderer {
         // Glow and flash pipelines are bound to the uploaded textures, which are re-created by the same reload; dropping
         // them keeps one render type per texture instead of one per texture version.
         WeaponRenderTypes.invalidate();
+        // Bullet-hole decals resolve their texture through the resource manager and cache one render type per texture;
+        // both must be dropped when the packs behind them are re-read.
+        com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleClient.onResourceReload();
         Constants.LOG.info("[ARG] Weapon render caches invalidated; content-pack resources are re-read on next use");
     }
 
@@ -740,14 +685,7 @@ public final class WeaponRenderer {
         }
     }
 
-    /**
-     * The pipelines and the flash of one draw call.
-     *
-     * @param body         the weapon atlas pipeline
-     * @param glow         the emissive pipeline, or {@code null} when nothing glows
-     * @param glowingBones the bones that use {@code glow}
-     * @param flash        the flash to draw at its bone, or {@code null}
-     */
+
     private record Materials(RenderType body, RenderType glow, Set<String> glowingBones, List<FlashDraw> flashes) {
 
         /**
@@ -770,26 +708,7 @@ public final class WeaponRenderer {
     private record FlashDraw(String bone, MuzzleFlashSpriteSheet.Frame frame, RenderType renderType, float size) {
     }
 
-    /**
-     * Draws the geometry of one bone through the two geometry renderers.
-     *
-     * <p>This is the single point where the geometry systems meet the bone hierarchy. Every mesh of the bone is offered
-     * to the renderer that owns its kind - cubes to {@link BedrockCubeRenderer}, poly meshes to
-     * {@link PolyMeshRenderer} - in the bone's own declaration order, so the submitted stream keeps the order it had
-     * before the split. That order is not cosmetic: a glowing bone draws with a translucent emissive pipeline, where
-     * overlapping fragments blend in submission order.</p>
-     *
-     * <p>Neither renderer knows the other exists; this method is the only place that knows both. Bone transforms are
-     * already on the pose stack - applied once, by the caller - so nothing here can move geometry or apply a pose
-     * twice.</p>
-     *
-     * @param bone        the bone being drawn
-     * @param poseStack   the pose stack, already carrying this bone's transform
-     * @param collector   the collector of the current frame
-     * @param materials   the pipelines and effects of this draw
-     * @param lightCoords the packed light of the draw
-     * @return whether any geometry was submitted
-     */
+
     private static boolean submitMeshes(ModelBone bone, PoseStack poseStack, SubmitNodeCollector collector,
                                         Materials materials, int lightCoords) {
         if (bone.meshes().isEmpty()) {

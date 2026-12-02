@@ -59,7 +59,7 @@ import java.util.stream.Stream;
  * <h2>Slot icons (Milestone 10S)</h2>
  * <p>The same bridge also makes a weapon's configured {@code slot} texture reach the item renderer. A display file names
  * it as {@code arg_pack:gui/hud/slots/m100_dmr}, and the weapon item id is {@code arg_pack:m100_dmr}, so Minecraft looks
- * for {@code assets/arg_pack/items/m100_dmr.json} - a file no content pack ships, because the id is chosen by the pack.
+ * for {@code assets/arg_pack/items/ak74m.json} - a file no content pack ships, because the id is chosen by the pack.
  * For every weapon whose display declares a usable {@code slot}, this class therefore serves two synthesised documents:</p>
  * <ul>
  *   <li>{@code assets/<ns>/items/<weapon path>.json} - the 26.3 item definition that points at the model below, and</li>

@@ -1,6 +1,5 @@
 package com.arg_studios.arg_weaponry.client.animation;
 
-import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterConfig;
 import com.arg_studios.arg_weaponry.weapon.handoff.HandoffSession;
 import com.arg_studios.arg_weaponry.weapon.handoff.WeaponHandoffController;
@@ -159,18 +158,6 @@ public final class WeaponHandoffManager {
         environment.resetSequence();
         lastTickNanos = 0L;
         idle = true;
-    }
-
-    /** Logs the current transition state once; used at boundaries, never per frame. */
-    public void logTransition(String reason) {
-        HandoffSession session = controller.session();
-        if (session == null) {
-            Constants.LOG.debug("[ARG] Handoff {}: idle", reason);
-            return;
-        }
-        WeaponIdentity outgoing = session.outgoing();
-        Constants.LOG.debug("[ARG] Handoff {}: {} gen={} from='{}'({}) to={} deferred={}", reason, session.stage(),
-                session.generation(), outgoing.itemId(), outgoing.slot(), session.targetSlot(), session.deferred());
     }
 
     private double elapsedSeconds() {

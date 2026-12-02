@@ -8,13 +8,18 @@ import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.action.WeaponActionResult;
 import com.arg_studios.arg_weaponry.weapon.action.WeaponActionRules;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundBroadcast;
+import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionService;
+import com.arg_studios.arg_weaponry.weapon.bulletholes.BulletHoleImpacts;
 import com.arg_studios.arg_weaponry.weapon.inspect.WeaponInspectService;
+import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunDamage;
+import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunSpread;
 import com.arg_studios.arg_weaponry.weapon.action.WeaponActions;
 import com.arg_studios.arg_weaponry.weapon.state.FireMode;
 import com.arg_studios.arg_weaponry.weapon.reload.WeaponReloadRuntime;
 import com.arg_studios.arg_weaponry.weapon.state.WeaponComponents;
 import com.arg_studios.arg_weaponry.weapon.state.WeaponState;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -28,6 +33,10 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The server-authoritative single-shot firing operation.
@@ -53,9 +62,11 @@ import net.minecraft.world.phys.Vec3;
  * before anything else runs, no later step can consume a second one. A rejected request never reaches step 4.</p>
  *
  * <h2>What is not here</h2>
- * <p>No automatic or burst fire, no spread, no penetration, no projectiles, no recoil, no reload and no sound.
- * The configured {@code sounds.fire} entry is validated by the content-pack pipeline, but there is still no
- * content-pack sound playback system, so this milestone plays no audio at all.</p>
+ * <p>No automatic or burst fire, no penetration, no projectiles, no recoil, no reload and no sound.
+ * Shotgun pellet spread is the one spread mechanism implemented here: it is configured per weapon through the optional
+ * top-level {@code shotgun_damage} object and runs inside the same accepted-shot path. The configured {@code sounds.fire}
+ * entry is validated by the content-pack pipeline, but there is still no content-pack sound playback system, so this
+ * milestone plays no audio at all.</p>
  */
 public final class WeaponFireService {
 
@@ -189,7 +200,41 @@ public final class WeaponFireService {
             stack.set(WeaponComponents.WEAPON_STATE, afterShot);
         }
 
-        EntityHitResult hit = hitscan(player, definition.fireRange());
+        Identifier weaponItemId = BuiltInRegistries.ITEM.getKey(weapon);
+        ShotgunDamage shotgun = definition.shotgunDamage();
+        ShotOutcome outcome = shotgun != null && shotgun.isValid()
+                ? fireShotgun(player, level, definition, weaponItemId, shotgun)
+                : fireSingle(player, level, definition, weaponItemId);
+        EntityHitResult hit = outcome.hit();
+        boolean headshot = outcome.headshot();
+        boolean killed = outcome.killed();
+        double distance = outcome.distance();
+
+        // Other players hear the gunshot positionally; the shooter's own client plays it from the accepted-shot result,
+        // so passing the shooter as the excluded entity is what keeps the shot from being heard twice.
+        WeaponSoundBroadcast.shot(player, definition);
+
+        // A shot outranks an inspection: the authoritative session ends here, and the client drops the clip when it
+        // receives the accepted-shot result.
+        WeaponInspectService.cancel(player.getUUID(), hand, WeaponActionResult.OK);
+
+        int shotId = WeaponFireRuntime.nextShotId(player.getUUID(), hand);
+        Constants.LOG.debug("[ARG] {} fired '{}' in {} ({}): {} at {} block(s), {} round(s) left",
+                player.getName().getString(), definition.name(), hand, requiredMode,
+                hit == null ? "miss" : "hit " + hit.getEntity().getName().getString(),
+                String.format(java.util.Locale.ROOT, "%.2f", distance), afterShot.ammo());
+        return new FireResult(WeaponActionResult.OK, hit, distance, shotId, headshot, killed);
+    }
+
+    /**
+     * Executes one ordinary single-ray shot.
+     *
+     * @return the primary hit facts used by the client feedback
+     */
+    private static ShotOutcome fireSingle(ServerPlayer player, ServerLevel level, WeaponDefinition definition,
+                                          Identifier weaponItemId) {
+        ShotTrace trace = hitscan(player, definition.fireRange());
+        EntityHitResult hit = trace.entity();
         boolean headshot = false;
         boolean killed = false;
         if (hit != null && hit.getEntity() instanceof LivingEntity target) {
@@ -201,22 +246,120 @@ public final class WeaponFireService {
             target.hurtServer(level, level.damageSources().playerAttack(player), (float) definition.damage());
             killed = target.isDeadOrDying() || HitFacts.isLethal(healthBefore, definition.damage());
         }
-
-        // Other players hear the gunshot positionally; the shooter's own client plays it from the accepted-shot result,
-        // so passing the shooter as the excluded entity is what keeps the shot from being heard twice.
-        WeaponSoundBroadcast.shot(player, definition);
-
-        // A shot outranks an inspection: the authoritative session ends here, and the client drops the clip when it
-        // receives the accepted-shot result.
-        WeaponInspectService.cancel(player.getUUID(), hand, WeaponActionResult.OK);
-
-        int shotId = WeaponFireRuntime.nextShotId(player.getUUID(), hand);
+        if (hit == null && trace.block() != null && trace.block().getType() == HitResult.Type.BLOCK) {
+            handleBlockImpact(player, definition, weaponItemId, trace.block());
+        }
         double distance = hit == null ? 0.0 : hit.getLocation().distanceTo(player.getEyePosition());
-        Constants.LOG.debug("[ARG] {} fired '{}' in {} ({}): {} at {} block(s), {} round(s) left",
-                player.getName().getString(), definition.name(), hand, requiredMode,
-                hit == null ? "miss" : "hit " + hit.getEntity().getName().getString(),
-                String.format(java.util.Locale.ROOT, "%.2f", distance), afterShot.ammo());
-        return new FireResult(WeaponActionResult.OK, hit, distance, shotId, headshot, killed);
+        return new ShotOutcome(hit, distance, headshot, killed);
+    }
+
+    /**
+     * Executes all pellets of one accepted shotgun trigger pull.
+     *
+     * <p>Every pellet owns a complete ray and can hit its own entity or block. The return value only carries the closest
+     * entity for the existing client hit feedback; all pellet damage and all block impacts are already applied here.</p>
+     */
+    private static ShotOutcome fireShotgun(ServerPlayer player, ServerLevel level, WeaponDefinition definition,
+                                           Identifier weaponItemId, ShotgunDamage shotgun) {
+        Vec3 aim = player.getViewVector(1.0F);
+        List<ShotgunSpread.Direction> directions = ShotgunSpread.directions(
+                new ShotgunSpread.Direction(aim.x, aim.y, aim.z), shotgun.spreadDegrees(), shotgun.pelletCount(),
+                level.getRandom()::nextDouble);
+        Map<LivingEntity, PelletDamageState> damageStates = new IdentityHashMap<>();
+        EntityHitResult primaryHit = null;
+        double primaryDistance = Double.MAX_VALUE;
+        boolean headshot = false;
+        boolean killed = false;
+        double pelletDamage = shotgun.damageForPellet(definition.damage());
+
+        for (ShotgunSpread.Direction direction : directions) {
+            ShotTrace trace = hitscan(player, new Vec3(direction.x(), direction.y(), direction.z()),
+                    shotgun.pelletRange());
+            EntityHitResult entityHit = trace.entity();
+            if (entityHit != null) {
+                double hitDistance = entityHit.getLocation().distanceTo(player.getEyePosition());
+                if (primaryHit == null || hitDistance < primaryDistance) {
+                    primaryHit = entityHit;
+                    primaryDistance = hitDistance;
+                }
+                if (entityHit.getEntity() instanceof LivingEntity target) {
+                    AABB box = target.getBoundingBox();
+                    boolean pelletHeadshot = HitFacts.isHeadshot(box.minY, box.getYsize(),
+                            entityHit.getLocation().y);
+                    double healthBefore = target.getHealth();
+                    boolean damaged = hurtPellet(player, level, target, pelletDamage, damageStates);
+                    if (damaged) {
+                        headshot |= pelletHeadshot;
+                        killed |= target.isDeadOrDying() || HitFacts.isLethal(healthBefore, pelletDamage);
+                    }
+                }
+            } else if (trace.block() != null && trace.block().getType() == HitResult.Type.BLOCK) {
+                handleBlockImpact(player, definition, weaponItemId, trace.block());
+            }
+        }
+        return new ShotOutcome(primaryHit, primaryHit == null ? 0.0 : primaryDistance, headshot, killed);
+    }
+
+    /**
+     * Applies one pellet's damage while allowing the remaining pellets of the same shot to reach the same target.
+     *
+     * <p>Minecraft 26.3 uses {@code LivingEntity.damageCooldownTime} rather than an {@code invulnerableTime} field. The
+     * first pellet is always submitted normally. If it was actually applied and the target was not already in a damage
+     * cooldown from another source, the cooldown is cleared only before subsequent pellets of this same volley. A target
+     * that arrived with a pre-existing cooldown keeps its normal protection; a failed later pellet restores the prior
+     * cooldown instead of weakening it.</p>
+     *
+     * @return whether the pellet's damage was applied
+     */
+    private static boolean hurtPellet(ServerPlayer player, ServerLevel level, LivingEntity target, double damage,
+                                      Map<LivingEntity, PelletDamageState> damageStates) {
+        PelletDamageState state = damageStates.computeIfAbsent(target,
+                living -> new PelletDamageState(living.damageCooldownTime > 0));
+        int previousCooldown = target.damageCooldownTime;
+        if (state.successfulHits > 0 && !state.startedWithCooldown) {
+            target.damageCooldownTime = 0;
+        }
+        boolean damaged = target.hurtServer(level, level.damageSources().playerAttack(player), (float) damage);
+        if (damaged) {
+            state.successfulHits++;
+        } else if (state.successfulHits > 0 && !state.startedWithCooldown) {
+            target.damageCooldownTime = previousCooldown;
+        }
+        return damaged;
+    }
+
+    /** Applies the shared block-impact handling for one ray. */
+    private static void handleBlockImpact(ServerPlayer player, WeaponDefinition definition, Identifier weaponItemId,
+                                          BlockHitResult hit) {
+        try {
+            BulletHoleImpacts.onBlockHit(player, definition, weaponItemId, hit);
+        } catch (RuntimeException exception) {
+            // Presentation must never break the authoritative shot: the round is already spent and the damage is
+            // already applied, so an unusable decal configuration is reported and the shot still completes.
+            Constants.LOG.warn("[ARG] Bullet-hole impact for '{}' could not be processed: {}",
+                    definition.name(), exception.toString());
+        }
+        try {
+            BlockDestructionService.onBlockHit(player, definition, weaponItemId, hit);
+        } catch (RuntimeException exception) {
+            // Block Destruction follows the same rule: a bad content configuration must not break firing.
+            Constants.LOG.warn("[ARG] Block destruction for '{}' could not be processed: {}",
+                    definition.name(), exception.toString());
+        }
+    }
+
+    /** The aggregate hit facts of one trigger pull. */
+    private record ShotOutcome(EntityHitResult hit, double distance, boolean headshot, boolean killed) {
+    }
+
+    /** Per-target state used to keep same-volley pellets from being lost to the first pellet's cooldown. */
+    private static final class PelletDamageState {
+        private final boolean startedWithCooldown;
+        private int successfulHits;
+
+        private PelletDamageState(boolean startedWithCooldown) {
+            this.startedWithCooldown = startedWithCooldown;
+        }
     }
 
     /**
@@ -251,23 +394,49 @@ public final class WeaponFireService {
      * candidates; the engine's spatial query restricts the search to the ray's volume and the nearest
      * intersection wins.</p>
      *
+     * <p>Both results are returned: the entity hit (which stops the shot) and the block hit that produced the clip
+     * limit. The caller only uses the block hit when no entity was hit, which is what lets an impact leave a decal
+     * without changing the existing damage behaviour.</p>
+     *
      * @param player the shooter
      * @param range  the ray length in blocks
-     * @return the entity that was hit, or {@code null}
+     * @return the entity and block results, never {@code null}
      */
-    private static EntityHitResult hitscan(ServerPlayer player, double range) {
+    private static ShotTrace hitscan(ServerPlayer player, double range) {
+        return hitscan(player, player.getViewVector(1.0F), range);
+    }
+
+    /**
+     * The server-side hitscan along an explicit direction.
+     *
+     * @param player    the shooter
+     * @param direction the ray direction; it is normalized defensively
+     * @param range     the ray length in blocks
+     * @return the entity and block results, never {@code null}
+     */
+    private static ShotTrace hitscan(ServerPlayer player, Vec3 direction, double range) {
         ServerLevel level = player.level();
         Vec3 start = player.getEyePosition();
-        Vec3 direction = player.getViewVector(1.0F);
-        Vec3 end = start.add(direction.scale(range));
+        Vec3 normalized = direction.lengthSqr() < 1.0E-12 ? new Vec3(0.0, 0.0, 1.0) : direction.normalize();
+        Vec3 end = start.add(normalized.scale(range));
 
         BlockHitResult blockHit = level.clip(
                 new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         Vec3 limit = blockHit.getType() == HitResult.Type.MISS ? end : blockHit.getLocation();
 
         AABB search = new AABB(start, limit).inflate(ENTITY_SEARCH_INFLATION);
-        return ProjectileUtil.getEntityHitResult(level, player, start, limit, search,
+        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(level, player, start, limit, search,
                 WeaponFireService::isValidTarget, ProjectileUtil.DEFAULT_ENTITY_HIT_RESULT_MARGIN);
+        return new ShotTrace(blockHit, entityHit);
+    }
+
+    /**
+     * The two results of one authoritative ray.
+     *
+     * @param block  the block the ray stopped at, possibly a miss
+     * @param entity the entity that was hit before the block, or {@code null}
+     */
+    private record ShotTrace(BlockHitResult block, EntityHitResult entity) {
     }
 
     /**

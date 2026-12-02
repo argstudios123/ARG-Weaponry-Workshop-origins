@@ -45,8 +45,7 @@ class ShippedTranslationsTest {
             "key.arg_weaponry.fire",
             "key.arg_weaponry.fire_mode",
             "key.arg_weaponry.inspect",
-            "key.arg_weaponry.reload",
-            "key.arg_weaponry.animation_tester");
+            "key.arg_weaponry.reload");
 
     private static final Set<String> FIRE_MODE_KEYS = Set.of(
             "arg_weaponry.fire_mode.changed",

@@ -16,62 +16,7 @@ import net.minecraft.world.entity.player.PlayerSkin;
 
 import java.util.EnumSet;
 
-/**
- * Draws the player's own arm at an arm rig bone of a weapon model.
- *
- * <h2>Why the arm is not part of the weapon mesh</h2>
- * <p>A Bedrock weapon model meant for first person contains the arms as placeholder cubes: the shipped M100 DMR's
- * {@code right_hand} and {@code left_hand} bones each hold one {@code 4x12x4} cube, which is the size of a vanilla
- * arm, unwrapped into a 16x16 block of the weapon atlas. Those cubes are rig references, not weapon surfaces, so
- * they are not drawn with the weapon texture; the player's real arm is drawn at the same bone instead, which keeps
- * the authored pose, the authored animation (the reload clips animate exactly those two bones) and the authored
- * hierarchy intact.</p>
- *
- * <p>This is the behaviour of the reference implementation: TaCZ registers {@code RightHandRender} and
- * {@code LeftHandRender} functional submitters for its {@code righthand_pos}/{@code lefthand_pos} bones and they end
- * up in {@code RenderHelper#renderFirstPersonArm}, which resolves the player's {@code AvatarRenderer}, reads the skin
- * texture from the player's skin and calls {@code renderRightHand}/{@code renderLeftHand}. This class does the same
- * with this project's APIs: the {@link Rig} it receives is built from the frame's {@link AvatarRenderState}, which is
- * the exact source vanilla itself uses in {@code FirstPersonHandsAndItemsRenderer#renderPlayerHand}, so the skin, the
- * <em>skin model type</em> (classic or slim) and the sleeve settings are the real ones - nothing is inferred from the
- * texture size or rebuilt as a cube.</p>
- *
- * <h2>Placement</h2>
- * <p>{@code renderRightHand} submits the vanilla player model's arm part where the player model itself puts it: a
- * cube at {@code x in [-3, 1], y in [-2, 10], z in [-2, 2]} in the arm's own space (Y down) plus the part offset
- * {@code (-5, 2, 0)}, so it occupies {@code x in [-8, -4], y in [0, 12], z in [-2, 2]} pixels - and, because
- * {@code ModelPart} divides its geometry by 16, {@code x in [-0.5, -0.25], y in [0, 0.75], z in [-0.125, 0.125]}
- * blocks underneath the pose stack. A slim skin's arm is one pixel narrower ({@code x in [-7, -4]}), which the same
- * code places without any width constant.</p>
- *
- * <p>The placement is not a set of offsets: {@link ArmPlacement} measures that box from the live part, finds the
- * reference cube of the arm rig bone ({@code right_hand}/{@code left_hand}), and derives the translation that centres
- * the arm on it plus the {@code 1/16} scale that converts blocks into the weapon model's units. Milestones up to 10O
- * used a hand-written {@code translate(+-6, +2, 0)} and no unit conversion at all; as a result the arm was drawn at
- * {@code 1/16} of its intended size and the constant translation then dominated it - the "tiny arm near the top
- * right of the screen". See {@link ArmPlacement} for the derivation, including why the {@code diag(1, -1, 1)} flip is
- * required for both the axis convention and the winding. The bone's parent chain, pivot, rest rotation and animated
- * rotation/offset are applied by {@code WeaponRenderer} exactly once, as the frame the arm is submitted in, so they
- * do not appear here at all.</p>
- *
- * <h2>State safety, and why the submitted arm is left in its placed state</h2>
- * <p>{@code AvatarRenderer#renderHand} mutates the shared player model: it resets the submitted arm's pose, sets its
- * {@code visible} flag and a {@code +-0.1} radian {@code zRot} lean, and sets both sleeves' {@code visible} flags.
- * Everything it touches is written deliberately before the submit:</p>
- * <ul>
- *   <li>the arm is reset to its initial pose and its lean is cleared, so the box that was measured is the box that is
- *   drawn (TaCZ's {@code RenderHelper} resets the same lean, {@code resetFirstPersonArmLean});</li>
- *   <li>the sleeve of the drawn side is set from the player's skin settings;</li>
- *   <li>the <em>other</em> arm's {@code visible}/lean and the <em>other</em> sleeve's {@code visible} - which
- *   {@code renderHand} also writes - are restored from the values captured before the submit.</li>
- * </ul>
- * <p>The submitted arm itself keeps the state the placement was solved for instead of being restored. That is not an
- * oversight: the submission is deferred ({@code SubmitNodeCollector#submitModelPart} stores a reference to the
- * {@code ModelPart}, and {@code ModelFeatureRenderer} reads it when the hand pass is drawn, after this method has
- * returned), so restoring the arm would make the drawn pose depend on whatever the model was left in by an earlier
- * draw. Leaving it in a defined state - initial pose, no lean, visible, sleeve per the skin - is what vanilla's own
- * {@code renderHand} does, minus the lean. The pose stack is pushed and popped around the submit.</p>
- */
+
 public final class PlayerArmRig {
 
     /** Sides whose solved placement has already been written to the log since the last resource reload. */

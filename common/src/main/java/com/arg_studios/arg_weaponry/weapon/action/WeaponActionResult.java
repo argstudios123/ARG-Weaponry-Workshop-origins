@@ -1,96 +1,19 @@
 package com.arg_studios.arg_weaponry.weapon.action;
 
-/**
- * The outcome of validating one weapon action against the server's authoritative held stack.
- *
- * <p>A result answers exactly one question: <em>may this request be executed?</em> It is produced by
- * validation only, so {@link #OK} means "the request is well formed and nothing known forbids it" — never
- * "a shot was fired" or "a reload completed". The operations that will produce those effects are a later
- * milestone and are expected to report their own outcome.</p>
- *
- * <p>The values are explicit so that future input and networking handlers can branch on the value itself
- * instead of parsing a message: no constant in this enum carries text, a player, a stack or any other
- * state, which keeps the type free of Minecraft classes and therefore usable from the common module on
- * both loaders. A handler-side message, log line or sound is derived from the value, never stored in it.</p>
- *
- * <h2>Values</h2>
- * <ul>
- *   <li>{@link #OK} — the request may be executed.</li>
- *   <li>{@link #INVALID_CONTEXT} — the player or the execution context cannot perform weapon actions at
- *       all; nothing about the stack matters.</li>
- *   <li>{@link #NOT_A_WEAPON} — the requested hand does not hold a registered weapon item, so there is
- *       nothing to validate.</li>
- *   <li>{@link #INVALID_WEAPON_STATE} — the held weapon carries no readable state, so no rule about
- *       ammunition can be decided.</li>
- *   <li>{@link #MAGAZINE_EMPTY} — a firing request against an empty magazine.</li>
- *   <li>{@link #MAGAZINE_FULL} — a reloading request against a magazine that has no room left.</li>
- *   <li>{@link #UNSUPPORTED} — the currently available definition does not support the requested action at
- *       all (for example a weapon type that declares no magazine).</li>
- *   <li>{@link #PREREQUISITE_UNAVAILABLE} — the request is well formed, but a system it depends on does not
- *       exist in this build yet, so it must not be approved.</li>
- *   <li>{@link #FIRE_MODE_UNSUPPORTED} — the stored fire mode cannot be executed by this build.</li>
- *   <li>{@link #CADENCE_BLOCKED} — the weapon's own rate limit, or its anti-replay counter, rejected the
- *       request.</li>
- *   <li>{@link #CONTENT_MISMATCH} — the connection's content-pack compatibility was never verified or was
- *       blocked, so no weapon may act on that connection.</li>
- *   <li>{@link #RELOAD_NOT_APPLICABLE} — a reload was requested for a weapon whose ammunition is unlimited, so
- *       there is nothing to reload.</li>
- *   <li>{@link #EQUIPPING} — the request arrived while the weapon is being drawn or holstered, so no action may
- *       start.</li>
- *   <li>{@link #SPRINTING} — the weapon forbids firing while the player is sprinting.</li>
- * </ul>
- */
+
 public enum WeaponActionResult {
 
-    /** The request is valid and may be executed. */
+
     OK,
-
-    /**
-     * The player or the execution context is not in a state that may perform weapon actions: no player, no
-     * requested hand, a dead player or a spectator.
-     */
     INVALID_CONTEXT,
-
-    /** The requested hand does not hold a registered weapon item. */
     NOT_A_WEAPON,
-
-    /** The held weapon carries no readable weapon state, so ammunition cannot be judged. */
     INVALID_WEAPON_STATE,
-
-    /** A firing request was made against an empty magazine. */
     MAGAZINE_EMPTY,
-
-    /** A reloading request was made against a magazine that already holds at least its capacity. */
     MAGAZINE_FULL,
-
-    /**
-     * The player is already inspecting the weapon, so a second inspection request is refused.
-     *
-     * <p>Added by Milestone 10R with the inspection action. Holding the key cannot start a second copy of the clip, and
-     * neither can a client that simply repeats the request.</p>
-     */
     INSPECT_IN_PROGRESS,
-
-    /**
-     * The weapon declares no inspection animation that applies to its current state.
-     *
-     * <p>Distinct from {@link #UNSUPPORTED}: a weapon with no {@code inspect_anims} at all is {@code UNSUPPORTED}, while a
-     * weapon whose declared entries all fail their condition reports this instead.
-     */
     INSPECTION_UNAVAILABLE,
 
-    /** The currently available definition does not support the requested action (for example, no magazine). */
     UNSUPPORTED,
-
-    /**
-     * The request is well formed but depends on a system this build does not have yet, so it can neither be
-     * approved nor rejected on its contents.
-     *
-     * <p>Today this is what a reload reports once the magazine has room: the reload operation itself — the one
-     * that would consume reserve ammunition — is not implemented. Reporting this instead of {@link #OK} keeps
-     * the missing prerequisite visible; "the magazine is not full" and "the player carries compatible rounds"
-     * must never be mistaken for "the reload may proceed".</p>
-     */
     PREREQUISITE_UNAVAILABLE,
 
     /**
@@ -235,12 +158,7 @@ public enum WeaponActionResult {
         };
     }
 
-    /**
-     * @param id a wire value as written by {@link #networkId()}
-     * @return the matching result
-     * @throws IllegalArgumentException when no result declares that id, which means the stream is corrupt or
-     *                                  comes from an incompatible version
-     */
+
     public static WeaponActionResult byNetworkId(int id) {
         for (WeaponActionResult result : values()) {
             if (result.networkId() == id) {

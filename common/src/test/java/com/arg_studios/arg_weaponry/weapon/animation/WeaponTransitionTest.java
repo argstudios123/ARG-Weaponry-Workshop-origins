@@ -116,9 +116,27 @@ class WeaponTransitionTest {
                 "the weight is a continuous function of time, not a per-tick step");
     }
 
+    @Test
+    void anActionTailUsesTheZeroVelocityCurveEvenForALongFade() {
+        WeaponTransition transition = new WeaponTransition();
+        transition.start(pose("outgoing", 90.0), 0.26, true);
+
+        transition.advance(TICK);
+        double position = TICK / 0.26;
+        assertEquals(WeaponTransition.smoothstep(position), transition.weight(0.0), 1.0E-6,
+                "the return from an action must not begin with the high initial velocity of the long-fade curve");
+
+        WeaponTransition defaultCurve = new WeaponTransition();
+        defaultCurve.start(pose("outgoing", 90.0), 0.26);
+        defaultCurve.advance(TICK);
+        assertTrue(defaultCurve.weight(0.0) > transition.weight(0.0),
+                "the default long fade keeps the ported TaCZ curve");
+    }
+
+
     private static WeaponPose pose(String name, double yawDegrees) {
         Map<String, SampledBone> bones = new LinkedHashMap<>();
-        bones.put("root", new SampledBone("root", new Vec3(0.0F, (float) yawDegrees, 0.0F), Vec3.ZERO,
+        bones.put("base", new SampledBone("base", new Vec3(0.0F, (float) yawDegrees, 0.0F), Vec3.ZERO,
                 new Vec3(1.0F, 1.0F, 1.0F)));
         return new WeaponPose(name, 0.0, bones, java.util.List.of());
     }
@@ -127,7 +145,7 @@ class WeaponTransitionTest {
         if (pose == null) {
             return 0.0;
         }
-        SampledBone bone = pose.bone("root");
+        SampledBone bone = pose.bone("base");
         return bone == null || bone.rotation() == null ? 0.0 : bone.rotation().y();
     }
 }

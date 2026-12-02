@@ -32,8 +32,8 @@ import com.google.gson.JsonObject;
 class ShippedGlowingPartsConfigurationTest {
 
     private static final String PACK = "assets/arg_weaponry/weapon_packs/arg_default_pack/assets/arg_pack/";
-    private static final String WEAPON = PACK + "weapons_registry/weapons/dmrs/m100_dmr.json";
-    private static final String MODEL = PACK + "models/weapons/dmrs/m100_dmr/m100_dmr.json";
+    private static final String WEAPON = PACK + "weapons_registry/weapons/dmrs/ak74m.json";
+    private static final String MODEL = PACK + "models/weapons/dmrs/m100_dmr/ak74m.json";
 
     @Test
     void theShippedDeclarationsAreReadWithPartNameAndResolveAgainstTheModel() {
@@ -48,7 +48,7 @@ class ShippedGlowingPartsConfigurationTest {
 
         assertTrue(resolved.glows("glowing_part"), "the declared parent bone glows");
         assertTrue(resolved.glows("bone"), "and so does the child bone below it, which the file also authors");
-        assertFalse(resolved.glows("main"), "the rest of the weapon is untouched");
+        assertFalse(resolved.glows("base"), "the rest of the weapon is untouched");
         assertTrue(resolved.missingParents().isEmpty(),
                 () -> "every shipped declaration resolves: " + resolved.missingParents());
     }

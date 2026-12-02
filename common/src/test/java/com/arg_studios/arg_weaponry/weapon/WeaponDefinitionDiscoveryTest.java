@@ -57,7 +57,7 @@ class WeaponDefinitionDiscoveryTest {
         Files.createDirectories(root.resolve("shotguns"));
         Files.createDirectories(root.resolve("dmrs"));
         Files.writeString(root.resolve("shotguns/spas12.json"), "{}");
-        Files.writeString(root.resolve("dmrs/m100_dmr.json"), "{}");
+        Files.writeString(root.resolve("dmrs/ak74m.json"), "{}");
         Files.writeString(root.resolve("aaa.json"), "{}");
 
         List<String> first = WeaponDefinitionDiscovery.listDefinitionFiles(root).stream()
@@ -66,7 +66,7 @@ class WeaponDefinitionDiscoveryTest {
                 .map(file -> root.relativize(file).toString()).toList();
 
         assertEquals(first, second, "the same pack must always produce the same order");
-        assertEquals(List.of("aaa.json", "dmrs/m100_dmr.json", "shotguns/spas12.json"), first);
+        assertEquals(List.of("aaa.json", "dmrs/ak74m.json", "shotguns/spas12.json"), first);
     }
 
     @Test

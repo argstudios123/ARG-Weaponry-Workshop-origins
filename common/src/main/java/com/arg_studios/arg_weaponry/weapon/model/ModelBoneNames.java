@@ -11,9 +11,13 @@ import java.util.Map;
  *     <li>{@link #AIMING_VIEW} anchors the aiming first-person placement,</li>
  *     <li>{@link #CAMERA} is an animation target for camera animations and is never used as a
  *     placement anchor,</li>
- *     <li>{@link #MAIN} (or the ARG-compatible {@link #MAIN_FALLBACK}) is the animated weapon root the ADS constraint
- *     corrects, and {@link #ADS_OFFSET} is its retention control bone.</li>
+ *     <li>{@link #BASE} is the single supported name of the animated weapon root the ADS constraint corrects, and
+ *     {@link #ADS_OFFSET} is its retention control bone.</li>
  * </ul>
+ *
+ * <p>Only {@code base} is a master bone. The historical names {@code main} and {@code root}, and the authoring-tool
+ * variant {@code weapon_base}, are deliberately <em>not</em> recognised: a model that wants its root animated, swayed or
+ * constrained has to name that bone {@code base}.</p>
  *
  * <p>Arm bones are a fourth, separate meaning: they are the bones a first-person player arm is drawn at. See
  * {@link #armSideOf(String)}.</p>
@@ -29,34 +33,28 @@ public final class ModelBoneNames {
     /** Animation target for camera animations; not a placement anchor. */
     public static final String CAMERA = "camera";
 
-    /** The weapon's main animated transform, which the ADS constraint corrects. */
-    public static final String MAIN = "main";
-
-    /** The pre-existing ARG main bone, accepted when a model has no explicit {@link #MAIN}. */
-    public static final String MAIN_FALLBACK = "root";
+    /** The only supported name of the weapon's animated root, which the ADS constraint corrects. */
+    public static final String BASE = "base";
 
     /** The dedicated Blockbench bone that encodes the ADS constraint's retention values. */
     public static final String ADS_OFFSET = "ads_offset";
 
     /**
-     * Resolves the master bone of a weapon model: {@link #MAIN} when it exists, otherwise the backwards-compatible
-     * {@link #MAIN_FALLBACK}.
+     * Resolves the master bone of a weapon model, which is {@link #BASE} and nothing else.
      *
-     * <p>The lookup is deliberately tolerant: a {@code null} model, a model without either bone, or a bone named with
-     * different capitalisation simply yields {@code null}. No caller has to throw or invent a bone name, and a pack that
-     * does not use a master bone keeps rendering with the same root transform the renderer always used.</p>
+     * <p>The lookup is deliberately tolerant at the edges: a {@code null} model or a model without a {@code base} bone
+     * yields {@code null}. No caller has to throw or invent a bone name, and a pack that does not use the master bone keeps
+     * rendering with the same root transform the renderer always used. A model that still names its root {@code main},
+     * {@code root} or {@code weapon_base} is treated exactly like a model without a master bone.</p>
      *
      * @param model the parsed model, may be {@code null}
-     * @return the resolved bone name, or {@code null} when neither name is present
+     * @return {@link #BASE} when the model has that bone, otherwise {@code null}
      */
     public static String masterBone(WeaponModel model) {
         if (model == null) {
             return null;
         }
-        if (model.bone(MAIN) != null) {
-            return MAIN;
-        }
-        return model.bone(MAIN_FALLBACK) != null ? MAIN_FALLBACK : null;
+        return model.bone(BASE) != null ? BASE : null;
     }
 
     /** Which player arm a rig bone drives. */

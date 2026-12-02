@@ -88,6 +88,22 @@ public final class ViewBoneTransform {
     public static final float MODEL_UNITS_PER_BLOCK = 16.0F;
 
     /**
+     * The Y coordinate of the item origin in the Bedrock geometry space, in model units.
+     *
+     * <p>A Bedrock (and Java) model is authored on Blockbench's centred grid: X and Z are already centred on zero, and the
+     * nominal 16-unit block spans Y {@code 0..16}, so the <em>centre of the block</em> - the point an item transform is
+     * measured from - is {@code (0, 8, 0)}. Blockbench's Display mode reproduces exactly that by giving the model group the
+     * position {@code (0, -8, 0)} ({@code display_mode.js}: {@code Project.model_3d.position.y = -8} inside
+     * {@code display_base}), and vanilla's item transform reproduces the same origin for a {@code [0, 1]} model cube with
+     * its final {@code translate(-0.5, -0.5, -0.5)}.</p>
+     *
+     * <p>A static weapon is drawn straight from the Bedrock geometry, so this alignment has to happen in the static
+     * normalisation instead. It is <em>not</em> part of the authored display transform: {@code display_views} numbers are
+     * measured from the item origin, exactly as a vanilla {@code display} block is.</p>
+     */
+    public static final float MODEL_ORIGIN_Y = 8.0F;
+
+    /**
      * Overall scale of the weapon. {@code 1.0} means one model unit is 1/16 block.
      *
      * <p>This is the one view-size knob in the project, and it is global on purpose: content models are
@@ -98,6 +114,44 @@ public final class ViewBoneTransform {
     public static final float SCALE = 0.42F;
 
     private ViewBoneTransform() {
+    }
+
+    /**
+     * Normalises a static item model from Bedrock model units to Minecraft block space.
+     *
+     * <p>Static display contexts are authored in vanilla item space: a display translation is
+     * 1/16 block, a scale is applied to the item model, and the model itself is a block-space
+     * model. A Bedrock weapon is modelled in 1/16-block units, so the model-to-item conversion is
+     * {@code 1/16}, the one Bedrock-to-Minecraft X handedness conversion and the alignment of the
+     * model's item origin ({@link #MODEL_ORIGIN_Y}) onto {@code (0, 0, 0)}. The first-person {@link #SCALE}
+     * and the {@code default_view} anchor deliberately do not appear here: those belong to the
+     * camera-space first-person pass.</p>
+     *
+     * <p>The whole matrix is {@code S(1/16) * mirrorX * T(0, -8, 0)}, so it is applied to the
+     * geometry <em>before</em> the authored display transform's rotation and scale - which is
+     * exactly where Blockbench applies the model group's {@code (0, -8, 0)} position. Omitting the
+     * translation is what made every static context sit eight model units too high.</p>
+     *
+     * @return the static item-model normalisation matrix
+     */
+    public static Matrix4f staticItemPlacement() {
+        return new Matrix4f()
+                .scaling(1.0F / MODEL_UNITS_PER_BLOCK, 1.0F / MODEL_UNITS_PER_BLOCK,
+                        1.0F / MODEL_UNITS_PER_BLOCK)
+                .scale(-1.0F, 1.0F, 1.0F)
+                // The item origin of a Bedrock model is the centre of the [0, 16] block cube, i.e. (0, 8, 0). Blockbench
+                // moves the model by (0, -8, 0) inside display_base; the same shift is reproduced here, in model units,
+                // before the 1/16 conversion, so it is scaled and rotated by the authored display transform exactly once.
+                .translate(0.0F, -MODEL_ORIGIN_Y, 0.0F);
+    }
+
+    /**
+     * Applies {@link #staticItemPlacement()} to a static item pose stack.
+     *
+     * @param poseStack the item-space pose stack
+     */
+    public static void applyStaticItem(PoseStack poseStack) {
+        poseStack.mulPose(staticItemPlacement());
     }
 
     /**

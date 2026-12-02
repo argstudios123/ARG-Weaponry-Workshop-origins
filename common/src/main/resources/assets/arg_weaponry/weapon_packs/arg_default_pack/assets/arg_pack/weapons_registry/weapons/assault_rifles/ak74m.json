@@ -1,0 +1,310 @@
+{
+  "weapon_name" : "ak74m",
+  "weapon_id": "arg_pack:ak74m",
+  "type" : "gun",   //gun , melee , throwable
+  "ammo_to_use": ["assault_rifles_ammo" ,"creative_ammo"],
+  "display": "arg_pack:weapons/assault_rifles/ak74m/ak74m",
+  "damage" : 5,
+  "ammo_capacity": 30,   //"ammo_capacity": "unlimited",
+  "firing_mode": ["auto","semi"],
+  "rpm": 860,
+  "range": 225.0, // Maximum range of a gun how much far it shoots
+  "custom_hud_ui": "default_pack_ui",
+  "overlay_texture": "arg_pack:textures/gui/hud/custom_huds/default_pack_ui_overlay",
+  "allow_firing_when_sprinting": false,
+  "muzzle_flash": {
+    "enabled": true,
+    "bone": "muzzle_flash",
+    "texture": "arg_pack:weapons/special/muzzle_flash/universal_flash.png",
+    "size": 0.75,
+    "duration_ms": 20,
+    "sprites": {
+      "rows": 1,
+      "columns": 8,
+      "fps": 60,
+      "type": "random"
+    }
+  },
+  "recoil": {
+    "vertical_recoil": 1.9,
+    "horizontal_recoil_left": 0.1, //Goes to left direction
+    "horizontal_recoil_right": 0.04, //goes to right direction
+    "smoothing": 1.2,
+    "recovery_speed": 1.5,
+    "aim_multiplier": 0.4,
+    "crouch_multiplier": 0.2
+  },
+  
+  "aiming" : {
+    "enabled": true,
+    // Magnification at full ADS: 1.0 does not zoom, 2.0 doubles the image, higher values zoom further in.
+    "aiming_zoom": 1.2,
+    "aiming_zoom_type" : "ease_in_out",
+    "aiming_speed": 1.35,
+    "aiming_animation_type" : "smooth",
+    "aiming_zoom_speed": 1.35,
+    "no_aiming_on_inspect": true,
+    "no_aiming_on_reload": false,
+    
+    // Optional custom clips, resolved by name in this weapon's animation resource:
+    // "aim_in": "anim.model.aim_in",
+    // "aim_out": "anim.model.aim_out"
+    
+    "ads_constraint": {
+      "enabled": true,
+      "camera": true,
+      "camera_constraint_modifier": 0.5
+    },
+
+    "ads_reload_zoom_control": {
+      "enabled": true,
+      "zoom_effect_type": "smooth",
+      "zoom_amount": 0.02
+    }
+
+  },
+
+    "reusable_default_animations": [
+      "default_animations/weapons/assault_rifles/rifle_default_anims"
+    ],
+
+
+  "glowing_weapon_parts": [
+    {
+      "part_name": "glowing_part"
+    }
+  ],
+  
+  
+  "sounds": {
+    "fire": "arg_pack:weapons/assault_rifles/ak74m/ak74m_fire",
+    "fire_suppressed": "arg_pack:weapons/assault_rifles/ak74m/ak74m_fire_suppressed",
+    "reload": "arg_pack:weapons/assault_rifles/ak74m/ak74m_reload",
+    "reload_empty": "arg_pack:weapons/assault_rifles/ak74m/ak74m_reload_empty",
+    "inspect": "arg_pack:weapons/assault_rifles/ak74m/ak74m_inspect",
+    "inspect_empty": "arg_pack:weapons/assault_rifles/ak74m/ak74m_inspect_empty",
+    "draw": "arg_pack:weapons/assault_rifles/ak74m/ak74m_draw",
+    "draw_first": "arg_pack:weapons/assault_rifles/ak74m/ak74m_draw_first",
+    "draw_empty": "arg_pack:weapons/assault_rifles/ak74m/ak74m_draw_empty",
+    "holster": "arg_pack:weapons/assault_rifles/ak74m/ak74m_holster",
+    "holster_empty": "arg_pack:weapons/assault_rifles/ak74m/ak74m_holster_empty",
+    "headshot": "arg_pack:weapons/assault_rifles/ak74m/ak74m_headshot",
+    "entity_hit": "arg_pack:weapons/assault_rifles/ak74m/ak74m_entity_hit",
+    "entity_wasted": "arg_pack:weapons/assault_rifles/ak74m/ak74m_entity_wasted"
+  },
+  "accuracy": {
+    "crouching":  0.3,
+    "walking":  0.7,
+    "standing":  0.2,
+    "aiming": 0.002
+  },
+
+  "weapons_sway": {
+    "enabled": true,
+    "weapon_sway_type" : "vanilla", // "vanilla", "rotatory", "type_1"
+    "intensity": 0.2,
+    "smoothing": 3.0,
+    "sway_sensitivity": 3.0,
+    "return_speed": 6.0,
+    "aim_multiplier": 0.25
+  },
+
+  "sustained_firing_recoil": {
+    "sustained_recoil_global_strength": 0.83,
+    "positionZCap": 0.066,
+    "positionZIncrement": 0.102,
+    "pitchIncrement": 0.0,
+    "positionYIncrement": 0.0,
+    "aiming_modifier": 0.05
+  },
+
+  
+  "idle_anims": [
+    {
+      "name": "anim.model.idle",
+      "duration": 4.88,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.idle_empty",
+      "duration": 4.88,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  "inspect_anims": [
+    {
+      "name": "anim.model.inspect",
+      "duration": 10.17,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.inspect_empty",
+      "duration": 10.17,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  // Firing animation: one clip per shot, selected by the ammunition left after the shot.
+  "fire_anims": [
+    {
+      "name": "anim.model.fire",
+      "duration": 0.67,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.fire_last",
+      "duration": 0.67,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  "holster_anims": [
+    {
+      "name": "anim.model.holster",
+      "duration": 0.83,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.holster_empty",
+      "duration": 0.83,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  // Draw Animations also supports empty ones
+  "draw_anims": [
+    {
+      // This is the draw_first
+      "name": "anim.model.draw_first",
+      "first_draw": true, // Must have this or you wont be seeing Draw first  Animations
+      "duration": 1.67
+    },
+
+    {
+      "name": "anim.model.draw", // Regular Draw animation
+      "duration": 0.78,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.draw_empty",
+      "duration": 0.78,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  // Now i will have to make my gun accept attachmets type simple mention their names here it will accept them
+  "supported_attachment_groups": [
+    "scopes_default"
+  ],
+  "supported_attachments": [
+    "dmr_default_scope"
+  ],
+
+  "reload_sequences": [
+    {
+      "phase": "reloading",
+      "animation": "anim.model.reload",
+      "duration": 2.65,
+      "when": "reload_count > 0"
+    },
+    {
+      "phase": "reloading",
+      "animation": "anim.model.reload_empty",
+      "duration": 3.77,
+      "when": "reload_count == 0"
+    }
+  ],
+
+  "advanced_features": [
+    {
+      "feature_type": "bullet_holes",
+      "bullet_holes": {
+        "enabled": true, // Literally the main switch when turned off Bullet holes wont appear
+        "default_texture": "arg_weaponry:textures/bullet_holes/default.png",
+        "size": 0.12,
+        "lifetime": 1200,
+        "max_per_chunk": 128,
+        "max_block_particles": 22,
+        "max_distance": 16,
+        "sound_play_on_block_hit": {
+          "enabled": true,
+          "default": "arg_weaponry:bullet_holes.default",
+          "impact_volume": 3.2,
+          "surface_sounds": {
+            "minecraft:oak_planks": "minecraft:block.wood.hit",
+            "minecraft:stone": "minecraft:block.stone.hit",
+            "minecraft:dirt": "minecraft:block.gravel.hit",
+            "minecraft:sand": "minecraft:block.sand.hit"
+          },
+          "tag_sounds": {
+            "minecraft:logs": "minecraft:block.wood.hit",
+            "c:glass_blocks": "arg_weaponry:bullet_holes.glass",
+            "minecraft:planks": "minecraft:block.wood.hit"
+          }
+        },
+        "surface_textures": {
+          "minecraft:oak_planks": "arg_weaponry:textures/bullet_holes/wood.png",
+          "minecraft:stone": "arg_weaponry:textures/bullet_holes/stone.png",
+          "minecraft:iron_block": "arg_weaponry:textures/bullet_holes/metal.png"
+        },
+        "tag_textures": {
+          "minecraft:logs": "arg_weaponry:textures/bullet_holes/wood.png",
+          "minecraft:planks": "arg_weaponry:textures/bullet_holes/wood.png"
+        }
+      }
+    },
+
+    // This feature will allow you to select add  which types of blocks can be destroyed by shooting at them
+    // Disabled it will not work  and this is compltely an optional feature when not present the mod works as the way it is
+
+
+    {
+      "feature_type": "block_destruction",
+      "enabled": true,
+      // "destroy_after_shots" : 44,// This is for all Blocks , if not Present all Blocks will not destroyable
+
+      // This is an Array of single blocks  if you want individual or tag blocks to be destoyable pershot remember to remove the  "destroy_after_shots" : 44,
+      // if you want each invididual block to be destroyable
+      "single_blocks": [
+        {
+          "block": "minecraft:glass",
+          "destroy_after_shots": 5
+        }
+      ],
+
+      "tag_blocks": [
+        {
+          "tag": "minecraft:planks",
+          "destroy_after_shots": 30
+        },
+        {
+          "tag": "minecraft:logs",
+          "destroy_after_shots": 60
+        }
+      ],
+
+      // This is also  Optional if this is present then the Blocks inside this snippet wont be destroyed
+      // Only use this  "destroy_after_shots : 44 is present otherwise you dont need it
+      "exclude_blocks" : [
+        {
+          "single_blocks": [
+            "minecraft:bedrock",
+            "minecraft:barrier",
+            "minecraft:command_block"
+          ]
+        },
+        {
+          "tag_blocks": [
+            "minecraft:unbreakable"
+          ]
+        }
+      ]
+
+    }
+
+  ]
+
+
+
+}

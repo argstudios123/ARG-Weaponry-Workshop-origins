@@ -5,11 +5,7 @@
 			"loop": true,
 			"animation_length": 0.6333,
 			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-7.25, 0, 2.9],
@@ -70,25 +66,13 @@
 							"lerp_mode": "catmullrom"
 						}
 					}
-				},
-				"ads_offset": {
-					"rotation": [0.2, 0.1, 0.3],
-					"position": [0.2, 0.1, 0.2]
-				},
-				"handle": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
 				}
 			}
 		},
 		"anim.model.sprint_land": {
 			"animation_length": 0.5,
 			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-12.2302, -48.8924, 18.5414],
@@ -125,14 +109,6 @@
 						"0.375": [8.38, -2.1775, 2.44],
 						"0.5": [8.3775, -1.62375, 2.43625]
 					}
-				},
-				"ads_offset": {
-					"rotation": [0.2, 0.1, 0.3],
-					"position": [0.2, 0.1, 0.2]
-				},
-				"handle": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
 				}
 			}
 		},
@@ -140,11 +116,7 @@
 			"loop": true,
 			"animation_length": 1.5,
 			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-12.2302, -48.8924, 18.5414],
@@ -177,25 +149,13 @@
 							"lerp_mode": "catmullrom"
 						}
 					}
-				},
-				"ads_offset": {
-					"rotation": [0.2, 0.1, 0.3],
-					"position": [0.2, 0.1, 0.2]
-				},
-				"handle": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
 				}
 			}
 		},
 		"anim.model.sprint_jump_start": {
 			"animation_length": 0.5,
 			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-9.22923, -48.8924, 18.54138],
@@ -232,14 +192,6 @@
 							"lerp_mode": "catmullrom"
 						}
 					}
-				},
-				"ads_offset": {
-					"rotation": [0.2, 0.1, 0.3],
-					"position": [0.2, 0.1, 0.2]
-				},
-				"handle": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
 				}
 			}
 		},
@@ -247,11 +199,7 @@
 			"loop": true,
 			"animation_length": 0.4167,
 			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-7.25, 0, 2.9],
@@ -280,25 +228,13 @@
 							"lerp_mode": "catmullrom"
 						}
 					}
-				},
-				"ads_offset": {
-					"rotation": [0.2, 0.1, 0.3],
-					"position": [0.2, 0.1, 0.2]
-				},
-				"handle": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
 				}
 			}
 		},
 		"anim.model.jump_start": {
 			"animation_length": 0.4167,
 			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0, 0, 0],
@@ -308,8 +244,14 @@
 							"post": [5, 0, 2.9],
 							"lerp_mode": "catmullrom"
 						},
-						"0.25": [-7.25, 0, 2.9],
-						"0.4167": [-7.25, 0, 2.9]
+						"0.25": {
+							"post": [-7.25, 0, 2.9],
+							"lerp_mode": "catmullrom"
+						},
+						"0.4167": {
+							"post": [-7.25, 0, 2.9],
+							"lerp_mode": "catmullrom"
+						}
 					},
 					"position": {
 						"0.0": {
@@ -320,17 +262,15 @@
 							"post": [0.02, -1.22625, 0],
 							"lerp_mode": "catmullrom"
 						},
-						"0.25": [0.02, 1.0825, 0],
-						"0.4167": [0.02, 1.0825, 0]
+						"0.25": {
+							"post": [0.02, 1.0825, 0],
+							"lerp_mode": "catmullrom"
+						},
+						"0.4167": {
+							"post": [0.02, 1.0825, 0],
+							"lerp_mode": "catmullrom"
+						}
 					}
-				},
-				"ads_offset": {
-					"rotation": [0.2, 0.1, 0.3],
-					"position": [0.2, 0.1, 0.2]
-				},
-				"handle": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
 				}
 			}
 		},
@@ -338,7 +278,7 @@
 			"loop": true,
 			"animation_length": 0.7917,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0, 0, -5.125],
@@ -386,7 +326,7 @@
 			"loop": true,
 			"animation_length": 0.7917,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0, 0, 7.3125],
@@ -434,7 +374,7 @@
 			"loop": true,
 			"animation_length": 0.7917,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-1.03125, 0, 1.53125],
@@ -482,7 +422,7 @@
 			"loop": true,
 			"animation_length": 0.7917,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0.5, 0, -0.75],
@@ -534,7 +474,7 @@
 			"loop": true,
 			"animation_length": 0.7917,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0.5, 0, -0.75],
@@ -582,7 +522,7 @@
 			"loop": true,
 			"animation_length": 0.4583,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-9.22923, -48.8924, 18.54138],
@@ -601,7 +541,7 @@
 		"anim.model.melee_2": {
 			"animation_length": 0.9792,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0, 0, 0],
@@ -806,7 +746,7 @@
 		"anim.model.off_ground": {
 			"animation_length": 0.3333,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0, 0, 0],
@@ -826,7 +766,7 @@
 			"loop": true,
 			"animation_length": 0.4583,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-9.22923, -48.8924, 18.54138],
@@ -845,7 +785,7 @@
 		"anim.model.run_end": {
 			"animation_length": 0.56,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-9.22923, -48.8924, 18.54138],
@@ -889,7 +829,7 @@
 			"loop": true,
 			"animation_length": 0.62,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [-9.22923, -48.8924, 18.54138],
@@ -948,7 +888,7 @@
 		"anim.model.run_start": {
 			"animation_length": 0.5,
 			"bones": {
-				"main": {
+				"base": {
 					"rotation": {
 						"0.0": {
 							"post": [0, 0, 0],
