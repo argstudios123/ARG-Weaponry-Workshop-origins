@@ -35,5 +35,59 @@
       "arg_weaponry:bullet_holes/dirt_impact_default/dirt_impact_default_2",
       "arg_weaponry:bullet_holes/dirt_impact_default/dirt_impact_default_3"
     ]
+  },
+  "ui.attachment_hover": {
+    "sounds": [
+      {
+        "name": "arg_weaponry:ui/attachment_hover",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.arg_weaponry.ui.attachment_hover"
+  },
+  "ui.attachment_select": {
+    "sounds": [
+      {
+        "name": "arg_weaponry:ui/attachment_select",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.arg_weaponry.ui.attachment_select"
+  },
+  "ui.attachment_apply": {
+    "sounds": [
+      {
+        "name": "arg_weaponry:ui/attachment_apply",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.arg_weaponry.ui.attachment_apply"
+  },
+  "ui.attachment_remove": {
+    "sounds": [
+      {
+        "name": "arg_weaponry:ui/attachment_remove",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.arg_weaponry.ui.attachment_remove"
+  },
+  "ui.attachment_back": {
+    "sounds": [
+      {
+        "name": "arg_weaponry:ui/attachment_back",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.arg_weaponry.ui.attachment_back"
+  },
+  "ui.attachment_preset": {
+    "sounds": [
+      {
+        "name": "arg_weaponry:ui/attachment_preset",
+        "stream": false
+      }
+    ],
+    "subtitle": "subtitles.arg_weaponry.ui.attachment_preset"
   }
 }

@@ -66,6 +66,30 @@ public final class FirstPersonVisualWeapons {
     }
 
     /**
+     * The authored gameplay pose of one hand, before the grip composition.
+     *
+     * @param hand        the hand
+     * @param partialTick the frame's partial tick
+     * @return the authored pose, or {@code null} when the hand draws no visual weapon
+     */
+    public static WeaponPose rawPoseFor(InteractionHand hand, float partialTick) {
+        return VisualWeapons.instance().rawPoseFor(hand, partialTick);
+    }
+
+    /**
+     * Composes the attachment screen's pose through the active weapon's grip runtime.
+     *
+     * @param hand       the hand being drawn
+     * @param screenPose the pose the screen controller produced, may be {@code null}
+     * @param influence  the screen clip's additive influence on this frame
+     * @return the composed pose, or {@code null} when there is no screen pose
+     */
+    public static WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose,
+                                               com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence influence) {
+        return VisualWeapons.instance().composeScreenPose(hand, screenPose, influence);
+    }
+
+    /**
      * Drops the visual weapon of a hand that no longer holds one, so the next frame falls back to the live hand.
      *
      * @param hand the hand

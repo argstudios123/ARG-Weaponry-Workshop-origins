@@ -342,6 +342,9 @@ public final class WeaponFireInput {
         // (one configured bone every shot, or one of several at random) and restarts on every accepted shot, so a burst
         // and an automatic stream flash once per shot without ever stacking animations.
         MuzzleFlash.onAcceptedShot(hand);
+        // The dynamic crosshair: one outward impulse for this accepted shot, from the same acceptance as the recoil and the
+        // flash. Automatic fire reaches this method once per round, so a burst keeps refreshing the expansion.
+        com.arg_studios.arg_weaponry.client.crosshair.DynamicCrosshairRenderer.onAcceptedShot();
     }
 
     /**

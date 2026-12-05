@@ -38,6 +38,7 @@ public final class CreativeTabContents {
         for (WeaponRegistration.RegisteredTab tab : WeaponRegistration.registeredTabs()) {
             List<Item> items = new ArrayList<>(weaponItems.getOrDefault(tab.tabId(), List.of()));
             items.addAll(AmmunitionRegistration.itemsOf(tab.pack().id()));
+            items.addAll(AttachmentItemRegistration.itemsOf(tab.pack().id()));
             contents.put(tab.tabId(), List.copyOf(items));
         }
         return Collections.unmodifiableMap(contents);

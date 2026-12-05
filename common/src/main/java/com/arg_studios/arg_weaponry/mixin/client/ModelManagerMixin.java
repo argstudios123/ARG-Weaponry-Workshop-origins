@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.mixin.client;
 
 import com.arg_studios.arg_weaponry.client.model.AmmunitionItemModels;
+import com.arg_studios.arg_weaponry.client.model.AttachmentItemModels;
 import com.arg_studios.arg_weaponry.client.model.WeaponItemModels;
 import net.minecraft.client.renderer.item.ItemModel;
 import net.minecraft.client.resources.model.ModelManager;
@@ -52,6 +53,14 @@ public abstract class ModelManagerMixin {
         ItemModel ammunition = AmmunitionItemModels.modelFor(bakedItemStackModels, id);
         if (ammunition != null) {
             callbackInfo.setReturnValue(ammunition);
+            return;
+        }
+
+        // Attachment items are a third id set with the same problem: their ids come from content packs, so they have no
+        // baked model of their own and would show the placeholder. One shared model in this mod's namespace marks them.
+        ItemModel attachment = AttachmentItemModels.modelFor(bakedItemStackModels, id);
+        if (attachment != null) {
+            callbackInfo.setReturnValue(attachment);
         }
     }
 }

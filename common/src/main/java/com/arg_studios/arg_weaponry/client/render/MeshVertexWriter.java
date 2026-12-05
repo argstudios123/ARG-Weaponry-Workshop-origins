@@ -3,7 +3,7 @@ package com.arg_studios.arg_weaponry.client.render;
 import com.arg_studios.arg_weaponry.weapon.model.BoneMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
@@ -42,7 +42,7 @@ final class MeshVertexWriter {
      * @param renderType  the pipeline to draw with
      * @param lightCoords the packed light of the draw
      */
-    static void submit(BoneMesh mesh, PoseStack poseStack, SubmitNodeCollector collector, RenderType renderType,
+    static void submit(BoneMesh mesh, PoseStack poseStack, OrderedSubmitNodeCollector collector, RenderType renderType,
                        int lightCoords) {
         collector.submitCustomGeometry(poseStack, renderType,
                 (pose, buffer) -> writeQuads(mesh, pose, buffer, lightCoords));

@@ -5,6 +5,9 @@ import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundKey;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundSet;
 import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionConfig;
 import com.arg_studios.arg_weaponry.weapon.bulletholes.BulletHoleOverrides;
+import com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig;
+import com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig;
+import com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig;
 import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunDamage;
 import com.arg_studios.arg_weaponry.weapon.reload.ReloadRules;
 import com.arg_studios.arg_weaponry.weapon.state.FireMode;
@@ -55,8 +58,36 @@ public record WeaponDefinition(
         JsonObject source,
         BulletHoleOverrides bulletHoles,
         BlockDestructionConfig blockDestruction,
-        ShotgunDamage shotgunDamage
+        ShotgunDamage shotgunDamage,
+        BulletTrailConfig bulletTrails,
+        FluidImpactConfig fluidImpacts,
+        DynamicCrosshairConfig dynamicCrosshair
 ) {
+
+    /**
+     * The form every definition used before {@code bullet_trails} existed.
+     */
+    public WeaponDefinition(ResourceId fileIdentity, ResourceId authoritativeId, String declaredWeaponId, String name,
+                            WeaponType type, ResourceId display, List<String> ammoToUse, double damage,
+                            AmmoCapacity ammoCapacity, List<FireMode> firingModes, int burstCount,
+                            boolean continuousBurst, double timeBetweenBursts, Integer rpm, Double aimZoom,
+                            Recoil recoil, String customHudUi, String alphaLayerTexture, Aiming aiming,
+                            List<String> reusableDefaultAnimations, List<GlowingPart> glowingWeaponParts,
+                            MuzzleFlash muzzleFlash, Map<String, ResourceId> sounds,
+                            Map<String, WeaponSoundSet> soundSets, Accuracy accuracy,
+                            SustainedRecoil sustainedFiringRecoil, List<AnimationSelection> idleAnimations,
+                            List<AnimationSelection> holsterAnimations, List<DrawSelection> drawAnimations,
+                            List<AnimationSelection> inspectAnimations, List<ReloadStep> reloadSequences,
+                            List<AnimationSelection> fireAnimations, Double range, Sway sway, JsonObject source,
+                            BulletHoleOverrides bulletHoles, BlockDestructionConfig blockDestruction,
+                            ShotgunDamage shotgunDamage) {
+        this(fileIdentity, authoritativeId, declaredWeaponId, name, type, display, ammoToUse, damage, ammoCapacity,
+                firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil, customHudUi,
+                alphaLayerTexture, aiming, reusableDefaultAnimations, glowingWeaponParts, muzzleFlash, sounds,
+                soundSets, accuracy, sustainedFiringRecoil, idleAnimations, holsterAnimations, drawAnimations,
+                inspectAnimations, reloadSequences, fireAnimations, range, sway, source, bulletHoles, blockDestruction,
+                shotgunDamage, null, null, null);
+    }
 
     /**
      * The form every definition used before {@code shotgun_damage} existed.

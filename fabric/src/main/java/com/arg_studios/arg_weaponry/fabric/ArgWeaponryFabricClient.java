@@ -42,11 +42,19 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Which optional client renderers are installed, for the log and for bug reports. The probe for each one is only
+        // registered when that mod is present, so no Iris, Sodium or Distant Horizons class is ever resolved without it.
+        com.arg_studios.arg_weaponry.fabric.compat.FabricRendererCompat.register();
+
         // Fabric API 0.160+ moved reload listeners to the versioned ResourceLoader: its
         // ResourceManagerHelper/PackType API is deprecated. The listener id is the same one other mods can
         // order against, and the callback still runs on the client resource-reload thread.
         ResourceLoader.get(PackType.CLIENT_RESOURCES)
                 .registerReloadListener(RELOAD_LISTENER_ID, new WeaponCacheReloadListener());
+
+        // One client provider per ARG-managed particle type. The type list was filled during common initialisation, before
+        // the particle registry closed, and each type's native particles/<id>.json supplies its sprites.
+        registerEnvironmentalParticleProviders();
 
         // Client half of the weapon handshake and firing: the receiver that answers the server's manifest, the
         // receiver that animates accepted shots, and the reset of every world-scoped client object between worlds.
@@ -56,9 +64,13 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
         // Bullet-hole decals are world-space geometry. Fabric's collect-submits phase exposes the same level render
         // state, submit collector and pose stack the NeoForge custom-geometry event does, so both loaders call the same
         // shared renderer.
-        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.COLLECT_SUBMITS.register(context ->
-                com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleDecals.submit(context.levelState(),
-                        context.submitNodeCollector(), context.poseStack()));
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
+            com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleDecals.submit(context.levelState(),
+                    context.submitNodeCollector(), context.poseStack());
+            // Bullet trails are world-space geometry too, and they use the very same submit phase.
+            com.arg_studios.arg_weaponry.client.bullettrails.BulletTrails.submit(context.levelState(),
+                    context.submitNodeCollector(), context.poseStack());
+        });
 
         // Firing and aiming get their own rebindable bindings under the ARG Weaponry category. Firing drives the existing
         // 10Q trigger protocol (press, hold and release), aiming is hold-to-aim; vanilla's attack and use actions are
@@ -98,6 +110,19 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
         // Inspection (I) and the weapon lifecycle that the draw/holster sounds hang off, plus the camera-animation
         // staleness check. None of these touch the reload (R), fire-mode (B) or animation-tester bindings.
         KeyMappingHelper.registerKeyMapping(WeaponInspectKey.KEY);
+        // [Attachment hook] The attachment screen's five bindings, in the mod's own key category, plus the drain of the
+        // open key once per client tick. The four in-screen controls are resolved by the screen through
+        // KeyMapping#matches, so a rebind is honoured without the screen knowing a key code.
+        for (KeyMapping attachmentBinding
+                : com.arg_studios.arg_weaponry.attachment.client.input.AttachmentKeys.all()) {
+            KeyMappingHelper.registerKeyMapping(attachmentBinding);
+        }
+        ClientTickEvents.END_CLIENT_TICK.register(client ->
+                com.arg_studios.arg_weaponry.attachment.client.AttachmentClient.handleQueuedPresses());
+        // [Scope zoom hook] The zoom-cycle key is registered next to the attachment bindings and drained by the same tick
+        // hook above, so both loaders wire it identically.
+        KeyMappingHelper.registerKeyMapping(
+                com.arg_studios.arg_weaponry.attachment.client.input.ScopeZoomKey.KEY);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             WeaponInspectKey.handleQueuedPresses();
             WeaponHeldLifecycle.clientTick(client);
@@ -110,6 +135,21 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
             WeaponClientTick.tick(client);
         });
 
+    }
+
+    /**
+     * Registers the shared client provider for every ARG-managed particle type.
+     *
+     * <p>Fabric's provider registry accepts a {@code PendingParticleProvider}, so the provider is built per type once the
+     * type's native sprite list has been read. A pack therefore needs no provider, class or registry entry of its own.</p>
+     */
+    private static void registerEnvironmentalParticleProviders() {
+        for (com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalParticleType type
+                : com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalParticleRegistry.types().values()) {
+            net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry.getInstance().register(type,
+                    spriteSet -> new com.arg_studios.arg_weaponry.client.effects.EnvironmentalParticleProvider(
+                            spriteSet));
+        }
     }
 
     /**
@@ -130,6 +170,10 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
         public void onResourceManagerReload(ResourceManager resourceManager) {
             // Single shared entry point: it also clears the animation cache and resets development playback.
             WeaponRenderer.invalidateCaches();
+            // Effect documents are read from the content packs rather than the vanilla resource manager, so the reload
+            // listener is also the moment edited effect JSON is picked up. New particle identifiers still need a restart.
+            com.arg_studios.arg_weaponry.ArgWeaponry.reloadEnvironmentalEffects();
+            com.arg_studios.arg_weaponry.client.effects.EnvironmentalEffectClient.onResourceReload();
         }
     }
 

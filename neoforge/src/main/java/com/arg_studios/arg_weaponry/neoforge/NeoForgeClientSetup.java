@@ -55,6 +55,15 @@ public final class NeoForgeClientSetup {
      */
     public static void register(IEventBus modEventBus) {
         modEventBus.addListener(NeoForgeClientSetup::onAddReloadListeners);
+        // The display editor's and the attachment screen's preview panels. On Fabric the same two renderers are added by a
+        // GuiRenderer mixin; NeoForge patches GuiRenderer to take its renderers from this event instead, so this is the
+        // supported path there and the mixin is not loaded at all. Without it the NeoForge client fails to start.
+        modEventBus.addListener(NeoForgeClientSetup::onRegisterPictureInPictureRenderers);
+        // Which optional client renderers are installed, for the log and for bug reports. The probe for each one is only
+        // registered when that mod is present, so no Iris, Sodium or Distant Horizons class is ever resolved without it.
+        com.arg_studios.arg_weaponry.neoforge.compat.NeoForgeRendererCompat.register();
+        // One client provider per ARG-managed particle type; the type list was filled during common initialisation.
+        modEventBus.addListener(NeoForgeClientSetup::onRegisterParticleProviders);
         NeoForge.EVENT_BUS.addListener(NeoForgeClientSetup::onLoggingOut);
         modEventBus.addListener(NeoForgeClientSetup::onRegisterKeyMappings);
         NeoForge.EVENT_BUS.addListener(NeoForgeClientSetup::onClientTick);
@@ -81,6 +90,32 @@ public final class NeoForgeClientSetup {
         event.register(DisplayEditorKey.KEY);
         event.register(WeaponHudEditorKey.KEY);
         event.register(WeaponHudEditorKey.PAN_KEY);
+        // [Attachment hook] The attachment screen's five bindings, registered under the same category. The screen
+        // resolves its four in-screen controls through KeyMapping#matches, so rebinding them works.
+        for (KeyMapping attachmentBinding
+                : com.arg_studios.arg_weaponry.attachment.client.input.AttachmentKeys.all()) {
+            event.register(attachmentBinding);
+        }
+        // [Scope zoom hook] The zoom-cycle key, in the same category and drained by the shared attachment tick hook.
+        event.register(com.arg_studios.arg_weaponry.attachment.client.input.ScopeZoomKey.KEY);
+    }
+
+    /**
+     * Registers the two picture-in-picture renderers the mod's screens draw their isolated previews with.
+     *
+     * <p>NeoForge patches {@code GuiRenderer} to build its renderer pools from this event's registrations rather than from
+     * the vanilla constructor list, which is why the Fabric-only {@code GuiRendererMixin} cannot be used here. The renderers
+     * themselves are the same classes on both loaders.</p>
+     *
+     * @param event the picture-in-picture registration event, fired once on the client
+     */
+    private static void onRegisterPictureInPictureRenderers(
+            net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent event) {
+        event.register(com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewState.class,
+                com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewRenderer::new);
+        event.register(
+                com.arg_studios.arg_weaponry.attachment.client.gui.preview.AttachmentPreviewState.class,
+                com.arg_studios.arg_weaponry.attachment.client.gui.preview.AttachmentPreviewRenderer::new);
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
@@ -102,6 +137,7 @@ public final class NeoForgeClientSetup {
         }
         DisplayEditorKey.handleQueuedPresses();
         WeaponHudEditorKey.handleQueuedPresses();
+        com.arg_studios.arg_weaponry.attachment.client.AttachmentClient.handleQueuedPresses();
     }
 
     /**
@@ -111,6 +147,9 @@ public final class NeoForgeClientSetup {
      */
     private static void onSubmitCustomGeometry(SubmitCustomGeometryEvent event) {
         com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleDecals.submit(event.getLevelRenderState(),
+                event.getSubmitNodeCollector(), event.getPoseStack());
+        // Bullet trails share the phase: one collector, one pose stack, no second render event.
+        com.arg_studios.arg_weaponry.client.bullettrails.BulletTrails.submit(event.getLevelRenderState(),
                 event.getSubmitNodeCollector(), event.getPoseStack());
     }
 
@@ -129,7 +168,25 @@ public final class NeoForgeClientSetup {
             public void onResourceManagerReload(ResourceManager resourceManager) {
                 // Single shared entry point: it also clears the animation cache and resets development playback.
                 WeaponRenderer.invalidateCaches();
+                // Effect documents are read from the content packs rather than the vanilla resource manager, so the reload
+                // listener is also the moment edited effect JSON is picked up. New identifiers still need a restart.
+                com.arg_studios.arg_weaponry.ArgWeaponry.reloadEnvironmentalEffects();
+                com.arg_studios.arg_weaponry.client.effects.EnvironmentalEffectClient.onResourceReload();
             }
         });
+    }
+
+    /**
+     * Registers the shared client provider for every ARG-managed particle type.
+     *
+     * @param event the provider-registration event, fired once on the client
+     */
+    private static void onRegisterParticleProviders(
+            net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+        for (com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalParticleType type
+                : com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalParticleRegistry.types().values()) {
+            event.registerSpriteSet(type,
+                    com.arg_studios.arg_weaponry.client.effects.EnvironmentalParticleProvider::new);
+        }
     }
 }

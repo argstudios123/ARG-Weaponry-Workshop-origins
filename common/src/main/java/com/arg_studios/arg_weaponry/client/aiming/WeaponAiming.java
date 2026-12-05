@@ -79,9 +79,9 @@ public final class WeaponAiming {
             ownerItemId = itemId;
             RELOAD_ZOOM.reset();
         }
-        applyConfiguration(aiming);
+        applyConfiguration(aiming, player.getItemInHand(InteractionHand.MAIN_HAND), player);
 
-        reason = evaluate(player, minecraft, item, aiming, model);
+        reason = evaluate(player, minecraft, item, player.getItemInHand(InteractionHand.MAIN_HAND), aiming, model);
         boolean wanted = INPUT.update(WeaponAimKey.isDown(), ArgConfig.toggleAiming(), reason);
         // Aiming and inspection are mutually exclusive, and the exclusion is a cancellation, not a suspension: an
         // inspection clears the aim state (so the sight alignment blends out like any other aim release) and the aim
@@ -112,8 +112,12 @@ public final class WeaponAiming {
      * Applies a weapon's aiming configuration, or the neutral defaults when the weapon declares none.
      *
      * @param aiming the weapon's {@code aiming} block, may be {@code null}
+     * @param stack  the held stack; the installed scope's magnification, if any, overrides the weapon's own factor
+     * @param player the local player, used to identify the stack whose zoom level was selected
      */
-    private static void applyConfiguration(WeaponDefinition.Aiming aiming) {
+    private static void applyConfiguration(WeaponDefinition.Aiming aiming,
+                                          net.minecraft.world.item.ItemStack stack,
+                                          net.minecraft.client.player.LocalPlayer player) {
         if (aiming == null) {
             zoom = 1.0F;
             animationCurve = ZoomCurve.LINEAR;
@@ -124,6 +128,22 @@ public final class WeaponAiming {
             return;
         }
         zoom = (float) aiming.zoom();
+        // [Attachment hook] An installed scope with an 'Aiming' feature supplies the magnification. It is the same zoom
+        // value the weapon's own 'aiming_zoom' would set, so every existing rule - easing, speed, FOV, sprint guards -
+        // applies unchanged; nothing here starts a second aim transition. The level is the one the player cycled to for
+        // this stack, clamped into the levels the fitted optic actually declares, so the factor is assigned exactly once.
+        com.arg_studios.arg_weaponry.attachment.definition.feature.AimingFeature attachmentAiming =
+                com.arg_studios.arg_weaponry.attachment.client.aiming.AttachmentAimZoom.aimingFor(
+                        com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(stack),
+                        com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository.registry());
+        if (attachmentAiming != null) {
+            double attachmentZoom = attachmentAiming.zoomAt(
+                    com.arg_studios.arg_weaponry.attachment.client.aiming.ScopeZoomSelection.indexFor(player, stack,
+                            attachmentAiming));
+            if (attachmentZoom > 0.0D) {
+                zoom = (float) com.arg_studios.arg_weaponry.weapon.aiming.AimZoom.sanitise(attachmentZoom);
+            }
+        }
         animationCurve = aiming.animationCurve();
         zoomCurve = aiming.zoomCurve();
         animationSpeed = aiming.animationSpeed();
@@ -149,15 +169,22 @@ public final class WeaponAiming {
      * @param player    the local player
      * @param minecraft the client
      * @param item      the held weapon, may be {@code null}
+     * @param stack     the exact stack in the main hand, the source of the installed attachment tree
      * @param aiming    the weapon's aiming block, may be {@code null}
      * @param model     the weapon's model, may be {@code null}
      * @return the reason aiming is currently impossible, or {@link AimBlockReason#NONE}
      */
-    private static AimBlockReason evaluate(LocalPlayer player, Minecraft minecraft, WeaponItem item,
+    private static AimBlockReason evaluate(LocalPlayer player, Minecraft minecraft, WeaponItem item, ItemStack stack,
                                            WeaponDefinition.Aiming aiming, WeaponModel model) {
         boolean weaponHeld = item != null;
         boolean focused = minecraft.gui.screen() == null && minecraft.mouseHandler.isMouseGrabbed();
-        boolean hasBone = hasAimingBone(model);
+        // An installed optic that modelled 'scope_view' is a valid aiming anchor on its own, so a weapon whose own
+        // geometry has no 'aiming_view' can still be aimed through that optic. The anchor itself is resolved by the
+        // render pass; this flag only decides whether aiming is allowed at all.
+        boolean scopeView = item != null && model != null
+                && com.arg_studios.arg_weaponry.attachment.client.render.AttachmentViewAnchors.hasScopeView(item, model,
+                        com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(stack));
+        boolean hasBone = hasAimingBone(model) || scopeView;
         AimBlockReason reason = AimAllowance.evaluate(player.isAlive(), weaponHeld, focused, aiming, model != null,
                 hasBone,
                 WeaponInspectInput.isInspecting(InteractionHand.MAIN_HAND),
@@ -165,13 +192,13 @@ public final class WeaponAiming {
                 // [DrawHolster hook] The draw/holster window blocks aiming like a reload or an inspection does.
                 com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.isEquipBusy(player));
         if (reason == AimBlockReason.NO_AIMING_BONE && item != null) {
-            reportOnce(item, "[ARG] The weapon '{}' enables aiming but its geometry has no '{}' bone; aim-down-sights is "
-                            + "refused for it instead of applying an invented sight offset",
-                    item.definition().name(), ModelBoneNames.AIMING_VIEW);
+            reportOnce(item, "[ARG] The weapon '{}' has no '{}' bone and no installed attachment supplies a '{}' bone;"
+                            + " aim-down-sights is refused instead of applying an invented sight offset",
+                    item.definition().name(), ModelBoneNames.AIMING_VIEW, ModelBoneNames.SCOPE_VIEW);
         }
         if (reason == AimBlockReason.NO_MODEL && item != null) {
-            reportOnce(item, "[ARG] The weapon '{}' enables aiming but its model could not be resolved; aim-down-sights "
-                    + "stays off", item.definition().name());
+            reportOnce(item, "[ARG] The weapon '{}' enables aiming but its model could not be resolved; aim-down-sights"
+                    + " stays off", item.definition().name());
         }
         return reason;
     }
@@ -259,19 +286,38 @@ public final class WeaponAiming {
     }
 
     /**
+     * The world field of view for this frame, derived from the value the game itself computed.
+     *
+     * <p>This is the entry point the camera hook uses instead of scaling the field of view: the optic's selected
+     * magnification goes through {@link AimZoom#interpolateMagnification(double, float)} so the aim transition eases
+     * smoothly, and then through {@link AimZoom#magnifiedFov(double, double)}, the exact optical relation. {@code 1x}
+     * therefore returns the game's own field of view untouched, which is what keeps hip fire, a refused aim and every
+     * non-optic weapon pixel-identical to vanilla.</p>
+     *
+     * <p>The reload zoom is applied afterwards and separately, exactly as before: it is a deliberate widening of the
+     * view that also runs while normal aiming is refused.</p>
+     *
+     * @param vanillaFov  the field of view the game computed for this frame, in degrees
      * @param partialTick the fraction of a client tick elapsed
-     * @return the field-of-view multiplier to apply this frame, {@code 1.0} when not aiming
+     * @return the field of view to render the world with, in degrees
      */
-    public static float fovMultiplier(float partialTick) {
+    public static float fovFor(float vanillaFov, float partialTick) {
+        if (!Float.isFinite(vanillaFov)) {
+            return vanillaFov;
+        }
         float eased = zoomEasedProgress(partialTick);
-        // The configured value is a magnification factor (higher means further in), while the camera consumes a
-        // field-of-view multiplier (lower means further in). AimZoom owns that conversion, so this method only eases
-        // between the neutral multiplier and the target one.
-        float target = (float) AimZoom.fovMultiplier(Float.isFinite(zoom) ? zoom : AimZoom.DEFAULT_ZOOM);
-        float aiming = 1.0F + (target - 1.0F) * eased;
-        // The reload effect is a separate multiplier: it works while normal aiming is refused by no_aiming_on_reload, and
-        // is exactly 1.0 whenever there is no active reload zoom.
-        return aiming * RELOAD_ZOOM.multiplier(partialTick, reloadZoomConfig);
+        double magnification = AimZoom.interpolateMagnification(Float.isFinite(zoom) ? zoom : AimZoom.DEFAULT_ZOOM,
+                eased);
+        double magnified = magnification <= 1.0D ? vanillaFov : AimZoom.magnifiedFov(vanillaFov, magnification);
+        float reload = RELOAD_ZOOM.multiplier(partialTick, reloadZoomConfig);
+        return (float) (magnified * reload);
+    }
+
+    /**
+     * @return the magnification factor the aim currently applies at full effect, {@code 1.0} when nothing is magnified
+     */
+    public static float magnification() {
+        return Float.isFinite(zoom) ? zoom : (float) AimZoom.DEFAULT_ZOOM;
     }
 
     public static boolean isAiming() {

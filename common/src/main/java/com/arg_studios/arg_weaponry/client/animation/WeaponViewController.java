@@ -7,11 +7,15 @@ import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.animation.AimAnimationLayer;
+import com.arg_studios.arg_weaponry.weapon.animation.BedrockAnimation;
+import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
 import com.arg_studios.arg_weaponry.weapon.animation.AnimationActionPriority;
 import com.arg_studios.arg_weaponry.weapon.animation.AnimationBlendSettings;
 import com.arg_studios.arg_weaponry.weapon.animation.AnimationFile;
+import com.arg_studios.arg_weaponry.weapon.animation.AnimationSampler;
 import com.arg_studios.arg_weaponry.weapon.animation.ChannelKind;
 import com.arg_studios.arg_weaponry.weapon.animation.LocomotionState;
+import com.arg_studios.arg_weaponry.weapon.animation.LoopMode;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.ReusableAnimations;
@@ -195,6 +199,17 @@ public final class WeaponViewController {
     private boolean firePlaying;
 
     /**
+     * The rest pose the authored clips were authored against: the selected idle clip's arm channels, sampled at its first
+     * frame.
+     *
+     * <p>Every additive arm offset is measured against this pose, so it must be the same clip the visible idle is drawn
+     * from. It is cached per selected clip and cleared by {@link #reset()}, because a resource reload or an ownership change
+     * can replace the animation file underneath it.</p>
+     */
+    private WeaponPose restPose;
+    private String restPoseAnimation;
+
+    /**
      * Whether the player is holding aim right now, as reported by the client tick.
      *
      * <p>The animation pipeline deliberately stays free of the aiming controller; this flag is the one value the pose
@@ -264,6 +279,9 @@ public final class WeaponViewController {
      * pose is frozen at the switch, the incoming clip keeps playing, and the blend runs on TaCZ's ease-out curve.
      */
     private final WeaponTransition transition = new WeaponTransition();
+
+    /** The ownership of the previous frame, kept so a cross-fade can honour the clip that is fading out. */
+    private BoneInfluence heldInfluence;
     /** [DrawHolster hook] How long the finished equip clip has been holding its last frame. */
     private double heldEquipSeconds;
 
@@ -1921,6 +1939,56 @@ public final class WeaponViewController {
     }
 
     /**
+     * Returns the rest pose of the currently selected idle clip: the arm channels every authored clip is measured against.
+     *
+     * <p>The pose is sampled at the idle clip's first frame and cached until the selection changes. A constant arm channel -
+     * which is how the shipped idle clips hold the support hand - is therefore exactly the authored rest pose, and the additive
+     * offset of an idle, fire, draw or holster clip evaluates to zero.</p>
+     *
+     * <p>When the weapon declares no usable idle selection the result is {@link WeaponPose#NONE}: the composition then uses
+     * the authored channel zero as its rest, which is the only neutral reference a pack that ships no idle pose can have.</p>
+     *
+     * @param pack       the content pack that owns the weapon
+     * @param definition the weapon definition
+     * @param ammoCount  the ammunition count the idle selection is evaluated for
+     * @return the rest pose, never {@code null}
+     */
+    public synchronized WeaponPose restPose(ContentPack pack, WeaponDefinition definition, int ammoCount) {
+        if (pack == null || definition == null) {
+            return WeaponPose.NONE;
+        }
+        String selected = idleAnimation != null ? idleAnimation : selectIdle(definition, ammoCount);
+        if (selected == null) {
+            restPose = null;
+            restPoseAnimation = null;
+            return WeaponPose.NONE;
+        }
+        if (selected.equals(restPoseAnimation) && restPose != null) {
+            return restPose;
+        }
+        WeaponDisplay display = WeaponDisplayCache.instance().get(pack, definition).orElse(null);
+        ResourceId primary = display == null ? null : display.animations();
+        AnimationFile file = ReusableAnimations.resolve(pack, definition, primary).orElse(null);
+        BedrockAnimation clip = file == null ? null : file.animation(selected);
+        if (clip == null) {
+            restPose = null;
+            restPoseAnimation = null;
+            return WeaponPose.NONE;
+        }
+        WeaponPose sampled = WeaponPose.fromSampledAnimation(AnimationSampler.sample(clip, 0.0));
+        java.util.Map<String, SampledBone> arms = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<String, SampledBone> entry : sampled.bones().entrySet()) {
+            if (ModelBoneNames.isArmBone(entry.getKey())) {
+                arms.put(entry.getKey(), entry.getValue());
+            }
+        }
+        restPose = arms.isEmpty() ? WeaponPose.NONE
+                : new WeaponPose(sampled.animationName(), sampled.timeSeconds(), arms, List.of());
+        restPoseAnimation = selected;
+        return restPose;
+    }
+
+    /**
      * @return the playback time of the current animation in seconds, {@code 0} when none is playing; used by
      *         diagnostics and headless verification to prove that ownership changes restart playback
      */
@@ -1976,6 +2044,9 @@ public final class WeaponViewController {
         adsRetention = null;
         actionTail = false;
         reloadAdsTail = false;
+        // A rest pose belongs to the animation file it was sampled from, so it must not survive a reset.
+        restPose = null;
+        restPoseAnimation = null;
     }
 
     /** @return the firing animation currently playing, or {@code null} when idle owns playback. */
@@ -2067,5 +2138,65 @@ public final class WeaponViewController {
                 definition.name(), name, primary, definition.reusableDefaultAnimations().size(),
                 definition.reusableDefaultAnimations().size() == 1 ? "y" : "ies");
         return true;
+    }
+
+    /**
+     * Resolves which bones the authored animations own on this frame, per channel.
+     *
+     * <p>The tracks are the clips that are competing for the pose <em>as actions</em> - the weapon's standing base clip is the
+     * baseline every procedural layer is applied over, so it is not an owner. A clip that is not playing, or that has no
+     * clip, owns nothing. Everything else is read from the clip itself: the keyframe spans of each channel at the frame's own
+     * sampling time, scaled by the playback rate, so a retimed or fast-forwarded clip hands a bone back exactly when its last
+     * keyframe passes.</p>
+     *
+     * @param offsetSeconds the frame's sub-tick sampling offset
+     * @return the ownership of this frame, never {@code null}
+     */
+    /**
+     * Resolves this frame's ownership from the frame's partial tick.
+     *
+     * <p>The pose itself is sampled through {@link #poseFor}, which converts the partial tick into a sub-tick offset in
+     * <em>seconds</em>; the ownership has to be read at exactly that same clip time. Passing the raw fraction here - which is
+     * what the grip composition used to receive - asked for an offset in the fraction's own unit, so the ownership was read
+     * later in the clip than the pose it describes (the clip controller caps the offset, so the error is at most that cap).
+     * Next to a track that starts or stops within that window the two answers disagree, and a frame whose pose is mid-animation
+     * can then be composed against a base the clip has already left - a one-frame pull towards the grip.</p>
+     *
+     * @param partialTick the frame's partial tick, the same value {@link #poseFor} was given
+     * @return the ownership of this frame, never {@code null}
+     */
+    public synchronized BoneInfluence influenceAtPartialTick(float partialTick) {
+        return influence(secondsIntoTick(partialTick));
+    }
+
+    public synchronized BoneInfluence influence(double offsetSeconds) {
+        // Every clip counts, not just the actions: an idle or a base pose that keys an arm owns that arm exactly like a
+        // reload does. Restricting this to actions was why the hand kept being placed procedurally during clips whose arm
+        // keys were playing - the ownership was never computed for them at all.
+        if (!animation.isPlaying()) {
+            heldInfluence = null;
+            return BoneInfluence.NONE;
+        }
+        BedrockAnimation clip = animation.clip();
+        if (clip == null) {
+            heldInfluence = null;
+            return BoneInfluence.NONE;
+        }
+        // The ownership is read at the time the pose was actually sampled at, so a looping clip wraps instead of reporting
+        // "past the last keyframe" every time the loop restarts. A clip played once holds its last authored pose until it
+        // ends, so its additive offset is held with it - releasing at the last keyframe would drag the hand back to the grip
+        // while the clip is still drawing the authored hold, and the next clip would snap it out again.
+        boolean holdsToClipEnd = animation.effectiveLoopMode() != LoopMode.LOOP;
+        BoneInfluence current = BoneInfluence
+                .of(List.of(new BoneInfluence.Track(clip, animation.sampledTime(offsetSeconds), 1.0F, holdsToClipEnd)))
+                .armsOnly();
+        BoneInfluence result = current;
+        if (transition.isActive() && heldInfluence != null) {
+            // The outgoing clip is still visible while it fades, so a bone it keyed must stay owned for the length of the
+            // transition even though this controller now samples the incoming clip.
+            result = current.union(heldInfluence);
+        }
+        heldInfluence = current;
+        return result;
     }
 }

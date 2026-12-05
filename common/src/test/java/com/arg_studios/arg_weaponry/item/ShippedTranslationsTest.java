@@ -45,7 +45,15 @@ class ShippedTranslationsTest {
             "key.arg_weaponry.fire",
             "key.arg_weaponry.fire_mode",
             "key.arg_weaponry.inspect",
-            "key.arg_weaponry.reload");
+            "key.arg_weaponry.reload",
+            // The scope zoom-cycle binding and the action-bar line it shows when a level is selected.
+            "key.arg_weaponry.scope_zoom",
+            "arg_weaponry.scope_zoom.changed",
+            // The preset and nested-navigation bindings of the attachment screen.
+            "key.arg_weaponry.attachments_preset_save",
+            "key.arg_weaponry.attachments_preset_load",
+            "key.arg_weaponry.attachments_preset_delete",
+            "key.arg_weaponry.attachments_back");
 
     private static final Set<String> FIRE_MODE_KEYS = Set.of(
             "arg_weaponry.fire_mode.changed",

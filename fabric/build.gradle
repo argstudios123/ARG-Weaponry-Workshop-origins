@@ -7,13 +7,32 @@ plugins {
 // dependencies block and the client run below. It is a dev-run setting only and never affects a build.
 def argRenderers = providers.gradleProperty('argRenderers').map { it.toBoolean() }.getOrElse(false)
 
+// Dev-run only: joins a world by its folder name when -PargQuickPlay="<world>" is passed, so a manual renderer test
+// reaches the first-person weapon without clicking through the menu. Inert by default; never affects a build.
+def quickPlayWorld = providers.gradleProperty('argQuickPlay').getOrElse('')
+
+// Dev-run only: arms the in-game grip verification harness (-Darg_weaponry.grip_verify=true) when
+// -PargGripVerify=true is passed. The harness is compiled into the mod but does nothing unless that property is set.
+// Inert by default; never affects a build.
+def gripVerify = providers.gradleProperty('argGripVerify').map { it.toBoolean() }.getOrElse(false)
+
 repositories {
     maven {
         name = "CurseMaven"
         url = "https://cursemaven.com"
     }
-    maven {
-        url = "https://api.modrinth.com/maven"
+    // Modrinth's Maven, routed exclusively: only the 'maven.modrinth' group may be resolved from it, so no other
+    // dependency can accidentally be satisfied by a Modrinth-hosted coordinate of the same name.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup('maven.modrinth')
+        }
     }
     // Mod Menu's official Maven, used for the compile-only API of the optional integration.
     maven {
@@ -35,9 +54,20 @@ dependencies {
     // why the default run client does not load them. Enable them where the OpenGL backend does start:
     //     ./gradlew :fabric:runClient -PargRenderers=true
     if (argRenderers) {
-        runtimeOnly("maven.modrinth:sodium:mc26.3-0.9.2-fabric")
-        runtimeOnly("maven.modrinth:iris:1.11.7+26.3-fabric")
+        runtimeOnly("maven.modrinth:sodium:${sodium_fabric_version}")
+        runtimeOnly("maven.modrinth:iris:${iris_fabric_version}")
     }
+
+    // Compile-time only, for the optional client compatibility code in this module's 'compat' package:
+    //   - Iris:      read its shader-pack state for the one diagnostic line ARG logs at client start.
+    //   - Sodium:    no ARG API call is made; the artifact is pinned so the pair used for testing is documented and
+    //                available to the compiler if a future integration needs it.
+    //   - DH API:    read its public API version for the same diagnostic line.
+    // None of the three is bundled, declared in fabric.mod.json, or needed at runtime. The two bridge classes that name
+    // their types are only referenced when the corresponding mod is loaded, so a client without them never links them.
+    compileOnly("maven.modrinth:iris:${iris_fabric_version}")
+    compileOnly("maven.modrinth:sodium:${sodium_fabric_version}")
+    compileOnly("maven.modrinth:distanthorizonsapi:${distanthorizons_api_version}")
     // Architectury API (architectury_version 22.0.5), CurseForge file 9111314 - required at runtime.
     // modImplementation (not implementation) is required so Loom remaps the production jar to the
     // development mappings; an unremapped mod jar cannot be loaded by a Loom development runtime.
@@ -72,6 +102,14 @@ loom {
             // to OpenGL automatically, and the argument is skipped while the GL-only renderers are enabled.
             if (!argRenderers) {
                 programArgs '--graphicsBackend', 'vulkan'
+            }
+            // Dev-run only: -PargQuickPlay="<world folder>" joins that save directly, which is how the scope test run
+            // reaches the first-person weapon without anyone clicking through the menu.
+            if (!quickPlayWorld.isEmpty()) {
+                programArgs '--quickPlaySingleplayer', quickPlayWorld
+            }
+            if (gripVerify) {
+                property 'arg_weaponry.grip_verify', 'true'
             }
         }
         server {

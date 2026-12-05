@@ -81,11 +81,18 @@ public final class NeoForgeWeaponNetworking {
             WeaponFireProtocol.declarePayloads(Services.NETWORK, true);
             WeaponTriggerProtocol.declarePayloads(Services.NETWORK, true);
             WeaponInspectProtocol.declarePayloads(Services.NETWORK, true);
+            // [Attachment hook] One serverbound request and one clientbound verdict, through the same registrar.
+            com.arg_studios.arg_weaponry.attachment.networking.AttachmentProtocol.declarePayloads(Services.NETWORK, true);
             WeaponReloadProtocol.declarePayloads(Services.NETWORK, true);
             RecoilPreviewProtocol.declarePayloads(Services.NETWORK, true);
             // Bullet-hole impacts: the handler is client-only but safe to register on the server because it is never
             // invoked there; the server needs the payload type to send it.
             BulletHoleProtocol.declarePayloads(Services.NETWORK, true);
+            // Bullet trails: the same arrangement - the type is needed on both sides, the handler only runs on a client.
+            com.arg_studios.arg_weaponry.network.BulletTrailProtocol.declarePayloads(Services.NETWORK, true);
+            // Environmental impacts and trails: the handler holder is resolved lazily, so a dedicated server can register
+            // the types and send them without ever loading a client renderer.
+            com.arg_studios.arg_weaponry.network.EnvironmentalEffectsProtocol.declarePayloads(Services.NETWORK, true);
             // [DrawHolster hook] The equip request payload (serverbound only; the client needs nothing back).
             com.arg_studios.arg_weaponry.weapon.equip.EquipProtocol.declarePayloads(Services.NETWORK);
         } finally {
@@ -152,6 +159,8 @@ public final class NeoForgeWeaponNetworking {
         WeaponFireModeService.clearAll();
         WeaponReloadRuntime.clearAll();
         BlockDestructionService.clearAll();
+        // A new server starts with no per-tick impact record.
+        com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffectsService.reset();
         // [DrawHolster hook] A new server starts with no equip state.
         com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.clearAll();
     }
@@ -164,6 +173,8 @@ public final class NeoForgeWeaponNetworking {
         WeaponFireModeService.clearAll();
         WeaponReloadRuntime.clearAll();
         BlockDestructionService.clearAll();
+        // Nothing from the environmental effects may outlive the server.
+        com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffectsService.reset();
         // [DrawHolster hook] Nothing may outlive the server.
         com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.clearAll();
     }

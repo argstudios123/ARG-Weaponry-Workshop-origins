@@ -1,0 +1,29 @@
+{
+  "attachment_name": "skeleton_grip",
+  "attachment_id": "arg_pack:skeleton_grip",
+  "type": "attachment",
+  "attachment_category": "grips", // This is just default , you can name your own categories
+  "attachment_tag_groups": [
+    "arg_grips_default"
+  ],
+  "display": "arg_pack:attachments/grips/skeleton_grip",
+  "advanced_features": [
+    {
+      "feature_type" : "weapon_modifiers",
+      "modifiers": {
+        "damage_multiplier": 0.92,
+        "recoil_multiplier": 0.9,
+        "spread_multiplier": 1.2,
+        "range_multiplier": 0.95
+      }
+    },
+    {
+      "feature_type": "grip_pose",
+      "mode": "ik",
+      "hand_target_bone": "hand_grip",
+      "blend_in": 0.2,
+      "blend_out": 0.2
+    }
+
+  ]
+}

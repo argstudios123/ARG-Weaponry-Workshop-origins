@@ -164,6 +164,36 @@ public final class WeaponRenderer {
     public static boolean submitFirstPerson(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
                                             int lightCoords, WeaponPose pose, PlayerArmRig.Rig armRig,
                                             org.joml.Matrix4f placement, List<MuzzleFlash.Active> muzzleFlashes) {
+        return submitFirstPerson(item, poseStack, collector, lightCoords, pose, armRig, placement, muzzleFlashes,
+                com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY, 0.0F);
+    }
+
+    /**
+     * Submits the first-person geometry together with the attachments installed on the weapon.
+     *
+     * <p>[Attachment hook] This is the only change the attachment subsystem asks of the weapon renderer: one extra
+     * argument that carries the weapon's installed tree, so the hierarchy walk can hand the connector bones to
+     * {@code AttachmentRenderer}. The attachments are drawn from inside that walk, under the pose this method already
+     * built, which is why they inherit placement, aiming, recoil, sway and every animated bone transform without a
+     * second renderer.</p>
+     *
+     * @param item          the weapon item being held
+     * @param poseStack     the camera-space pose stack
+     * @param collector     the submit node collector of the pass
+     * @param lightCoords   the packed light of the player
+     * @param pose          the animation pose to apply, or {@code null} for static rendering
+     * @param armRig        the frame's player-skin arm rig, or {@code null}
+     * @param placement     the placement to apply, or {@code null} for the weapon's {@code default_view} anchor
+     * @param muzzleFlashes the flashes running on this hand, never {@code null} (empty when nothing is flashing)
+     * @param attachments   the attachments installed on the stack being drawn, never {@code null}
+     * @param scopeAimProgress the eased aim progress, used to fade the scope mask and drive the optical parallax
+     * @return {@code true} when geometry was submitted
+     */
+    public static boolean submitFirstPerson(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
+                                            int lightCoords, WeaponPose pose, PlayerArmRig.Rig armRig,
+                                            org.joml.Matrix4f placement, List<MuzzleFlash.Active> muzzleFlashes,
+                                            com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                                            float scopeAimProgress) {
         Resolved resolved = resolve(item);
         if (resolved == null) {
             return false;
@@ -175,7 +205,8 @@ public final class WeaponRenderer {
         // development weapons are enabled, so a normal client always takes the static path below.
         WeaponPose appliedPose = pose != null ? pose : DevelopmentAnimationPose.poseFor(item.pack(), resolved.display());
 
-        Materials materials = materials(item, model, texture, muzzleFlashes);
+        Materials materials = materials(item, model, texture, muzzleFlashes, attachments, scopeAimProgress);
+
 
         poseStack.pushPose();
         try {
@@ -298,6 +329,12 @@ public final class WeaponRenderer {
         // The static world render caches a bounding box per model and resolves the model and texture per frame, so it has to
         // forget the boxes together with the models they belong to.
         WeaponStaticRenderer.clearExtents();
+        // [Attachment hook] The attachment subsystem re-reads pack files too (models, atlases, scope overlays), so it
+        // forgets everything it resolved in this generation. One invalidation entry point, no second reload listener.
+        com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer.invalidate();
+        // A punch is silent when it works: state what every optic's lens resolved to, once per content generation, so a
+        // missing aperture group or an unresolvable texture is a log line instead of an unexplained opaque scope.
+        com.arg_studios.arg_weaponry.attachment.client.render.ScopeLens.diagnose();
         // The item-model selection and the per-context static draw report themselves once; a reload re-reads every pack, so the
         // decisions have to be reportable again.
         WeaponItemModels.clearLog();
@@ -325,6 +362,11 @@ public final class WeaponRenderer {
         // Bullet-hole decals resolve their texture through the resource manager and cache one render type per texture;
         // both must be dropped when the packs behind them are re-read.
         com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleClient.onResourceReload();
+        // Bullet trails resolve their texture the same way and cache one render type per texture.
+        com.arg_studios.arg_weaponry.client.bullettrails.BulletTrails.onResourceReload();
+        // The dynamic crosshair resolves one texture per weapon through the resource manager; a resource pack can add or
+        // remove those textures, so the resolved identifiers are dropped with the rest.
+        com.arg_studios.arg_weaponry.client.crosshair.DynamicCrosshairRenderer.invalidate();
         Constants.LOG.info("[ARG] Weapon render caches invalidated; content-pack resources are re-read on next use");
     }
 
@@ -390,13 +432,35 @@ public final class WeaponRenderer {
      */
     public static boolean submitStatic(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
                                        int lightCoords) {
+        return submitStatic(item, poseStack, collector, lightCoords,
+                com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY);
+    }
+
+    /**
+     * Submits a weapon as a static model together with whatever is installed on it.
+     *
+     * <p>The attachment tree is passed in rather than read from any client-side cache: the caller that owns the
+     * {@code ItemStack} - the item model, which receives the stack from vanilla - supplies the state that belongs to
+     * <em>that</em> stack. A weapon on the ground, in another player's hand or in an item frame therefore shows exactly its
+     * own attachments, and no state has to be guessed from whatever the local player is holding.</p>
+     *
+     * @param item        the weapon item being drawn
+     * @param poseStack   the pose stack of the item, already transformed for the display context
+     * @param collector   the submit node collector of the pass
+     * @param lightCoords the packed light at the item
+     * @param attachments the attachments installed on this stack
+     * @return {@code true} when geometry was submitted
+     */
+    public static boolean submitStatic(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
+                                       int lightCoords,
+                                       com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments) {
         Resolved resolved = resolve(item);
         if (resolved == null) {
             return false;
         }
         // Glowing parts are part of the weapon, not of the first-person view, so the static draw uses the same
         // materials. A flash is deliberately absent: it belongs to a shot, and a shot only happens in first person.
-        Materials materials = materials(item, resolved.model(), resolved.texture(), null);
+        Materials materials = materials(item, resolved.model(), resolved.texture(), null, attachments, 0.0F);
         boolean submitted = false;
         for (ModelBone root : resolved.model().roots()) {
             submitted |= submitStaticBone(root, poseStack, collector, materials, lightCoords);
@@ -419,6 +483,13 @@ public final class WeaponRenderer {
             if (ModelBoneNames.armSideOf(bone.name()) == ArmSide.NONE) {
                 submitted = submitMeshes(bone, poseStack, collector, materials, lightCoords);
             }
+            // A dropped, shelved or third-person weapon carries its attachments exactly like a held one: the same hook, in
+            // the bone's own frame, so the connectors and the alignment matrix do the work and nothing is duplicated here.
+            com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer.submitAtBone(
+                    materials.attachments(),
+                    com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer.weaponKey(materials.item()),
+                    "", materials.model(), bone, poseStack, collector, lightCoords, 0,
+                    materials.scopeAimProgress(), materials.flashes());
             for (ModelBone child : bone.children()) {
                 submitted |= submitStaticBone(child, poseStack, collector, materials, lightCoords);
             }
@@ -446,20 +517,31 @@ public final class WeaponRenderer {
                 reportArmScale(pose, bone, animated);
                 // The cubes of this bone are the player's arm, drawn from the skin instead of the weapon atlas.
                 // They are never drawn with the weapon texture and never duplicated: exactly one arm is submitted,
-                // and a failure to submit is reported once by PlayerArmRig itself. The bone keeps its transform, so
-                // the arm follows the authored (and animated) pose of this rig reference, and the arm is positioned
-                // against this bone's own cube geometry by ArmPlacement.
+                // and a failure to submit is reported once by PlayerArmRig itself. The bone keeps its transform - including
+                // every authored position, rotation and scale channel - so the arm follows the pose of this rig reference
+                // exactly as Blockbench previews it, and the arm is positioned against this bone's own cube geometry by
+                // ArmPlacement. A clip's authored arm stretch is an intended part of the pose, not a proxy for the weapon.
                 PlayerArmRig.submit(armRig, armSide, bone, poseStack, collector, lightCoords);
             } else {
                 submitMeshes(bone, poseStack, collector, materials, lightCoords);
             }
             if (!materials.flashes().isEmpty()) {
-                for (FlashDraw flash : materials.flashes()) {
-                    if (flash.bone().equals(bone.name())) {
-                        submitFlash(bone, poseStack, collector, flash);
+                for (MuzzleFlashDraw flash : materials.flashes()) {
+                    // Only the draws the weapon's own hierarchy owns: an attachment's flash is drawn by the attachment walk,
+                    // in the attachment bone's frame, so a weapon bone of the same name can never draw a second one.
+                    if (flash.matches("", bone.name())) {
+                        flash.submit(bone, poseStack, collector);
                     }
                 }
             }
+            // [Attachment hook] Whatever is installed on this connector bone is submitted here, inside the bone's own
+            // frame, so it inherits the whole weapon transform chain. A bone that is not a connector, or a weapon with
+            // nothing installed, returns immediately.
+            com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer.submitAtBone(
+                    materials.attachments(),
+                    com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer.weaponKey(materials.item()),
+                    "", materials.model(), bone, poseStack, collector, lightCoords, 0,
+                    materials.scopeAimProgress(), materials.flashes());
             for (ModelBone child : bone.children()) {
                 submitBone(child, poseStack, collector, materials, lightCoords, pose, armRig);
             }
@@ -471,15 +553,10 @@ public final class WeaponRenderer {
     /**
      * Reports, once per animation and bone, that an animation scales one of the player's arm rig bones.
      *
-     * <p>This is a diagnostic, not a correction, and it exists because the two things it distinguishes are otherwise
-     * indistinguishable from the outside. The arm rig bone of a Bedrock weapon carries a {@code 4x12x4} cube that stands for
-     * the player's arm, and the cube is <em>not</em> drawn: the player's own arm is drawn in its place, scaled to the
-     * reference cube. A {@code scale} channel authored on such a bone therefore does not resize a placeholder nobody sees -
-     * it resizes the drawn arm, which is a change to the player's proportions rather than to the weapon.</p>
-     *
-     * <p>Whether that is intended is an authoring decision, so the channel is applied exactly as it was before this
-     * diagnostic and the log only names the clip and the bone, which is what a creator needs to remove the channel if the
-     * arm looks stretched.</p>
+     * <p>The arm rig bone carries a {@code 4x12x4} cube that stands for the player's arm, and the skin arm is drawn at that
+     * bone, mapped onto the cube. A {@code scale} channel authored on such a bone therefore stretches the drawn arm, which is
+     * a deliberate authoring feature: Blockbench previews it, the composition preserves it, and this log only names the clip
+     * and the bone so an unexpected stretch can be traced to its clip.</p>
      *
      * @param pose     the pose being drawn, may be {@code null}
      * @param bone     the arm rig bone
@@ -493,9 +570,9 @@ public final class WeaponRenderer {
         if (!reportedArmScales.add(animation + "#" + bone.name())) {
             return;
         }
-        Constants.LOG.info("[ARG] The animation '{}' scales the arm rig bone '{}'. That channel is applied to the drawn "
-                        + "player arm, not to a placeholder cube; remove it from the bone if the arm looks stretched",
-                animation, bone.name());
+        Constants.LOG.info("[ARG] The animation '{}' scales the arm rig bone '{}' to ({}, {}, {}); the authored arm scale is "
+                        + "applied to the drawn player arm",
+                animation, bone.name(), animated.scale().x(), animated.scale().y(), animated.scale().z());
     }
 
     /**
@@ -524,10 +601,14 @@ public final class WeaponRenderer {
      * @return the materials of this draw
      */
     private static Materials materials(WeaponItem item, WeaponModel model, Identifier texture,
-                                       List<MuzzleFlash.Active> muzzleFlashes) {
+                                       List<MuzzleFlash.Active> muzzleFlashes,
+                                       com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                                       float scopeAimProgress) {
         Set<String> glowingBones = GlowingWeaponParts.bonesOf(item.pack(), item.definition(), model);
         RenderType glow = glowingBones.isEmpty() ? null : glowRenderType(texture);
-        return new Materials(renderTypeFor(texture), glow, glowingBones, flashDraws(item, muzzleFlashes));
+        return new Materials(renderTypeFor(texture), glow, glowingBones, flashDraws(item, muzzleFlashes), item, model,
+                attachments == null ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY
+                        : attachments, Float.isFinite(scopeAimProgress) ? scopeAimProgress : 0.0F);
     }
 
     /**
@@ -544,13 +625,13 @@ public final class WeaponRenderer {
      * @param actives the flashes running on this hand, never {@code null}
      * @return the quads to draw, empty when there is nothing to draw
      */
-    private static List<FlashDraw> flashDraws(WeaponItem item, List<MuzzleFlash.Active> actives) {
+    private static List<MuzzleFlashDraw> flashDraws(WeaponItem item, List<MuzzleFlash.Active> actives) {
         if (actives == null || actives.isEmpty()) {
             return List.of();
         }
-        List<FlashDraw> draws = new ArrayList<>(actives.size());
+        List<MuzzleFlashDraw> draws = new ArrayList<>(actives.size());
         for (MuzzleFlash.Active active : actives) {
-            FlashDraw draw = flashDraw(item, active);
+            MuzzleFlashDraw draw = flashDraw(item, active);
             if (draw != null) {
                 draws.add(draw);
             }
@@ -565,7 +646,7 @@ public final class WeaponRenderer {
      * @param active the running flash
      * @return the quad to draw, or {@code null} when its animation is over
      */
-    private static FlashDraw flashDraw(WeaponItem item, MuzzleFlash.Active active) {
+    private static MuzzleFlashDraw flashDraw(WeaponItem item, MuzzleFlash.Active active) {
         if (active == null) {
             return null;
         }
@@ -592,7 +673,8 @@ public final class WeaponRenderer {
         if (frame == null) {
             return null;
         }
-        return new FlashDraw(active.bone(), frame, flashRenderType(sheet.texture()), (float) configuration.size());
+        return new MuzzleFlashDraw(active.path(), active.bone(), frame, flashRenderType(sheet.texture()),
+                (float) configuration.size());
     }
 
     /**
@@ -622,71 +704,10 @@ public final class WeaponRenderer {
         return WeaponRenderTypes.muzzleFlash(texture);
     }
 
-    /**
-     * Submits the muzzle-flash quad of one bone.
-     *
-     * <p>The quad is drawn <strong>in the bone's own frame</strong>, so the flash is attached to the barrel: it inherits the
-     * authored and animated transform of the muzzle bone and of every bone above it - the weapon placement, the aim blend,
-     * the recoil kickback, the sway and the reload/inspect clips all reach this pose stack as bone transforms - and it turns
-     * with the weapon when the player looks around instead of turning with the camera.</p>
-     *
-     * <p>That is the difference from the previous implementation, which reset the pose to a pure translation before
-     * submitting. Resetting the pose discarded the bone's rotation <em>and</em> the whole placement chain, so the quad ended
-     * up axis-aligned in camera space: a billboard whose orientation changed with the viewing direction. The corners come
-     * from {@link MuzzleFlashQuad}, which builds them around the bone's pivot in bone space, and the pose stack is used
-     * unchanged.</p>
-     *
-     * <p>The quad's edge length is authored in blocks, while bone space is model units, so the accumulated uniform scale is
-     * read from the pose matrix itself ({@code getScale}, the length of its basis columns). That keeps the size correct for
-     * the first-person placement, the blended aiming placement and the static item transform without hardcoding a constant.</p>
-     *
-     * @param bone      the attachment bone
-     * @param poseStack the pose stack, positioned at that bone
-     * @param collector the submit node collector
-     * @param flash     the flash to draw
-     */
-    private static void submitFlash(ModelBone bone, PoseStack poseStack, SubmitNodeCollector collector, FlashDraw flash) {
-        org.joml.Matrix4f pose = poseStack.last().pose();
-        Vector3f xAxis = pose.getColumn(0, new Vector3f());
-        float blocksPerUnit = MuzzleFlashQuad.blocksPerUnit(xAxis.x, xAxis.y, xAxis.z);
-        MuzzleFlashQuad.Corner[] corners =
-                MuzzleFlashQuad.corners(bone.pivot(), flash.size(), blocksPerUnit, flash.frame());
-        collector.submitCustomGeometry(poseStack, flash.renderType(),
-                (captured, buffer) -> writeFlashQuad(corners, captured, buffer));
-    }
-
-    /**
-     * Writes the four corners of a flash as one quad.
-     *
-     * <p>The frame is selected through the UVs, so one uploaded sprite sheet serves every frame and no texture matrix,
-     * no per-frame render type and no second upload is needed. The local normal is {@code +Z} because the quad lies in the
-     * bone's {@code X/Y} plane; the additive emissive pipeline does not light it, so the normal only keeps the vertex
-     * complete for the format.</p>
-     *
-     * @param corners the quad's corners, in primitive order
-     * @param pose    the pose the collector captured
-     * @param buffer  the buffer of the custom geometry node
-     */
-    /**
-     * Writes one muzzle-flash quad.
-     *
-     * <p>The flash is not weapon geometry: it is one additive emissive quad submitted in the attachment bone's frame, so
-     * it keeps its own writer and full-bright light instead of going through {@link MeshVertexWriter} with the weapon's
-     * pipeline.</p>
-     */
-    private static void writeFlashQuad(MuzzleFlashQuad.Corner[] corners, PoseStack.Pose pose, VertexConsumer buffer) {
-        for (MuzzleFlashQuad.Corner corner : corners) {
-            buffer.addVertex(pose, corner.x(), corner.y(), corner.z())
-                    .setColor(255, 255, 255, 255)
-                    .setUv(corner.u(), corner.v())
-                    .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(FULL_BRIGHT)
-                    .setNormal(pose, 0.0F, 0.0F, 1.0F);
-        }
-    }
-
-
-    private record Materials(RenderType body, RenderType glow, Set<String> glowingBones, List<FlashDraw> flashes) {
+    private record Materials(RenderType body, RenderType glow, Set<String> glowingBones, List<MuzzleFlashDraw> flashes,
+                             WeaponItem item, WeaponModel model,
+                             com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                             float scopeAimProgress) {
 
         /**
          * @param boneName a bone of the model
@@ -695,17 +716,6 @@ public final class WeaponRenderer {
         RenderType renderTypeFor(String boneName) {
             return glow != null && glowingBones.contains(boneName) ? glow : body;
         }
-    }
-
-    /**
-     * One muzzle-flash quad.
-     *
-     * @param bone       the attachment bone it belongs to
-     * @param frame      the sprite-sheet frame of this moment
-     * @param renderType the additive emissive pipeline of the sheet
-     * @param size       the edge length in blocks
-     */
-    private record FlashDraw(String bone, MuzzleFlashSpriteSheet.Frame frame, RenderType renderType, float size) {
     }
 
 

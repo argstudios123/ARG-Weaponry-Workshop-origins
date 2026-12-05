@@ -34,7 +34,12 @@ public final class ClientWorldCleanup {
         FirstPersonCamera.reset();
         TransformDiagnostics.resetRateLimits();
         RecoilPreview.instance().resetForWorldChange();
-        DevelopmentAnimationPlayback.reset();
-        DevelopmentAnimationPose.reset();
+        com.arg_studios.arg_weaponry.client.render.DevelopmentAnimationPlayback.reset();
+        com.arg_studios.arg_weaponry.client.render.DevelopmentAnimationPose.reset();
+        // The optical parallax state belongs to the old world's optics; a new world must start from a centred reticle.
+        com.arg_studios.arg_weaponry.attachment.client.scope.ScopeParallaxController.instance().reset();
+
+        // Impact particles and the per-tick spawn budget belong to the old world.
+        com.arg_studios.arg_weaponry.client.effects.EnvironmentalEffectClient.reset();
     }
 }

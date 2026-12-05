@@ -12,7 +12,10 @@ public enum AimBlockReason {
     /** The weapon's {@code aiming.enabled} is {@code false} or its {@code aiming} block is missing. */
     DISABLED,
 
-    /** The weapon has no {@code aiming_view} bone, so there is no authored sight alignment to use. */
+    /**
+     * The weapon has no {@code aiming_view} bone and no installed attachment supplies a {@code scope_view} bone, so
+     * there is no authored sight alignment to use.
+     */
     NO_AIMING_BONE,
 
     /** The weapon's model, display or texture could not be resolved. */

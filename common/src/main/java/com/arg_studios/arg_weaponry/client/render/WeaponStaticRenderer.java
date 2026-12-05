@@ -16,7 +16,25 @@ import java.util.function.Supplier;
 
 public final class WeaponStaticRenderer implements SpecialModelRenderer<WeaponStaticRenderer.Target> {
     public static final WeaponStaticRenderer INSTANCE = new WeaponStaticRenderer();
-    public record Target(WeaponItem item, WeaponModel model, Identifier texture) {
+    /**
+     * What a static weapon layer draws.
+     *
+     * <p>The attachment tree travels with the target because the stack is only available where vanilla hands it over - the
+     * item model's {@code update}. Carrying the resolved value here keeps the submit phase free of any player lookup, so a
+     * dropped weapon, a shelved weapon and another player's weapon each draw their own attachments.</p>
+     *
+     * @param item        the weapon item
+     * @param model       its resolved geometry
+     * @param texture     its uploaded texture
+     * @param attachments the attachments installed on the stack this target was built for
+     */
+    public record Target(WeaponItem item, WeaponModel model, Identifier texture,
+                         com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments) {
+
+        public Target {
+            attachments = attachments == null
+                    ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY : attachments;
+        }
     }
 
     private WeaponStaticRenderer() {
@@ -35,7 +53,8 @@ public final class WeaponStaticRenderer implements SpecialModelRenderer<WeaponSt
             // does with Project.model_3d. The display-context transform is already in the pose stack; the first-person 0.42
             // scale and default_view anchor are not part of a static display context.
             ViewBoneTransform.applyStaticItem(poseStack);
-            WeaponRenderer.submitStatic(target.item(), poseStack, submitNodeCollector, lightCoords);
+            WeaponRenderer.submitStatic(target.item(), poseStack, submitNodeCollector, lightCoords,
+                    target.attachments());
         } finally {
             poseStack.popPose();
         }

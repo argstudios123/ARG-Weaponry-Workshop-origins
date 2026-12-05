@@ -2,7 +2,7 @@ package com.arg_studios.arg_weaponry.client.render;
 
 import com.arg_studios.arg_weaponry.weapon.model.BoneMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 /**
@@ -39,7 +39,7 @@ public final class BedrockCubeRenderer {
      * @param lightCoords the packed light of the draw
      * @return whether the mesh was submitted
      */
-    public static boolean submit(BoneMesh mesh, PoseStack poseStack, SubmitNodeCollector collector,
+    public static boolean submit(BoneMesh mesh, PoseStack poseStack, OrderedSubmitNodeCollector collector,
                                  RenderType renderType, int lightCoords) {
         if (mesh.source() != BoneMesh.Source.CUBE) {
             return false;

@@ -12,6 +12,9 @@ public class ArgWeaponryFabric implements ModInitializer {
         ArgWeaponry.init();
         ArgWeaponry.registerComponents();
         ArgWeaponry.registerItems();
+        // The particle types named by the effect documents are registered in the same Fabric initialisation pass, while the
+        // built-in registries are still open.
+        ArgWeaponry.registerParticleTypes();
         ArgWeaponry.registerTabs();
         FabricCreativeTabContents.register();
         FabricWeaponNetworking.registerCommon();

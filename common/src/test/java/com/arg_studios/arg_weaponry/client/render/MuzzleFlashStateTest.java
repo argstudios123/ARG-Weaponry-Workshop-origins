@@ -32,7 +32,7 @@ class MuzzleFlashStateTest {
 
     /** Records a flash with the default lifetime, the case every pre-existing configuration hits. */
     private void add(String bone, long startNanos, int seed) {
-        state.add(HAND, WEAPON, bone, startNanos, seed, MuzzleFlashState.DEFAULT_LIFETIME_SECONDS);
+        state.add(HAND, WEAPON, "", bone, startNanos, seed, MuzzleFlashState.DEFAULT_LIFETIME_SECONDS);
     }
 
     @Test
@@ -92,7 +92,7 @@ class MuzzleFlashStateTest {
     void eachHandKeepsItsOwnFlashes() {
         long start = 4_000_000_000L;
         add("muzzle", start, 1);
-        state.add(OTHER_HAND, WEAPON, "muzzle_off", start, 2, MuzzleFlashState.DEFAULT_LIFETIME_SECONDS);
+        state.add(OTHER_HAND, WEAPON, "", "muzzle_off", start, 2, MuzzleFlashState.DEFAULT_LIFETIME_SECONDS);
 
         assertEquals("muzzle", state.active(HAND, WEAPON, start).getFirst().bone());
         assertEquals("muzzle_off", state.active(OTHER_HAND, WEAPON, start).getFirst().bone());
@@ -124,8 +124,8 @@ class MuzzleFlashStateTest {
     void eachFlashExpiresAtItsOwnLifetime() {
         long start = 8_000_000_000L;
         // The same hand, two shots, two different configured durations: 80 ms and 500 ms.
-        state.add(HAND, WEAPON, "short", start, 1, 0.080D);
-        state.add(HAND, WEAPON, "long", start, 2, 0.500D);
+        state.add(HAND, WEAPON, "", "short", start, 1, 0.080D);
+        state.add(HAND, WEAPON, "", "long", start, 2, 0.500D);
 
         assertEquals(2, state.active(HAND, WEAPON, start + 50_000_000L).size(), "both are visible at 50 ms");
 
@@ -140,9 +140,9 @@ class MuzzleFlashStateTest {
     @Test
     void anUnusableLifetimeFallsBackToTheDefault() {
         long start = 9_000_000_000L;
-        state.add(HAND, WEAPON, "zero", start, 1, 0.0D);
-        state.add(HAND, WEAPON, "negative", start, 2, -2.0D);
-        state.add(HAND, WEAPON, "nan", start, 3, Double.NaN);
+        state.add(HAND, WEAPON, "", "zero", start, 1, 0.0D);
+        state.add(HAND, WEAPON, "", "negative", start, 2, -2.0D);
+        state.add(HAND, WEAPON, "", "nan", start, 3, Double.NaN);
 
         assertEquals(3, state.active(HAND, WEAPON, start + 500_000_000L).size(),
                 "an unusable lifetime must not make the flash vanish immediately");

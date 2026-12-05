@@ -1,7 +1,10 @@
 package com.arg_studios.arg_weaponry.client.audio;
 
+import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile;
+import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.audio.FiringSoundSelection;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundKey;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSounds;
 import net.minecraft.client.Minecraft;
@@ -10,6 +13,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * The per-action sound entry points.
@@ -38,13 +42,20 @@ public final class WeaponActionSounds {
      * @param killed    whether the hit killed the entity
      */
     public static void shot(InteractionHand hand, boolean hit, boolean headshot, boolean killed) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft == null ? null : minecraft.player;
         WeaponDefinition definition = heldDefinition(hand);
-        if (definition == null) {
+        if (definition == null || player == null) {
             return;
         }
-        WeaponSoundKey firing = WeaponSounds.firingKey(definition.sounds(), false);
+        // Which of the weapon's firing sounds this shot uses: a conditional entry that matches the fitted attachments, a
+        // suppressed sound while a silencer is fitted and asks for one, or the normal shot. One selection, one playback.
+        ItemStack stack = player.getItemInHand(hand);
+        Set<String> groups = MuzzleProfiles.groupsOf(stack);
+        MuzzleProfile profile = MuzzleProfiles.of(stack);
+        FiringSoundSelection.Selection firing = FiringSoundSelection.select(definition, profile, groups);
         if (firing != null) {
-            WeaponAudio.playWorld(definition, firing);
+            WeaponAudio.playWorld(definition, firing.key(), firing.set());
         }
         if (hit) {
             WeaponSoundKey feedback = WeaponSounds.hitKey(definition.sounds(), headshot, killed);

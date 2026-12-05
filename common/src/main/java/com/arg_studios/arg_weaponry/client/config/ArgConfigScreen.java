@@ -36,6 +36,7 @@ public final class ArgConfigScreen extends Screen {
     private Button hudButton;
     private Button bulletHolesButton;
     private Button blockDestructionButton;
+    private Button impactEffectsButton;
     private int panelX;
     private int panelY;
     private int panelWidth;
@@ -53,7 +54,7 @@ public final class ArgConfigScreen extends Screen {
     protected void init() {
         panelWidth = Math.max(BUTTON_WIDTH + 16, Math.min(260, width - 16));
         boolean previewAllowed = RecoilPreview.instance().isAuthorizedForConfig();
-        panelHeight = previewAllowed ? 222 : 168;
+        panelHeight = previewAllowed ? 248 : 194;
         panelX = (width - panelWidth) / 2;
         panelY = Math.max(2, (height - panelHeight) / 2);
         int left = panelX + (panelWidth - BUTTON_WIDTH) / 2;
@@ -73,17 +74,21 @@ public final class ArgConfigScreen extends Screen {
         blockDestructionButton = addRenderableWidget(Button.builder(blockDestructionLabel(),
                         button -> toggleBlockDestruction())
                 .bounds(left, panelY + 112, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+        // The global impact-effects switch: off means no block debris, no material impact, no water or lava splash and no
+        // underwater bubbles, for every weapon. Damage, hitscan, Bullet Holes and Block Destruction stay untouched.
+        impactEffectsButton = addRenderableWidget(Button.builder(impactEffectsLabel(), button -> toggleImpactEffects())
+                .bounds(left, panelY + 138, BUTTON_WIDTH, BUTTON_HEIGHT).build());
         if (previewAllowed) {
             // Both development tools are behind the same server-authorized gate: OP on a server, host in singleplayer.
             addRenderableWidget(Button.builder(Component.literal("Weapon Display Editor"),
                     button -> com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor.instance().openIfAuthorized())
-                    .bounds(left, panelY + 138, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+                    .bounds(left, panelY + 164, BUTTON_WIDTH, BUTTON_HEIGHT).build());
             addRenderableWidget(Button.builder(Component.literal("Sustained Recoil Previewer"),
                     button -> RecoilPreview.instance().requestOpen())
-                    .bounds(left, panelY + 164, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+                    .bounds(left, panelY + 190, BUTTON_WIDTH, BUTTON_HEIGHT).build());
         }
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-                .bounds(left, panelY + (previewAllowed ? 190 : 138), BUTTON_WIDTH, BUTTON_HEIGHT).build());
+                .bounds(left, panelY + (previewAllowed ? 216 : 164), BUTTON_WIDTH, BUTTON_HEIGHT).build());
         RecoilPreview.instance().requestAuthorizationCheckIfUnknown();
     }
 
@@ -123,6 +128,17 @@ public final class ArgConfigScreen extends Screen {
         if (blockDestructionButton != null) {
             blockDestructionButton.setMessage(blockDestructionLabel());
         }
+    }
+
+    private void toggleImpactEffects() {
+        ArgConfig.setImpactEffectsEnabled(!ArgConfig.impactEffectsEnabled());
+        if (impactEffectsButton != null) {
+            impactEffectsButton.setMessage(impactEffectsLabel());
+        }
+    }
+
+    private static Component impactEffectsLabel() {
+        return Component.literal("Impact Effects: " + (ArgConfig.impactEffectsEnabled() ? "ON" : "OFF"));
     }
 
     private static Component blockDestructionLabel() {

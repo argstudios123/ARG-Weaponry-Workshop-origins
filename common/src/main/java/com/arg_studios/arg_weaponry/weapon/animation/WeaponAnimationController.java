@@ -414,4 +414,31 @@ public final class WeaponAnimationController {
         cachedPose = null;
         cachedPoseTime = Double.NaN;
     }
+
+    /**
+     * @return the clip this controller is playing, or {@code null} when nothing is playing. Exposed so a procedural layer can
+     *         read the authored tracks of the frame instead of guessing which bones an animation moves.
+     */
+    public synchronized BedrockAnimation clip() {
+        return animation;
+    }
+
+    /**
+     * The clip time the given sub-tick offset lands on, resolved exactly like {@link #poseAt(double)} resolves it.
+     *
+     * <p>Ownership must be read at the same time the pose was sampled at: a looping clip wraps (so the milliseconds after
+     * its last keyframe are the milliseconds after its first one, not "past the end"), and a one-shot clip clamps.</p>
+     *
+     * @param offsetSeconds the frame's sub-tick offset in seconds; non-finite values are treated as zero
+     * @return the clip time in seconds, {@code 0} when nothing is playing
+     */
+    public synchronized double sampledTime(double offsetSeconds) {
+        if (animation == null) {
+            return 0.0;
+        }
+        double offset = Double.isFinite(offsetSeconds)
+                ? Math.max(-MAX_SAMPLE_OFFSET_SECONDS, Math.min(MAX_SAMPLE_OFFSET_SECONDS, offsetSeconds)) * playbackRate
+                : 0.0;
+        return AnimationTime.resolve(animation, elapsedSeconds + offset);
+    }
 }

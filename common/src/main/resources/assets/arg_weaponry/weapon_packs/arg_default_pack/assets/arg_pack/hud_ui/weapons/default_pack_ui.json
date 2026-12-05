@@ -7,25 +7,27 @@
     "size_by_height": 50
   },
   "padding": {
-    "X_axis": 4,
-    "y_axis": 4
+    "X_axis": 24,
+    "y_axis": 11
   },
-  "rotation" : { // Rotate the Entire Hud by default including all the elements
-    "type": "2D" , // "2.5D" ,"3D"
-    "x_axis" : 2,
-    "y_axis" : 5,
-    "z_axis" : 4 ,
-    // This feature will  exclude Elements which will not be affected  when roating the hud by default
-    // This is Optional you can add any elements insiide this array
-    "exclude_elements" : ["reloading_text" ,"low_ammo_text_on_crosshair" , "ammo_counter",
-    "reserve_ammo" , "fireModeText"]
+  "rotation": {
+    "type": "2D",
+    "x_axis": 2,
+    "y_axis": 5,
+    "z_axis": -0.016,
+    "exclude_elements": [
+      "reloading_text",
+      "low_ammo_text_on_crosshair",
+      "ammo_counter",
+      "reserve_ammo",
+      "fireModeText"
+    ]
   },
-
   "inertia": 0,
   "hud_location": "bottom_right",
   "background_texture": "arg_pack:textures/gui/hud/custom_huds/default_pack_ui",
   "alpha_overlay": {
-    "overlay_texture" : "arg_pack:textures/gui/hud/custom_huds/default_pack_ui_overlay",
+    "overlay_texture": "arg_pack:textures/gui/hud/custom_huds/default_pack_ui_overlay",
     "x": 0,
     "y": 0,
     "overlay_size": {
@@ -33,28 +35,26 @@
       "size_by_height": 50
     }
   },
-
   "reloading_text": {
-    "enabled": true,
+    "enabled": false,
     "text": "RELOADING...",
     "location": "center",
-   // "font": "default", Disabled as im using my own custom fonts
     "custom_font": {
-      "font" : "my_custom_font",
-      "filtering": "nearest", // "linear"
-      "resolution_scale" : 2.0
+      "font": "my_custom_font",
+      "filtering": "nearest",
+      "resolution_scale": 2.0
     },
     "x": 0,
     "y": 0,
-    "size": 2.0 ,
-    "transparency" :  100,
-    "text_outline_stroke" : {
-      "enabled" : true ,
+    "size": 2,
+    "transparency": 100,
+    "text_outline_stroke": {
+      "enabled": true,
       "stroke_thickness": 2,
       "stroke_opacity": 100,
       "stroke_color": "#FFADBE9B",
-      "stroke_position" : "outer", // inner or centered
-      "stroke_quality" : "crisp_edges" // "Smooth_edges"
+      "stroke_position": "outer",
+      "stroke_quality": "crisp_edges"
     },
     "dropShadow": false,
     "italic": false,
@@ -62,38 +62,34 @@
     "bolt_italic": true,
     "text_color": "#FFAD3E9B",
     "low_ammo_color": "#FFADBE9B",
-
-    //when this is inside the element of hud you can able to rotate them individually then exclude feature will not be added here
-    "rotation" : {
-      "type": "2D" , // "2.5D" ,"3D"
-      "x_axis" : 2,
-      "y_axis" : 5,
-      "z_axis" : 4
+    "rotation": {
+      "type": "2D",
+      "x_axis": 2,
+      "y_axis": 5,
+      "z_axis": 4
     },
-
     "ads_visibility": {
-      "mode": "hide", // "hide", "fade", "show"
+      "mode": "hide",
       "transparency": 25,
       "transition_speed": 0.15
     },
-
     "animation": {
       "enabled": true,
-      "type": "blinking", //"dots" ,"pulse" , "slide" ,"nonce"
-      "speed": 1.0,
+      "type": "blinking",
+      "speed": 1,
       "minimum_alpha": 0.25,
-      "maximum_alpha": 1.0
-    }
+      "maximum_alpha": 1
+    },
+    "border": false
   },
-
   "low_ammo_text_on_crosshair": {
-    "enabled": true,
+    "enabled": false,
     "location": "center",
     "low_ammo_text": "LOW ON AMMO",
     "x": 52,
     "y": 34,
-    "size": 2.0 ,
-    "transparency" :  100,
+    "size": 2,
+    "transparency": 100,
     "text_color": "#FFAD3E9B",
     "condition": "ammoCount < 5",
     "border": false,
@@ -101,88 +97,72 @@
     "italic": false,
     "bold": true,
     "bolt_italic": true,
-    //"font": "default", Disabled as im using my own custom fonts
     "custom_font": {
-      "font" : "my_custom_font",
-      "filtering": "nearest", // "linear"
-      "resolution_scale" : 2.0
+      "font": "my_custom_font",
+      "filtering": "nearest",
+      "resolution_scale": 2.0
     },
-    "text_outline_stroke" : {
-      "enabled" : true ,
+    "text_outline_stroke": {
+      "enabled": true,
       "stroke_thickness": 2,
       "stroke_opacity": 100,
       "stroke_color": "#FFADBE9B",
-      "stroke_position" : "outer", // inner or centered
-      "stroke_quality" : "crisp_edges" // "Smooth_edges"
+      "stroke_position": "outer",
+      "stroke_quality": "crisp_edges"
     },
     "ads_visibility": {
-      "mode": "fade", // "hide", "fade", "show"
+      "mode": "fade",
       "transparency": 25,
       "transition_speed": 0.15
     },
-    //when this is inside the element of hud you can able to rotate them individually then exclude feature will not be added here
-    "rotation" : {
-      "type": "2D" , // "2.5D" ,"3D"
-      "x_axis" : 2,
-      "y_axis" : 5,
-      "z_axis" : 4
+    "rotation": {
+      "type": "2D",
+      "x_axis": 2,
+      "y_axis": 5,
+      "z_axis": 4
     },
-
     "animation": {
       "enabled": true,
-      "type": "blinking", //"dots" ,"pulse" , "slide" ,"nonce"
-      "speed": 1.0,
+      "type": "blinking",
+      "speed": 1,
       "minimum_alpha": 0.25,
-      "maximum_alpha": 1.0
-    }
+      "maximum_alpha": 1
+    },
+    "low_ammo_color": "#FFAD3E9B"
   },
-
   "elements": {
     "ammo_counter": {
       "enabled": true,
-      "x": 8,
-      "y": 8,
+      "x": 14,
+      "y": 17,
       "size": 1.75,
-      "transparency" :  100,
+      "transparency": 100,
       "color": "#FFFFFFFF",
       "empty_color": "#FFADBE9B",
       "low_ammo_color": "#FFADBE9B",
       "border": false,
       "dropShadow": false,
       "italic": false,
-      "bold": true,
-      "bolt_italic": true,
-      "digitalStyle": true,
-      // "font": "default", Disabled as im using my own custom fonts
-      "custom_font": {
-        "font" : "my_custom_font",
-        "filtering": "nearest", // "linear"
-        "resolution_scale" : 2.0
-      },
-      //when this is inside the element of hud you can able to rotate them individually then exclude feature will not be added here
-      "rotation" : {
-        "type": "2D" , // "2.5D" ,"3D"
-        "x_axis" : 2,
-        "y_axis" : 5,
-        "z_axis" : 4
-      },
-
-      "text_outline_stroke" : {
-        "enabled" : true ,
-        "stroke_thickness": 2,
+      "bold": false,
+      "bolt_italic": false,
+      "digitalStyle": false,
+      "text_outline_stroke": {
+        "enabled": false,
+        "stroke_thickness": 0.25,
         "stroke_opacity": 100,
         "stroke_color": "#FFADBE9B",
-        "stroke_position" : "outer", // inner or centered
-        "stroke_quality" : "crisp_edges" // "Smooth_edges"
-      }
+        "stroke_position": "outer",
+        "stroke_quality": "crisp_edges"
+      },
+      "hideOnReloadText": false,
+      "font": "default"
     },
-
     "reserve_ammo": {
       "enabled": true,
-      "x": 64,
-      "y": 12,
-      "size": 1.0,
-      "transparency" :  100,
+      "x": 82,
+      "y": 18,
+      "size": 1.8,
+      "transparency": 100,
       "color": "#EDBFFFBF",
       "empty_color": "#FFADBE9B",
       "low_ammo_color": "#FFADBE9B",
@@ -192,37 +172,27 @@
       "bold": false,
       "bolt_italic": true,
       "hideOnReloadText": false,
-      "digitalStyle": true,
-      // "font": "default", Disabled as im using my own custom fonts
+      "digitalStyle": false,
       "custom_font": {
-        "font" : "my_custom_font",
-        "filtering": "nearest", // "linear"
-        "resolution_scale" : 2.0
+        "font": "my_custom_font",
+        "filtering": "nearest",
+        "resolution_scale": 2.0
       },
-      //when this is inside the element of hud you can able to rotate them individually then exclude feature will not be added here
-      "rotation" : {
-        "type": "2D" , // "2.5D" ,"3D"
-        "x_axis" : 2,
-        "y_axis" : 5,
-        "z_axis" : 4
-      },
-
-      "text_outline_stroke" : {
-        "enabled" : true ,
+      "text_outline_stroke": {
+        "enabled": false,
         "stroke_thickness": 2,
         "stroke_opacity": 100,
         "stroke_color": "#FFADBE9B",
-        "stroke_position" : "outer", // inner or centered
-        "stroke_quality" : "crisp_edges" // "Smooth_edges"
+        "stroke_position": "outer",
+        "stroke_quality": "crisp_edges"
       }
     },
-
     "fireModeText": {
       "enabled": true,
-      "x": 64,
-      "y": 28,
-      "size": 1.0,
-      "transparency" :  100,
+      "x": 70,
+      "y": 38,
+      "size": 1,
+      "transparency": 100,
       "color": "#FFFFFFFF",
       "low_ammo_color": "#FFADBE9B",
       "border": false,
@@ -231,28 +201,28 @@
       "bold": false,
       "bolt_italic": true,
       "hideOnReloadText": true,
-      // "font": "default", Disabled as im using my own custom fonts
-      "custom_font": {
-        "font" : "my_custom_font",
-        "filtering": "nearest", // "linear"
-        "resolution_scale" : 2.0
+      "rotation": {
+        "type": "2D",
+        "x_axis": 2,
+        "y_axis": 5,
+        "z_axis": 4
       },
-      //when this is inside the element of hud you can able to rotate them individually then exclude feature will not be added here
-      "rotation" : {
-        "type": "2D" , // "2.5D" ,"3D"
-        "x_axis" : 2,
-        "y_axis" : 5,
-        "z_axis" : 4
-      },
-
-      "text_outline_stroke" : {
-        "enabled" : true ,
+      "text_outline_stroke": {
+        "enabled": false,
         "stroke_thickness": 2,
         "stroke_opacity": 100,
         "stroke_color": "#FFADBE9B",
-        "stroke_position" : "outer", // "inner" , "centered"
-        "stroke_quality" : "crisp_edges" // "Smooth_edges"
-      }
+        "stroke_position": "outer",
+        "stroke_quality": "crisp_edges"
+      },
+      "empty_color": "#FFFF8A8A",
+      "digitalStyle": false,
+      "font": "default"
     }
+  },
+  "fire_mode_labels": {
+    "single": "SEMI",
+    "auto": "AUTO",
+    "burst": "BURST"
   }
 }

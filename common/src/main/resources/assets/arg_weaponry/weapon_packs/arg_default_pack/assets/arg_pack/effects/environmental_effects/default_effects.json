@@ -1,0 +1,68 @@
+{
+  "name" : "default_effects",
+  "enabled": true,
+  "default": {
+    "enabled": true,
+    "particles": {
+      "block_debris": {
+        "enabled": true,
+        "particle": "minecraft:block",
+        "count": 4,
+        "spread": 0.12,
+        "velocity": 0.12
+      },
+
+      "impact": {
+        "enabled": true,
+        "particle": "arg_pack:bullet_impact",
+        "count": 2,
+        "spread": 0.06,
+        "velocity": 0.09,
+        "scale": 0.5,
+        "lifetime": 8,
+        "gravity": 0.08,
+        "animation": "random"
+      }
+    }
+  },
+
+  "surface_overrides": {
+    "stone": {
+      "enabled": true,
+      "particle": "arg_pack:stone_impact",
+      "count": 5
+    },
+
+    "wood": {
+      "enabled": true,
+      "particle": "arg_pack:wood_impact",
+      "count": 4
+    },
+
+    "metal": {
+      "enabled": true,
+      "particle": "arg_pack:metal_impact",
+      "count": 3
+    },
+
+    "glass": {
+      "enabled": true,
+      "particle": "arg_pack:glass_impact",
+      "count": 6
+    }
+  },
+
+  "block_overrides": {
+    // Example: "mymod:titanium_block": { "enabled": true, "particle": "my_gunpack:titanium_sparks", "count": 8 }
+    // The block id and the particle id belong to the packs that provide them. They are commented out here so the shipped
+    // defaults do not reference a mod or a gunpack that is not installed.
+  },
+
+  "tag_overrides": {
+    "c:ores": {
+      "enabled": true,
+      "particle": "minecraft:block",
+      "count": 6
+    }
+  }
+}

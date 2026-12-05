@@ -298,4 +298,59 @@ public final class WeaponPoseLayers {
                 base.y() + (layer.y() - base.y()) * weight,
                 base.z() + (layer.z() - base.z()) * weight);
     }
+
+    /**
+     * Applies a procedural layer with one weight per bone and channel.
+     *
+     * <p>This is {@link #overlay(WeaponPose, WeaponPose, float)} with the single weight replaced by a lookup, which is what
+     * lets a layer keep a bone an animation does not touch while yielding one it does - and what lets a channel the animation
+     * keys keep the animation's value while the other channels of the same bone still take the layer's.</p>
+     *
+     * @param base    the pose the animation system produced, may be {@code null}
+     * @param layer   the procedural pose, may be {@code null}
+     * @param weights the weight of every bone and channel, may be {@code null}
+     * @return the composed pose, exactly {@code base} when the layer contributes nothing
+     */
+    public static WeaponPose overlay(WeaponPose base, WeaponPose layer, ProceduralBlendBank.Weights weights) {
+        if (layer == null || layer.isEmpty() || weights == null || weights.isEmpty()) {
+            return base;
+        }
+        WeaponPose source = base == null ? WeaponPose.NONE : base;
+        Map<String, SampledBone> bones = new LinkedHashMap<>(source.bones());
+        boolean applied = false;
+        for (Map.Entry<String, SampledBone> entry : layer.bones().entrySet()) {
+            String name = entry.getKey();
+            SampledBone layerBone = entry.getValue();
+            SampledBone baseBone = source.bone(name);
+            Vec3 baseRotation = baseBone == null ? null : baseBone.rotation();
+            Vec3 basePosition = baseBone == null ? null : baseBone.position();
+            Vec3 baseScale = baseBone == null ? null : baseBone.scale();
+            float positionWeight = weights.weight(name, ChannelKind.POSITION);
+            float rotationWeight = weights.weight(name, ChannelKind.ROTATION);
+            float scaleWeight = weights.weight(name, ChannelKind.SCALE);
+            if (positionWeight <= 0.0F && rotationWeight <= 0.0F && scaleWeight <= 0.0F) {
+                continue;
+            }
+            bones.put(name, new SampledBone(name,
+                    layerBone.rotation() == null || rotationWeight <= 0.0F ? baseRotation
+                            : WeaponPoseBlend.blendRotation(baseRotation, layerBone.rotation(), rotationWeight),
+                    layerBone.position() == null || positionWeight <= 0.0F ? basePosition
+                            : blendOffset(basePosition, layerBone.position(), positionWeight),
+                    layerBone.scale() == null || scaleWeight <= 0.0F ? baseScale
+                            : blendPerAxis(baseScale, layerBone.scale(), scaleWeight)));
+            applied = true;
+        }
+        if (!applied) {
+            return source;
+        }
+        return new WeaponPose(source.animationName(), source.timeSeconds(), bones, source.issues());
+    }
+
+    /** Per-axis linear blend of a scale channel; a missing base scales from {@code 1}. */
+    private static Vec3 blendPerAxis(Vec3 from, Vec3 to, float weight) {
+        Vec3 source = from == null ? new Vec3(1.0F, 1.0F, 1.0F) : from;
+        return new Vec3(source.x() + (to.x() - source.x()) * weight,
+                source.y() + (to.y() - source.y()) * weight,
+                source.z() + (to.z() - source.z()) * weight);
+    }
 }

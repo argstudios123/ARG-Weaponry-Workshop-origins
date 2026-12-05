@@ -64,7 +64,14 @@ public final class WeaponDefinitionParser {
             "holster_anims", "draw_anims", "reload_sequences", "fire_anims", "inspect_anims", "range", "recoil",
             "horizontal_recoil_left", "horizontal_recoil_right", "smoothing", "recovery_speed", "aim_multiplier",
             "weapons_sway", "allow_firing_when_sprinting", "bullets_amount", "shell_amount_reload",
-            "crouch_multiplier", "advanced_features", "shotgun_damage");
+            "crouch_multiplier", "advanced_features", "shotgun_damage",
+            // [Attachment hook] The four attachment keys the shipped weapon definitions already carry. They are read by
+            // the attachment subsystem from the definition's raw document, so listing them here only stops a shipped
+            // pack from reporting them as unknown properties.
+            "supported_attachments", "supported_attachment_tag_groups",
+            "default_attachments", "default_attachment_tag_groups",
+            // [GripPose hook] The support-hand override list, read from the retained document by the grip subsystem.
+            "grip_pose_overrides");
 
     private static final Set<String> AIMING_KEYS = Set.of("enabled", "no_aiming_on_inspect", "no_aiming_on_reload",
             "aiming_zoom", "aimimg_zoom", "aiming_zoom_type", "aiming_animation_type", "aiming_speed",
@@ -217,6 +224,10 @@ public final class WeaponDefinitionParser {
         ShotgunDamage shotgunDamage = readShotgunDamage(root, range);
         BulletHoleOverrides bulletHoles = readBulletHoles(root);
         BlockDestructionConfig blockDestruction = readBlockDestruction(root);
+        com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig bulletTrails = readBulletTrails(root);
+        com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig fluidImpacts = readFluidImpacts(root);
+        com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig dynamicCrosshair =
+                readDynamicCrosshair(root);
 
         validateFirearmProperties(type, ammoCapacity, rpm);
         validateRange(range);
@@ -231,7 +242,7 @@ public final class WeaponDefinitionParser {
                 sounds.sets(), accuracy,
                 sustainedRecoil, idleAnimations,
                 holsterAnimations, drawAnimations, inspectAnimations, reloadSequences, fireAnimations, range, sway, root,
-                bulletHoles, blockDestruction, shotgunDamage);
+                bulletHoles, blockDestruction, shotgunDamage, bulletTrails, fluidImpacts, dynamicCrosshair);
     }
 
     // --- field readers ---
@@ -1418,6 +1429,178 @@ public final class WeaponDefinitionParser {
                     (path, message) -> report.warning(packId, sourceName, path, message));
         }
         return found == null ? BlockDestructionDefaults.defaults() : found;
+    }
+
+    /**
+     * Reads the optional {@code bullet_trails} advanced feature.
+     *
+     * <p>Like Block Destruction, the properties sit directly beside {@code feature_type}. A missing feature returns the Java
+     * defaults, so every weapon draws a tracer without declaring anything; an entry therefore only needs to state what it
+     * changes.</p>
+     *
+     * @param root the weapon document
+     * @return the configuration, never {@code null}
+     */
+    com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig readBulletTrails(JsonObject root) {
+        com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig defaults =
+                com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig.defaults();
+        JsonElement element = root.get("advanced_features");
+        if (element == null || element.isJsonNull()) {
+            return defaults;
+        }
+        if (!element.isJsonArray()) {
+            report.warning(packId, sourceName, "$.advanced_features", "Expected an array but found "
+                    + JsonValues.describeType(element) + "; the bullet-trail defaults are used");
+            return defaults;
+        }
+
+        JsonArray features = element.getAsJsonArray();
+        com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig found = null;
+        for (int index = 0; index < features.size(); index++) {
+            String entryPointer = "$.advanced_features[" + index + "]";
+            JsonElement entryElement = features.get(index);
+            if (!entryElement.isJsonObject()) {
+                report.warning(packId, sourceName, entryPointer, "Expected an advanced-feature object but found "
+                        + JsonValues.describeType(entryElement) + "; the entry is ignored");
+                continue;
+            }
+            JsonObject entry = entryElement.getAsJsonObject();
+            JsonElement typeElement = entry.get("feature_type");
+            if (typeElement == null || !JsonValues.isString(typeElement)) {
+                report.warning(packId, sourceName, entryPointer + ".feature_type",
+                        "Expected a feature-type string; the entry is ignored");
+                continue;
+            }
+            if (!com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig.FEATURE_TYPE
+                    .equals(typeElement.getAsString().trim())) {
+                continue;
+            }
+            if (found != null) {
+                report.warning(packId, sourceName, entryPointer,
+                        "A second 'bullet_trails' entry is ignored; the first one is authoritative");
+                continue;
+            }
+            reportUnknownKeys(entry,
+                    com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig.KNOWN_KEYS, entryPointer);
+            found = com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig.fromJson(entry, entryPointer,
+                    (path, message) -> report.warning(packId, sourceName, path, message));
+        }
+        return found == null ? defaults : found;
+    }
+
+    /**
+     * Reads the optional {@code fluid_impacts} advanced feature.
+     *
+     * <p>Like Bullet Trails, the properties sit directly beside {@code feature_type}. A missing feature returns the Java
+     * defaults, so every weapon reacts to water and lava without declaring anything; an entry therefore only states what it
+     * changes.</p>
+     *
+     * @param root the weapon document
+     * @return the configuration, never {@code null}
+     */
+    com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig readFluidImpacts(JsonObject root) {
+        com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig defaults =
+                com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig.defaults();
+        JsonElement element = root.get("advanced_features");
+        if (element == null || element.isJsonNull()) {
+            return defaults;
+        }
+        if (!element.isJsonArray()) {
+            report.warning(packId, sourceName, "$.advanced_features", "Expected an array but found "
+                    + JsonValues.describeType(element) + "; the fluid-impact defaults are used");
+            return defaults;
+        }
+
+        JsonArray features = element.getAsJsonArray();
+        com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig found = null;
+        for (int index = 0; index < features.size(); index++) {
+            String entryPointer = "$.advanced_features[" + index + "]";
+            JsonElement entryElement = features.get(index);
+            if (!entryElement.isJsonObject()) {
+                report.warning(packId, sourceName, entryPointer, "Expected an advanced-feature object but found "
+                        + JsonValues.describeType(entryElement) + "; the entry is ignored");
+                continue;
+            }
+            JsonObject entry = entryElement.getAsJsonObject();
+            JsonElement typeElement = entry.get("feature_type");
+            if (typeElement == null || !JsonValues.isString(typeElement)) {
+                report.warning(packId, sourceName, entryPointer + ".feature_type",
+                        "Expected a feature-type string; the entry is ignored");
+                continue;
+            }
+            if (!com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig.FEATURE_TYPE
+                    .equals(typeElement.getAsString().trim())) {
+                continue;
+            }
+            if (found != null) {
+                report.warning(packId, sourceName, entryPointer,
+                        "A second 'fluid_impacts' entry is ignored; the first one is authoritative");
+                continue;
+            }
+            reportUnknownKeys(entry,
+                    com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig.KNOWN_KEYS, entryPointer);
+            found = com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig.fromJson(entry, entryPointer,
+                    (path, message) -> report.warning(packId, sourceName, path, message));
+        }
+        return found == null ? defaults : found;
+    }
+
+    /**
+     * Reads the optional {@code dynamic_crosshair} advanced feature.
+     *
+     * <p>Like Bullet Trails, the properties sit directly beside {@code feature_type}. A missing feature returns the Java
+     * defaults, so every weapon draws the shipped crosshair without declaring anything; an entry therefore only states what
+     * it changes.</p>
+     *
+     * @param root the weapon document
+     * @return the configuration, never {@code null}
+     */
+    com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig readDynamicCrosshair(JsonObject root) {
+        com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig defaults =
+                com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig.defaults();
+        JsonElement element = root.get("advanced_features");
+        if (element == null || element.isJsonNull()) {
+            return defaults;
+        }
+        if (!element.isJsonArray()) {
+            report.warning(packId, sourceName, "$.advanced_features", "Expected an array but found "
+                    + JsonValues.describeType(element) + "; the dynamic-crosshair defaults are used");
+            return defaults;
+        }
+
+        JsonArray features = element.getAsJsonArray();
+        com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig found = null;
+        for (int index = 0; index < features.size(); index++) {
+            String entryPointer = "$.advanced_features[" + index + "]";
+            JsonElement entryElement = features.get(index);
+            if (!entryElement.isJsonObject()) {
+                report.warning(packId, sourceName, entryPointer, "Expected an advanced-feature object but found "
+                        + JsonValues.describeType(entryElement) + "; the entry is ignored");
+                continue;
+            }
+            JsonObject entry = entryElement.getAsJsonObject();
+            JsonElement typeElement = entry.get("feature_type");
+            if (typeElement == null || !JsonValues.isString(typeElement)) {
+                report.warning(packId, sourceName, entryPointer + ".feature_type",
+                        "Expected a feature-type string; the entry is ignored");
+                continue;
+            }
+            if (!com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig.FEATURE_TYPE
+                    .equals(typeElement.getAsString().trim())) {
+                continue;
+            }
+            if (found != null) {
+                report.warning(packId, sourceName, entryPointer,
+                        "A second 'dynamic_crosshair' entry is ignored; the first one is authoritative");
+                continue;
+            }
+            reportUnknownKeys(entry,
+                    com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig.KNOWN_KEYS,
+                    entryPointer);
+            found = com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig.fromJson(entry,
+                    entryPointer, (path, message) -> report.warning(packId, sourceName, path, message));
+        }
+        return found == null ? defaults : found;
     }
 
     /**

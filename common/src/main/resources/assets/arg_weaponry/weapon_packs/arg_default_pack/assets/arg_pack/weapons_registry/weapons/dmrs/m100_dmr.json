@@ -1,7 +1,7 @@
 {
   "weapon_name" : "m100_dmr",
   "weapon_id": "arg_pack:m100_dmr",
-  "type" : "gun", //gun , melee , throwable
+  "type" : "gun", //gun , melee , throwable ,ammo
   "ammo_to_use": ["dmr_ammo" ,"creative_ammo"],
   "display": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr",
   "damage" : 25,
@@ -14,8 +14,6 @@
   "range": 195.0, // how much Far it can fire the range of the weapon
   "custom_hud_ui": "weapons/default_pack_ui",
   "allow_firing_when_sprinting": false,
-
-
   "muzzle_flash": {
     "enabled": true,
     "bone": "muzzle_flash",
@@ -40,15 +38,21 @@
 //     "texture": "arg_pack:weapons/special/muzzle_flash/universal_flash.png",
 //    "size": 0.35
 //  },
-
-
-
-
+//  "grip_pose_overrides": [
+//    {
+//      "attachment_tag_groups": [
+//        "arg_grips_default"
+//      ],
+//      "animation": "anim.model.grip_pose",
+//      "blend_in": 0.2,
+//      "blend_out": 0.2
+//    }
+//  ],
 
   // For Recoil Values
   "recoil": {
     "kickback_recoil_amplitude": 0.06,
-    "kickback_aiming_modifier": 0.8,
+    "kickback_aiming_modifier": 0.2,
     "vertical_recoil": 2.5,
     "horizontal_recoil_left": 0.02, //Goes to left direction
     "horizontal_recoil_right": 0.02, //goes to right direction
@@ -108,18 +112,10 @@
       "part_name": "glowing_part"
     }
   ],
-  
-  // Sound variation (optional, backwards compatible):
-  // a key may stay a single identifier, become an array of identifiers - one is chosen per shot, dealt in a
-  // shuffled order so the same one never plays twice in a row - or become an object that also tunes the playback.
-  // A gunshot gets a small default pitch/volume spread even when only one sample is declared.
-  //   "fire": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_fire"
-  //   "fire": ["arg_pack:.../m100_dmr_fire_1", "arg_pack:.../m100_dmr_fire_2"]
-  //   "fire": { "variants": ["arg_pack:.../m100_dmr_fire_1", "arg_pack:.../m100_dmr_fire_2"],
-  //             "volume": 0.9, "pitch": 1.0, "pitch_variation": 0.035, "volume_variation": 0.06 }
+
   "sounds": {
     "fire": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_fire",
-    "fire_suppressed": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_fire_suppressed",
+    "fire_suppressed": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_fire_suppressed", //Play and gets Replaced when using suppressor attachment
     "reload": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_reload",
     "reload_empty": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_reload_empty",
     "inspect": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_inspect",
@@ -225,13 +221,31 @@
     }
   ],
 
-//  "supported_attachment_groups": [
-//    "scopes_default"
-//
-//  ],
+  // Here just add attachment groups which you want the attachments to be putted on
+  "supported_attachment_tag_groups": [
+    "arg_scope_default",
+    "arg_sights_default",
+    "arg_suppressors_default",
+    "arg_stocks_default",
+    "arg_grips_default"
+  ],
+
+
+//  // if you want only one attachment to be putted on
 //  "supported_attachments": [
-//    "dmr_default_scope"
+//    "dmr_scope"
 //  ],
+//  // Default attachments when you take out your gun or craft it  which has attachment by default
+  // right now they are disabled when we can work with it
+//  "default_attachments" : [
+//    "dmr_scope"
+//  ],
+//
+//  // Default attachments tag groups when you take out your gun or craft it  which has attachment  default
+//  "default_attachment_tag_groups" : [
+//    "arg_scope_default"
+//  ],
+
 
   "reload_sequences": [
     {
@@ -246,61 +260,40 @@
       "duration": 2.9,
       "animation": "anim.model.reload"
     }
+  ],
+  "advanced_features": [
+    {
+      "feature_type": "sound",
+      "fire_sounds" : [
+        {
+          "sound" : "arg_pack:weapons/dmrs/m100_dmr/m100_dmr_suppressed",
+          //Or you can do a direct point to  physical sound file
+          // "sound" : "arg_pack:"arg_pack:weapons/dmrs/m100_dmr/m100_dmr_fire_suppressed",
+
+          // For multiple sound file variations use this an array single of sigle string
+//          "sounds": [
+//            "arg_pack:dmr_suppressed.fire1",
+//            "arg_pack:dmr_suppressed.fire2",
+//            "arg_pack:dmr_suppressed.fire3",
+//            "arg_pack:dmr_suppressed.fire4"
+//          ],
+          "randomized_pitch" : 5.0,
+          "volume": 0.2,
+          "when": {
+            // Only an actual suppressor declares this group: 'arg_muzzle_default' is declared by every muzzle device, so
+            // gating a suppressed sample on it would make a plain muzzle brake play the silenced shot.
+            "supports_attachment_tag_groups" : "arg_suppressors_default"
+          }
+        }
+      ]
+    }
+
+
+
+
+
+
   ]
 
-  // THis is for Shotgun Reload i will keep it disabled
-//
-//  "reload_sequences": [
-//    {
-//      "stage": "prepare",
-//      "animation": "anim.model.reload_start_empty",
-//      "duration": 0.38,
-//      "when": "ammo_count == 0"
-//    },
-//    {
-//      "stage": "prepare",
-//      "animation": "anim.model.reload_start",
-//      "duration": 0.38,
-//      "when": "ammo_count > 0"
-//    },
-//    {
-//      "stage": "initial_load",
-//      "animation": "anim.model.load_first",
-//      "duration": 1.33,
-//      "when": "reload_inserted_count == 0"
-//    },
-//    {
-//      "stage": "repeat_load",
-//      "animation": "anim.model.reload_loop",
-//      "duration": 0.75,
-//      "repeat": true,
-//      "when": "reload_inserted_count > 0"
-//    },
-//    {
-//      "stage": "finish",
-//      "animation": "anim.model.reload_finish",
-//      "duration": 0.67
-//    }
-//  ]
-//
-
-//  //
-//  "reload_sequences": [
-//    {
-//      "phase": "start",
-//      "animation": "anim.model.reload_start",
-//      "duration": 0.8
-//    },
-//    {
-//      "phase": "insert",
-//      "animation": "anim.model.reload_shell",
-//      "duration": 0.6
-//    },
-//    {
-//      "phase": "end",
-//      "animation": "anim.model.reload_end",
-//      "duration": 0.7
-//    }
-//  ]
 
 }

@@ -135,6 +135,27 @@ public final class WeaponAudio {
         if (playback == null) {
             return false;
         }
+        return startWorld(playback);
+    }
+
+    /**
+     * Plays a specific sound set (rather than the one a key resolves to) positionally at the local player.
+     *
+     * <p>Used by the conditional firing sounds of the weapon's {@code sound} feature: the set was selected from the
+     * weapon's own document by {@code FiringSoundSelection}, so this method only has to play it with the same variation,
+     * variant rotation and reporting every other key gets.</p>
+     *
+     * @param definition the weapon whose sound to play, may be {@code null}
+     * @param key        the key the selection belongs to, used for the rotation and for diagnostics
+     * @param set        the samples to play, may be {@code null}
+     * @return {@code true} when a sound instance was started
+     */
+    public static boolean playWorld(WeaponDefinition definition, WeaponSoundKey key, WeaponSoundSet set) {
+        Playback playback = resolvePlayback(definition, key, set, RANDOM::nextInt);
+        return playback != null && startWorld(playback);
+    }
+
+    private static boolean startWorld(Playback playback) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return false;
@@ -166,9 +187,26 @@ public final class WeaponAudio {
         if (definition == null || key == null) {
             return null;
         }
-        WeaponSoundSet set = definition.soundSet(key);
-        if (set == null) {
-            // Documented behaviour: no entry means silence for this action, never a substitute.
+        return resolvePlayback(definition, key, definition.soundSet(key), shuffle);
+    }
+
+    /**
+     * Resolves one playback of an explicitly supplied sound set.
+     *
+     * <p>The set is chosen by the caller - the conditional firing sounds of the {@code sound} feature come from the
+     * weapon's document rather than from a fixed key - but everything else is identical to the key-based path: the same
+     * variant rotation per weapon and key, the same pitch and volume variation, and the same skipping of samples this
+     * client cannot play.</p>
+     *
+     * @param definition the weapon whose sound to play, may be {@code null}
+     * @param key        the key the set belongs to, used for the rotation and for diagnostics
+     * @param set        the samples to play, may be {@code null}
+     * @param shuffle    the source of the variant rotation's random numbers, or {@code null} to always use the first sample
+     * @return the playback to start, or {@code null} when nothing can be played
+     */
+    public static Playback resolvePlayback(WeaponDefinition definition, WeaponSoundKey key, WeaponSoundSet set,
+                                           SoundVariationPicker.IndexShuffler shuffle) {
+        if (definition == null || key == null || set == null) {
             return null;
         }
         int count = set.size();

@@ -137,6 +137,71 @@ public final class WeaponPoseBlend {
     }
 
     /**
+     * Composes two rotations: the result applies {@code delta} <em>after</em> {@code base}, i.e. the quaternion product
+     * {@code q(base) * q(delta)}.
+     *
+     * <p>This is the operation an additive animation layer needs. Adding the two Euler triples component by component is
+     * <em>not</em> the same rotation whenever the axes do not commute, which is exactly the case for the arm rig bones:
+     * their authored rest rotation is around {@code (-107, 53, 48)} degrees, so a hand-authored {@code (-16, -39, -70)}
+     * offset added numerically lands somewhere the author never saw. The quaternion product is also the frame-independent
+     * answer: it composes the two rotations as rotations, not as three unrelated angle pairs.</p>
+     *
+     * @param base  the rotation that is applied first, in authored degrees; {@code null} is the identity
+     * @param delta the rotation applied after it, in authored degrees; {@code null} is the identity
+     * @return the composed rotation in authored degrees, never {@code null}
+     */
+    public static Vec3 compose(Vec3 base, Vec3 delta) {
+        Vec3 first = base == null ? Vec3.ZERO : base;
+        Vec3 second = delta == null ? Vec3.ZERO : delta;
+        if (second.isZero()) {
+            return first;
+        }
+        if (first.isZero()) {
+            return second;
+        }
+        double[] product = multiply(quaternion(first), quaternion(second));
+        return euler(product[0], product[1], product[2], product[3]);
+    }
+
+    /**
+     * Returns the rotation that turns {@code reference} into {@code animated}, i.e. {@code q(reference)^-1 * q(animated)}.
+     *
+     * <p>This is how an absolutely authored rotation channel becomes an additive offset: the clip is authored as a pose,
+     * so the movement it contributes is the rotation from the pose the clip was authored against to the pose it evaluates
+     * to now. The rotation is expressed in the reference bone's own frame, so composing it after the dynamic grip base
+     * keeps the authored movement and moves its origin.</p>
+     *
+     * @param reference the reference rotation in authored degrees; {@code null} is the identity
+     * @param animated  the evaluated rotation in authored degrees; {@code null} is the identity
+     * @return the relative rotation in authored degrees, never {@code null}
+     */
+    public static Vec3 relative(Vec3 reference, Vec3 animated) {
+        Vec3 from = reference == null ? Vec3.ZERO : reference;
+        Vec3 to = animated == null ? Vec3.ZERO : animated;
+        if (to.equals(from)) {
+            return Vec3.ZERO;
+        }
+        double[] inverse = conjugate(quaternion(from));
+        double[] product = multiply(inverse, quaternion(to));
+        return euler(product[0], product[1], product[2], product[3]);
+    }
+
+    /**
+     * Scales a rotation offset by a weight: the rotation a fraction {@code weight} of the way from the identity to
+     * {@code delta} along the shortest arc.
+     *
+     * <p>A weight of {@code 0} is exactly the identity, which is what makes the additive layer return precisely to the
+     * dynamic grip base at the ends of an authored track; a weight of {@code 1} is exactly {@code delta}.</p>
+     *
+     * @param delta  the full offset in authored degrees, may be {@code null}
+     * @param weight the fraction, clamped to {@code [0, 1]}
+     * @return the scaled offset, never {@code null}
+     */
+    public static Vec3 scaleDelta(Vec3 delta, float weight) {
+        return blendRotation(null, delta, weight);
+    }
+
+    /**
      * Converts an authored Euler triple to a quaternion using the renderer's {@code Rz * Ry * Rx} order.
      *
      * @param euler the rotation in authored degrees
@@ -159,6 +224,30 @@ public final class WeaponPoseBlend {
                 cz * sy * cx + sz * cy * sx,
                 sz * cy * cx - cz * sy * sx
         };
+    }
+
+    /**
+     * Multiplies two quaternions in {@code {w, x, y, z}} order. Non-commutative, as rotations are.
+     *
+     * @param a the left factor
+     * @param b the right factor
+     * @return {@code a * b}
+     */
+    private static double[] multiply(double[] a, double[] b) {
+        return new double[] {
+                a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+                a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+                a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+                a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
+        };
+    }
+
+    /**
+     * @param q a unit quaternion in {@code {w, x, y, z}} order
+     * @return its inverse, which for a unit quaternion is its conjugate
+     */
+    private static double[] conjugate(double[] q) {
+        return new double[] {q[0], -q[1], -q[2], -q[3]};
     }
 
     /**

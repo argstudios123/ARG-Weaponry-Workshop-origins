@@ -161,7 +161,10 @@ public final class WeaponStaticItemModel implements ItemModel {
         }
 
         ItemStackRenderState.LayerRenderState layer = output.newLayer();
-        layer.setupSpecialModel(WeaponStaticRenderer.INSTANCE, new WeaponStaticRenderer.Target(weapon, model, texture));
+        // The stack is right here, so its own attachment state travels with the layer: no global lookup, no leakage
+        // between two stacks of the same weapon.
+        layer.setupSpecialModel(WeaponStaticRenderer.INSTANCE, new WeaponStaticRenderer.Target(weapon, model, texture,
+                com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(item)));
         // Cancel vanilla's model-cube centring, then apply the authored per-context transform about the item origin. This is
         // the only per-context transform: Blockbench applies exactly the same numbers to display_base, so no hand frame
         // correction may be added here. See RIGHT_HAND_ITEM_TRANSFORM / StaticWeaponPlacement#localTransform.

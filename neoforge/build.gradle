@@ -13,11 +13,36 @@ repositories {
         name = "CurseMaven"
         url = "https://cursemaven.com"
     }
+    // Modrinth's Maven, routed exclusively: only the 'maven.modrinth' group may be resolved from it, so no other
+    // dependency can accidentally be satisfied by a Modrinth-hosted coordinate of the same name.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup('maven.modrinth')
+        }
+    }
 }
 
 dependencies {
     // Architectury API (architectury_version 22.0.5), CurseForge file 9111315 - required at runtime
     implementation "curse.maven:architectury-api-419699:9111315"
+
+    // Compile-time only, for the optional client compatibility code in this module's 'compat' package:
+    //   - Iris:      read its shader-pack state for the one diagnostic line ARG logs at client start.
+    //   - Sodium:    no ARG API call is made; the artifact is pinned so the pair used for testing is documented and
+    //                available to the compiler if a future integration needs it.
+    //   - DH API:    read its public API version for the same diagnostic line.
+    // None of the three is bundled, declared in neoforge.mods.toml, or needed at runtime. The two bridge classes that
+    // name their types are only referenced when the corresponding mod is loaded, so a client without them never links
+    // them. 'compileOnly' also keeps them out of the modCompileClasspath Nexus/Maven publication variants.
+    compileOnly "maven.modrinth:iris:${iris_neoforge_version}"
+    compileOnly "maven.modrinth:sodium:${sodium_neoforge_version}"
+    compileOnly "maven.modrinth:distanthorizonsapi:${distanthorizons_api_version}"
 }
 
 neoForge {

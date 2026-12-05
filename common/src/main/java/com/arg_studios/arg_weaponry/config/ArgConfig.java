@@ -52,6 +52,16 @@ public final class ArgConfig {
      */
     public static final boolean DEFAULT_BLOCK_DESTRUCTION_ENABLED = true;
 
+    /**
+     * The documented default of {@code impact_effects.enabled}.
+     *
+     * <p>The environmental impact effects (block debris, material impacts, water and lava splashes) are a presentation
+     * feature, so the global switch is on by default. It is checked on the server <em>before</em> any impact is resolved
+     * or broadcast, so a disabled switch produces no packets and no particles at all. No content-pack JSON can override
+     * it, and it never affects damage, cadence, movement, hitscan, Bullet Holes or Block Destruction.</p>
+     */
+    public static final boolean DEFAULT_IMPACT_EFFECTS_ENABLED = true;
+
     private static final String TOGGLE_AIMING_KEY = "toggle_aiming";
 
     private static final String HUD_ENABLED_KEY = "hud_enabled";
@@ -60,11 +70,25 @@ public final class ArgConfig {
 
     private static final String BLOCK_DESTRUCTION_ENABLED_KEY = "block_destruction_enabled";
 
+    /**
+     * The logical property path {@code impact_effects.enabled}.
+     *
+     * <p>The rest of this file uses flat boolean keys, so the value is <em>written</em> as the flat
+     * {@code impact_effects_enabled} key, exactly like the other switches. Both spellings are <em>read</em>: the nested
+     * object is honoured when a player (or the documentation) uses the logical path, and the flat key is honoured
+     * otherwise. When both are present the nested object wins, so the logical path is never silently ignored.</p>
+     */
+    private static final String IMPACT_EFFECTS_KEY = "impact_effects";
+
+    private static final String IMPACT_EFFECTS_ENABLED_KEY = "impact_effects_enabled";
+
+    private static final String IMPACT_EFFECTS_ENABLED_NESTED_KEY = "enabled";
+
     private static final Gson WRITER = new GsonBuilder().setPrettyPrinting().create();
 
     private static volatile ArgConfig current =
             new ArgConfig(DEFAULT_TOGGLE_AIMING, DEFAULT_HUD_ENABLED, DEFAULT_BULLET_HOLES_ENABLED,
-                    DEFAULT_BLOCK_DESTRUCTION_ENABLED);
+                    DEFAULT_BLOCK_DESTRUCTION_ENABLED, DEFAULT_IMPACT_EFFECTS_ENABLED);
 
     /** The file the live instance was loaded from, or {@code null} until {@link #load()} ran. */
     private static Path loadedFile;
@@ -73,12 +97,14 @@ public final class ArgConfig {
     private final boolean hudEnabled;
     private final boolean bulletHolesEnabled;
     private final boolean blockDestructionEnabled;
+    private final boolean impactEffectsEnabled;
 
     /**
      * @param toggleAiming whether one right-click toggles aiming ({@code true}) or aiming is held ({@code false})
      */
     public ArgConfig(boolean toggleAiming) {
-        this(toggleAiming, DEFAULT_HUD_ENABLED, DEFAULT_BULLET_HOLES_ENABLED, DEFAULT_BLOCK_DESTRUCTION_ENABLED);
+        this(toggleAiming, DEFAULT_HUD_ENABLED, DEFAULT_BULLET_HOLES_ENABLED, DEFAULT_BLOCK_DESTRUCTION_ENABLED,
+                DEFAULT_IMPACT_EFFECTS_ENABLED);
     }
 
     /**
@@ -86,7 +112,8 @@ public final class ArgConfig {
      * @param hudEnabled   whether the weapon HUD may draw
      */
     public ArgConfig(boolean toggleAiming, boolean hudEnabled) {
-        this(toggleAiming, hudEnabled, DEFAULT_BULLET_HOLES_ENABLED, DEFAULT_BLOCK_DESTRUCTION_ENABLED);
+        this(toggleAiming, hudEnabled, DEFAULT_BULLET_HOLES_ENABLED, DEFAULT_BLOCK_DESTRUCTION_ENABLED,
+                DEFAULT_IMPACT_EFFECTS_ENABLED);
     }
 
     /**
@@ -95,7 +122,8 @@ public final class ArgConfig {
      * @param bulletHolesEnabled whether the Bullet Holes system may create decals, particles and sounds
      */
     public ArgConfig(boolean toggleAiming, boolean hudEnabled, boolean bulletHolesEnabled) {
-        this(toggleAiming, hudEnabled, bulletHolesEnabled, DEFAULT_BLOCK_DESTRUCTION_ENABLED);
+        this(toggleAiming, hudEnabled, bulletHolesEnabled, DEFAULT_BLOCK_DESTRUCTION_ENABLED,
+                DEFAULT_IMPACT_EFFECTS_ENABLED);
     }
 
     /**
@@ -106,16 +134,29 @@ public final class ArgConfig {
      */
     public ArgConfig(boolean toggleAiming, boolean hudEnabled, boolean bulletHolesEnabled,
                      boolean blockDestructionEnabled) {
+        this(toggleAiming, hudEnabled, bulletHolesEnabled, blockDestructionEnabled, DEFAULT_IMPACT_EFFECTS_ENABLED);
+    }
+
+    /**
+     * @param toggleAiming            whether one right-click toggles aiming ({@code true}) or aiming is held ({@code false})
+     * @param hudEnabled              whether the weapon HUD may draw
+     * @param bulletHolesEnabled      whether the Bullet Holes system may create decals, particles and sounds
+     * @param blockDestructionEnabled whether Block Destruction may count impacts or remove blocks
+     * @param impactEffectsEnabled    whether the environmental impact effects may spawn any particle
+     */
+    public ArgConfig(boolean toggleAiming, boolean hudEnabled, boolean bulletHolesEnabled,
+                     boolean blockDestructionEnabled, boolean impactEffectsEnabled) {
         this.toggleAiming = toggleAiming;
         this.hudEnabled = hudEnabled;
         this.bulletHolesEnabled = bulletHolesEnabled;
         this.blockDestructionEnabled = blockDestructionEnabled;
+        this.impactEffectsEnabled = impactEffectsEnabled;
     }
 
     /** @return the defaults, i.e. the configuration used before a file was loaded. */
     public static ArgConfig defaults() {
         return new ArgConfig(DEFAULT_TOGGLE_AIMING, DEFAULT_HUD_ENABLED, DEFAULT_BULLET_HOLES_ENABLED,
-                DEFAULT_BLOCK_DESTRUCTION_ENABLED);
+                DEFAULT_BLOCK_DESTRUCTION_ENABLED, DEFAULT_IMPACT_EFFECTS_ENABLED);
     }
 
     /** @return the live configuration, never {@code null}. */
@@ -167,6 +208,20 @@ public final class ArgConfig {
     }
 
     /**
+     * @return whether the environmental impact effects are globally enabled. The server checks this before it resolves a
+     *         surface, resolves an override or broadcasts an impact, so a disabled switch produces no packets and no
+     *         particles at all. Damage, cadence, movement, hitscan, Bullet Holes and Block Destruction are unaffected.
+     */
+    public static boolean impactEffectsEnabled() {
+        return current.impactEffectsEnabled;
+    }
+
+    /** @return the value of this instance's logical {@code impact_effects.enabled}. */
+    public boolean impactEffectsEnabledValue() {
+        return impactEffectsEnabled;
+    }
+
+    /**
      * Changes the live value and persists it immediately.
      *
      * <p>The new value is visible to {@link #toggleAiming()} on the next call, which is what lets the aiming input
@@ -176,7 +231,7 @@ public final class ArgConfig {
      */
     public static synchronized void setToggleAiming(boolean toggleAiming) {
         current = new ArgConfig(toggleAiming, current.hudEnabled, current.bulletHolesEnabled,
-                current.blockDestructionEnabled);
+                current.blockDestructionEnabled, current.impactEffectsEnabled);
         if (loadedFile != null) {
             write(loadedFile, current);
         }
@@ -192,7 +247,7 @@ public final class ArgConfig {
      */
     public static synchronized void setHudEnabled(boolean hudEnabled) {
         current = new ArgConfig(current.toggleAiming, hudEnabled, current.bulletHolesEnabled,
-                current.blockDestructionEnabled);
+                current.blockDestructionEnabled, current.impactEffectsEnabled);
         if (loadedFile != null) {
             write(loadedFile, current);
         }
@@ -208,7 +263,7 @@ public final class ArgConfig {
      */
     public static synchronized void setBulletHolesEnabled(boolean bulletHolesEnabled) {
         current = new ArgConfig(current.toggleAiming, current.hudEnabled, bulletHolesEnabled,
-                current.blockDestructionEnabled);
+                current.blockDestructionEnabled, current.impactEffectsEnabled);
         if (loadedFile != null) {
             write(loadedFile, current);
         }
@@ -225,7 +280,24 @@ public final class ArgConfig {
      */
     public static synchronized void setBlockDestructionEnabled(boolean blockDestructionEnabled) {
         current = new ArgConfig(current.toggleAiming, current.hudEnabled, current.bulletHolesEnabled,
-                blockDestructionEnabled);
+                blockDestructionEnabled, current.impactEffectsEnabled);
+        if (loadedFile != null) {
+            write(loadedFile, current);
+        }
+    }
+
+    /**
+     * Changes the global impact-effects switch and persists it immediately.
+     *
+     * <p>The server reads {@link #impactEffectsEnabled()} before it resolves a block surface or a fluid impact, so
+     * turning it off stops every particle this feature would spawn on the next shot. The other settings are preserved,
+     * and nothing outside this feature is touched.</p>
+     *
+     * @param impactEffectsEnabled the new value
+     */
+    public static synchronized void setImpactEffectsEnabled(boolean impactEffectsEnabled) {
+        current = new ArgConfig(current.toggleAiming, current.hudEnabled, current.bulletHolesEnabled,
+                current.blockDestructionEnabled, impactEffectsEnabled);
         if (loadedFile != null) {
             write(loadedFile, current);
         }
@@ -242,9 +314,9 @@ public final class ArgConfig {
         loadedFile = file;
         current = read(file);
         Constants.LOG.info("[ARG] Global configuration: toggle_aiming={}, hud_enabled={}, bullet_holes_enabled={}, "
-                        + "block_destruction_enabled={} ({})",
+                        + "block_destruction_enabled={}, impact_effects.enabled={} ({})",
                 current.toggleAiming, current.hudEnabled, current.bulletHolesEnabled,
-                current.blockDestructionEnabled, file);
+                current.blockDestructionEnabled, current.impactEffectsEnabled, file);
     }
 
     /** Re-reads the file the live instance came from; does nothing before {@link #load()} ran. */
@@ -309,7 +381,33 @@ public final class ArgConfig {
         return new ArgConfig(flag(root, TOGGLE_AIMING_KEY, DEFAULT_TOGGLE_AIMING),
                 flag(root, HUD_ENABLED_KEY, DEFAULT_HUD_ENABLED),
                 flag(root, BULLET_HOLES_ENABLED_KEY, DEFAULT_BULLET_HOLES_ENABLED),
-                flag(root, BLOCK_DESTRUCTION_ENABLED_KEY, DEFAULT_BLOCK_DESTRUCTION_ENABLED));
+                flag(root, BLOCK_DESTRUCTION_ENABLED_KEY, DEFAULT_BLOCK_DESTRUCTION_ENABLED),
+                impactEffectsFlag(root));
+    }
+
+    /**
+     * Reads the impact-effects master switch from either accepted spelling.
+     *
+     * <p>The logical property path is {@code impact_effects.enabled}, so the nested object is read first. A file that
+     * only carries the flat {@code impact_effects_enabled} key (the form this class writes) is honoured as well, and a
+     * file that carries neither keeps the documented default. When both are present the nested object wins, so the
+     * documented path is never silently overridden by a stale flat key.</p>
+     *
+     * @param root the document
+     * @return the value as written, or {@link #DEFAULT_IMPACT_EFFECTS_ENABLED}
+     */
+    private static boolean impactEffectsFlag(JsonObject root) {
+        JsonElement nested = root.get(IMPACT_EFFECTS_KEY);
+        if (nested != null && !nested.isJsonNull()) {
+            if (nested.isJsonObject()) {
+                return flag(nested.getAsJsonObject(), IMPACT_EFFECTS_ENABLED_NESTED_KEY,
+                        DEFAULT_IMPACT_EFFECTS_ENABLED);
+            }
+            Constants.LOG.warn("[ARG] '{}' must be an object with an 'enabled' property, but the configuration "
+                    + "declares {}; the default ({}) is used for the nested form", IMPACT_EFFECTS_KEY, nested,
+                    DEFAULT_IMPACT_EFFECTS_ENABLED);
+        }
+        return flag(root, IMPACT_EFFECTS_ENABLED_KEY, DEFAULT_IMPACT_EFFECTS_ENABLED);
     }
 
     /**
@@ -350,6 +448,10 @@ public final class ArgConfig {
                 config == null ? DEFAULT_BULLET_HOLES_ENABLED : config.bulletHolesEnabled);
         root.addProperty(BLOCK_DESTRUCTION_ENABLED_KEY,
                 config == null ? DEFAULT_BLOCK_DESTRUCTION_ENABLED : config.blockDestructionEnabled);
+        // Written in the file's established flat form. The documented logical path impact_effects.enabled is accepted
+        // when reading, so both spellings keep working without changing the shape of this file.
+        root.addProperty(IMPACT_EFFECTS_ENABLED_KEY,
+                config == null ? DEFAULT_IMPACT_EFFECTS_ENABLED : config.impactEffectsEnabled);
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -366,6 +468,7 @@ public final class ArgConfig {
     public String toString() {
         return "ArgConfig{toggle_aiming=" + toggleAiming + ", hud_enabled=" + hudEnabled
                 + ", bullet_holes_enabled=" + bulletHolesEnabled
-                + ", block_destruction_enabled=" + blockDestructionEnabled + "}";
+                + ", block_destruction_enabled=" + blockDestructionEnabled
+                + ", impact_effects.enabled=" + impactEffectsEnabled + "}";
     }
 }

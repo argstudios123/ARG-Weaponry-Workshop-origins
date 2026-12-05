@@ -45,11 +45,17 @@ public final class MuzzleFlash {
     /**
      * One running flash.
      *
+     * @param path           the slot path of the attachment whose bone carries this flash, or the empty string for the weapon
      * @param bone           the attachment bone the flash is drawn at
      * @param elapsedSeconds how long ago the shot happened, in seconds
      * @param seed           the random seed this shot drew, so a {@code random} sheet picks its own sprite sequence
      */
-    public record Active(String bone, double elapsedSeconds, int seed) {
+    public record Active(String path, String bone, double elapsedSeconds, int seed) {
+
+        /** @return whether an installed attachment's bone carries this flash instead of the weapon's. */
+        public boolean isAttachment() {
+            return path != null && !path.isEmpty();
+        }
     }
 
     /**
@@ -96,6 +102,23 @@ public final class MuzzleFlash {
         if (configuration == null || !configuration.isUsable()) {
             return;
         }
+        // A fitted muzzle device may hide the flash (a suppressor usually does). The weapon-level configuration is only
+        // *overridden* while such a device is fitted: nothing here can turn a flash on for a weapon that declares none.
+        if (com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.of(stack).suppressesFlash()) {
+            return;
+        }
+
+        // An installed device may claim the flash for one of its own bones. That decision is taken before the weapon's model
+        // is even consulted, because the weapon's configuration is the fallback, never a second flash to draw.
+        com.arg_studios.arg_weaponry.attachment.client.render.AttachmentMuzzleFlash.Plan plan =
+                com.arg_studios.arg_weaponry.attachment.client.render.AttachmentMuzzleFlash.resolve(stack, RANDOM);
+        if (plan.isAttachment()) {
+            double lifetimeSeconds = configuration.hasDuration()
+                    ? configuration.durationSeconds()
+                    : MuzzleFlashState.DEFAULT_LIFETIME_SECONDS;
+            record(hand, item, plan.path(), plan.bone(), System.nanoTime(), RANDOM.nextInt(), lifetimeSeconds);
+            return;
+        }
 
         WeaponModel model = modelFor(item);
         if (model == null) {
@@ -126,7 +149,7 @@ public final class MuzzleFlash {
         double lifetimeSeconds = configuration.hasDuration()
                 ? configuration.durationSeconds()
                 : MuzzleFlashState.DEFAULT_LIFETIME_SECONDS;
-        record(hand, item, bone, System.nanoTime(), RANDOM.nextInt(), lifetimeSeconds);
+        record(hand, item, "", bone, System.nanoTime(), RANDOM.nextInt(), lifetimeSeconds);
     }
 
     /**
@@ -137,14 +160,15 @@ public final class MuzzleFlash {
      *
      * @param hand       the hand that fired
      * @param item       the weapon that fired
+     * @param path       the slot path of the attachment whose bone carries the flash, empty for the weapon
      * @param bone       the attachment bone chosen for this shot
      * @param startNanos when the animation starts, in {@link System#nanoTime()} units
      * @param seed            the seed this shot's sprite selection will use
      * @param lifetimeSeconds how long the flash stays visible, in seconds
      */
-    static synchronized void record(InteractionHand hand, WeaponItem item, String bone, long startNanos, int seed,
-                                    double lifetimeSeconds) {
-        SHOTS.add(hand, item, bone, startNanos, seed, lifetimeSeconds);
+    static synchronized void record(InteractionHand hand, WeaponItem item, String path, String bone, long startNanos,
+                                    int seed, double lifetimeSeconds) {
+        SHOTS.add(hand, item, path, bone, startNanos, seed, lifetimeSeconds);
     }
 
     /**
@@ -177,7 +201,7 @@ public final class MuzzleFlash {
         List<Active> active = new ArrayList<>(flashes.size());
         for (MuzzleFlashState.Flash<WeaponItem> flash : flashes) {
             double elapsedSeconds = (nowNanos - flash.startNanos()) / 1.0E9D;
-            active.add(new Active(flash.bone(), elapsedSeconds, flash.seed()));
+            active.add(new Active(flash.path(), flash.bone(), elapsedSeconds, flash.seed()));
         }
         return active;
     }
