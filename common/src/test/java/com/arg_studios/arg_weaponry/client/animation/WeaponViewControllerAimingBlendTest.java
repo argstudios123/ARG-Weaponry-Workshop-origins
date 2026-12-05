@@ -115,7 +115,7 @@ class WeaponViewControllerAimingBlendTest {
     }
 
     @Test
-    void firingWhileAdsWalkingKeepsTheAdsRetentionWithoutAdsOffsetKeyframes() {
+    void firingWhileAdsWalkingKeepsTheFiringClipsOwnAdsOffset() {
         WeaponViewController controller = activated(definition);
         tick(controller, definition, 10, 10, MovementState.STILL, true);
         WeaponPose idle = pose(controller, definition, 10);
@@ -128,27 +128,30 @@ class WeaponViewControllerAimingBlendTest {
                 "the aiming walk has no ads_offset keyframes, so the ADS idle retention is used");
 
         assertTrue(controller.playFire(pack, definition, 10));
-        tick(controller, definition, 10, 1, WALKING, true);
+        // Let the entry cross-fade finish so the firing clip's own ads_offset is fully on screen; the clip lasts 0.6 s, so a
+        // few 50 ms ticks stay well inside the shot.
+        tick(controller, definition, 10, 4, WALKING, true);
         WeaponPose fired = pose(controller, definition, 10);
         assertNotNull(fired);
-        assertFalse(Vec3.ZERO.equals(fired.bone("ads_offset").rotation()),
-                "the firing clip's own ads_offset must not replace the ADS retention");
-        assertVector(IDLE_ADS_ROTATION, fired.bone("ads_offset").rotation(), 1.0E-4,
-                "the ADS retention survives the shot");
-        assertVector(IDLE_ADS_POSITION, fired.bone("ads_offset").position(), 1.0E-4,
-                "both rotation and position retention survive the shot");
+        // [Per-animation ADS offset] The firing clip authors ads_offset, so its own keyframes are retained instead of being
+        // replaced by the idle retention; the weapon's global all_ads_offset is combined on top of them later, in
+        // GlobalAdsOffsetLayer.apply (applied when the pose is drawn), so both sources contribute.
+        assertVector(FIRE_ADS_ROTATION, fired.bone("ads_offset").rotation(), 1.0E-4,
+                "the firing clip's own ads_offset is retained instead of the idle retention");
+        assertVector(FIRE_ADS_POSITION, fired.bone("ads_offset").position(), 1.0E-4,
+                "both rotation and position of the firing clip's ads_offset survive the shot");
 
-        // The constraint reads the evaluated pose. With the idle retention it keeps 20 % of Y and 10 % of Z, not the
-        // 3 %/2 % the firing clip's own static default would have kept.
+        // The constraint reads the evaluated pose. With the firing clip's own retention it keeps 3 % of X and Y and 2 % of Z,
+        // not the 20 %/10 % the idle retention would have kept.
         WeaponPose constrained = AdsConstraint.apply(fired, model(), ADS_CONSTRAINT, 1.0);
         Vec3 animatedRotation = fired.bone("base").rotation();
         Vec3 animatedPosition = fired.bone("base").position();
-        assertVector(new Vec3(animatedRotation.x() * 0.03F, animatedRotation.y() * 0.2F,
-                        animatedRotation.z() * 0.1F), constrained.bone("base").rotation(), 1.0E-4,
-                "the ADS constraint uses the preserved ADS retention");
-        assertVector(new Vec3(animatedPosition.x() * 0.2F, animatedPosition.y() * 0.3F,
-                        animatedPosition.z() * 0.1F), constrained.bone("base").position(), 1.0E-4,
-                "and it corrects the evaluated base position with that retention");
+        assertVector(new Vec3(animatedRotation.x() * 0.03F, animatedRotation.y() * 0.03F,
+                        animatedRotation.z() * 0.02F), constrained.bone("base").rotation(), 1.0E-4,
+                "the ADS constraint uses the firing clip's own retention");
+        assertVector(new Vec3(animatedPosition.x() * 0.04F, animatedPosition.y() * 0.03F,
+                        animatedPosition.z() * 0.002F), constrained.bone("base").position(), 1.0E-4,
+                "and it corrects the evaluated base position with the firing clip's own retention");
     }
 
     @Test

@@ -37,13 +37,13 @@ class MovementLayerRunEndTest {
         sprintUntilRunning(layer);
 
         // Releasing sprint with a slow movement intent: the gait multiplier is far below 1, the recovery must ignore it.
-        layer.update(release(), TICK);
+        step(layer, release());
         assertEquals(LocomotionState.COMPLETE_RUNNING, layer.state());
         double afterEntry = layer.completeTime();
         assertEquals(TICK * MovementLayer.RUN_END_PLAYBACK_RATE, afterEntry, 1.0E-9,
                 "run_end took its first step at its own rate, not at the movement's (" + afterEntry + ")");
 
-        layer.update(release(), TICK);
+        step(layer, release());
         assertEquals(2 * TICK * MovementLayer.RUN_END_PLAYBACK_RATE, layer.completeTime(), 1.0E-9,
                 "and keeps doing so while the state runs");
     }
@@ -52,12 +52,12 @@ class MovementLayerRunEndTest {
     void theRunEndFinishesInItsOwnLengthInsteadOfTheMovementRate() {
         MovementLayer layer = runLayer();
         sprintUntilRunning(layer);
-        layer.update(release(), TICK);
+        step(layer, release());
         assertEquals(LocomotionState.COMPLETE_RUNNING, layer.state());
 
         int ticks = 1;
         while (layer.state() == LocomotionState.COMPLETE_RUNNING && ticks < 60) {
-            layer.update(release(), TICK);
+            step(layer, release());
             ticks++;
         }
 
@@ -75,17 +75,17 @@ class MovementLayerRunEndTest {
     void sprintingDuringTheRunStartCarriesOverAndThenPlaysAtTheOwnRate() {
         MovementLayer layer = runLayer();
         for (int tick = 0; tick < 4; tick++) {
-            layer.update(walking(), TICK);
+            step(layer, walking());
         }
-        layer.update(sprinting(), TICK);
-        layer.update(sprinting(), TICK);
+        step(layer, sprinting());
+        step(layer, sprinting());
         assertEquals(LocomotionState.PREPARE_RUNNING, layer.state(), "the sprint began with run_start");
 
         double prepareReached = layer.prepareTime();
         assertTrue(prepareReached > 0.0 && prepareReached < 0.3,
                 "the take-off clip is only part-played (" + prepareReached + ")");
 
-        layer.update(release(), TICK);
+        step(layer, release());
 
         assertEquals(LocomotionState.COMPLETE_RUNNING, layer.state(), "releasing sprint plays run_end");
         double carriedOver = (1.0 - prepareReached / 0.3) * RUN_END_LENGTH;
@@ -98,12 +98,12 @@ class MovementLayerRunEndTest {
     void theRunEndIsPlayedOnceAndNeverRestarted() {
         MovementLayer layer = runLayer();
         sprintUntilRunning(layer);
-        layer.update(release(), TICK);
+        step(layer, release());
 
         List<Double> times = new ArrayList<>();
         for (int tick = 0; tick < 4; tick++) {
             times.add(layer.completeTime());
-            layer.update(release(), TICK);
+            step(layer, release());
             assertEquals(LocomotionState.COMPLETE_RUNNING, layer.state(),
                     "run_end owns the state for its whole length instead of being restarted");
         }
@@ -132,10 +132,10 @@ class MovementLayerRunEndTest {
     void theRunEndSampleAdvancesAtTheSameRateAsItsClock() {
         MovementLayer layer = runLayer();
         sprintUntilRunning(layer);
-        layer.update(release(), TICK);
+        step(layer, release());
         // Let the fade out of the running pose finish first: until it does, the sampled value is a blend of two controllers.
         for (int tick = 0; tick < 3; tick++) {
-            layer.update(release(), TICK);
+            step(layer, release());
         }
         assertEquals(LocomotionState.COMPLETE_RUNNING, layer.state(), "the recovery is still running");
 
@@ -150,7 +150,7 @@ class MovementLayerRunEndTest {
                 steps.add(value - previous);
                 previous = value;
             }
-            layer.update(release(), TICK);
+            step(layer, release());
             double next = rootY(layer, 0.0);
             steps.add(next - previous);
             previous = next;
@@ -169,21 +169,21 @@ class MovementLayerRunEndTest {
         MovementLayer layer = runLayer();
         MovementState walking = walking();
         for (int tick = 0; tick < 8; tick++) {
-            layer.update(walking, TICK);
+            step(layer, walking);
         }
         double walkPhaseBeforeSprint = layer.walkPhase();
         assertTrue(walkPhaseBeforeSprint > 0.2, "the walk cycle is running before the sprint (" + walkPhaseBeforeSprint + ")");
 
         for (int tick = 0; tick < 20; tick++) {
-            layer.update(sprinting(), TICK);
+            step(layer, sprinting());
         }
         assertEquals(LocomotionState.RUNNING, layer.state());
 
-        layer.update(release(), TICK);
+        step(layer, release());
         assertEquals(LocomotionState.COMPLETE_RUNNING, layer.state());
         int ticks = 0;
         while (layer.state() == LocomotionState.COMPLETE_RUNNING && ticks < 40) {
-            layer.update(release(), TICK);
+            step(layer, release());
             ticks++;
         }
 
@@ -198,7 +198,7 @@ class MovementLayerRunEndTest {
 
     private static void sprintUntilRunning(MovementLayer layer) {
         for (int tick = 0; tick < 20; tick++) {
-            layer.update(sprinting(), TICK);
+            step(layer, sprinting());
         }
         assertEquals(LocomotionState.RUNNING, layer.state(), "the sprint reached its running stage");
     }
@@ -247,4 +247,18 @@ class MovementLayerRunEndTest {
                         Keyframe.plain(0.0, new Vec3(0.0F, startY, 0.0F)),
                         Keyframe.plain(length, new Vec3(0.0F, endY, 0.0F)))), null)));
     }
+
+    /**
+     * One tick with the sprint-family walk blend switched off.
+     *
+     * <p>These tests read a pose's root as a direct read-out of one clip's clock - the recovery's own playback rate here, and
+     * the held running phase in the timing test - so the directional walking blend that normally rides along with the sprint
+     * clips is taken out of the measurement. The blend itself is pinned by
+     * {@link MovementLayerRunWalkBlendTest}.</p>
+     */
+    private static void step(MovementLayer layer, MovementState movement) {
+        layer.update(movement, TICK, false, 1.0, false, false, null, false, false,
+                true, true, true, false, false, false);
+    }
+
 }

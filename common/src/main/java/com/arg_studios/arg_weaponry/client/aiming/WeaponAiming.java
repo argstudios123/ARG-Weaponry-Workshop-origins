@@ -13,6 +13,8 @@ import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.aiming.AimZoom;
 import com.arg_studios.arg_weaponry.weapon.aiming.AdsReloadZoomControl;
 import com.arg_studios.arg_weaponry.weapon.aiming.ZoomCurve;
+import com.arg_studios.arg_weaponry.weapon.animation.BedrockAnimation;
+import com.arg_studios.arg_weaponry.weapon.animation.GlobalAdsOffsetLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBone;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames;
@@ -46,6 +48,14 @@ public final class WeaponAiming {
     private static double zoomSpeed = WeaponDefinition.Aiming.DEFAULT_SPEED;
     private static boolean holdingAim;
     private static boolean aimRequested;
+
+    /**
+     * Whether the aim button was down on the previous client tick, so the press <em>edge</em> can be detected.
+     *
+     * <p>Only an edge interrupts an inspection (see {@link #clientTick}): a button that is merely held must not cancel an
+     * inspection the player started while already aiming, which is the behaviour this project has always had.</p>
+     */
+    private static boolean aimKeyWasDown;
     private static String ownerItemId;
     private static AimBlockReason reason = AimBlockReason.NO_WEAPON;
     private static WeaponDefinition.AdsReloadZoom reloadZoomConfig = WeaponDefinition.AdsReloadZoom.DISABLED;
@@ -79,9 +89,22 @@ public final class WeaponAiming {
             ownerItemId = itemId;
             RELOAD_ZOOM.reset();
         }
-        applyConfiguration(aiming);
+        applyConfiguration(aiming, player.getItemInHand(InteractionHand.MAIN_HAND), player);
 
-        reason = evaluate(player, minecraft, item, aiming, model);
+        // [Aim interrupts inspection] The aim button is an explicit request, and a sight alignment outranks looking at the
+        // weapon: on the tick the button goes *down* an inspection is ended (clip, audio, client session and the server's
+        // authoritative session) and the aim continues on that same tick. Only the press edge interrupts - a held button
+        // must not cancel an inspection the player started while already aiming - and nothing else is affected: a reload,
+        // a draw or a shot keep their own interruption rules.
+        boolean aimKeyDown = WeaponAimKey.isDown();
+        boolean aimPressed = aimKeyDown && !aimKeyWasDown;
+        aimKeyWasDown = aimKeyDown;
+        if (aimPressed && WeaponInspectInput.interruptForAiming(InteractionHand.MAIN_HAND)) {
+            // The press is a new intent, so the "aiming stays cancelled" latch the inspection installed is dropped.
+            INPUT.clearInspectionSuppression();
+        }
+
+        reason = evaluate(player, minecraft, item, player.getItemInHand(InteractionHand.MAIN_HAND), aiming, model);
         boolean wanted = INPUT.update(WeaponAimKey.isDown(), ArgConfig.toggleAiming(), reason);
         // Aiming and inspection are mutually exclusive, and the exclusion is a cancellation, not a suspension: an
         // inspection clears the aim state (so the sight alignment blends out like any other aim release) and the aim
@@ -102,6 +125,11 @@ public final class WeaponAiming {
         aimProgress = advance(aimProgress, holdingAim, elapsed * animationSpeed);
         zoomProgress = advance(zoomProgress, holdingAim, elapsed * zoomSpeed);
 
+        // [Global ADS offset] The weapon's own 'all_ads_offset' clip runs on its own clock, bound once per weapon and advanced
+        // here so it can never be restarted by a local animation change. It is composed into the pose in constrainPose, and
+        // only for an animation that does not author the ads_offset bone itself (exclusive per-clip ownership).
+        GlobalAdsOffsetLayer.tick(globalAdsOffsetClip(item), adsOffsetFile, elapsed);
+
         // Stop an already running sprint cleanly. The sprint guards in the client mixins keep vanilla from starting a new
         // one on the next tick while the reason still applies, and this call is driven by exactly the same rule, so a
         // latched aim request, an accepted aim and a running reload all behave identically.
@@ -112,8 +140,12 @@ public final class WeaponAiming {
      * Applies a weapon's aiming configuration, or the neutral defaults when the weapon declares none.
      *
      * @param aiming the weapon's {@code aiming} block, may be {@code null}
+     * @param stack  the held stack; the installed scope's magnification, if any, overrides the weapon's own factor
+     * @param player the local player, used to identify the stack whose zoom level was selected
      */
-    private static void applyConfiguration(WeaponDefinition.Aiming aiming) {
+    private static void applyConfiguration(WeaponDefinition.Aiming aiming,
+                                          net.minecraft.world.item.ItemStack stack,
+                                          net.minecraft.client.player.LocalPlayer player) {
         if (aiming == null) {
             zoom = 1.0F;
             animationCurve = ZoomCurve.LINEAR;
@@ -124,6 +156,22 @@ public final class WeaponAiming {
             return;
         }
         zoom = (float) aiming.zoom();
+        // [Attachment hook] An installed scope with an 'Aiming' feature supplies the magnification. It is the same zoom
+        // value the weapon's own 'aiming_zoom' would set, so every existing rule - easing, speed, FOV, sprint guards -
+        // applies unchanged; nothing here starts a second aim transition. The level is the one the player cycled to for
+        // this stack, clamped into the levels the fitted optic actually declares, so the factor is assigned exactly once.
+        com.arg_studios.arg_weaponry.attachment.definition.feature.AimingFeature attachmentAiming =
+                com.arg_studios.arg_weaponry.attachment.client.aiming.AttachmentAimZoom.aimingFor(
+                        com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(stack),
+                        com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository.registry());
+        if (attachmentAiming != null) {
+            double attachmentZoom = attachmentAiming.zoomAt(
+                    com.arg_studios.arg_weaponry.attachment.client.aiming.ScopeZoomSelection.indexFor(player, stack,
+                            attachmentAiming));
+            if (attachmentZoom > 0.0D) {
+                zoom = (float) com.arg_studios.arg_weaponry.weapon.aiming.AimZoom.sanitise(attachmentZoom);
+            }
+        }
         animationCurve = aiming.animationCurve();
         zoomCurve = aiming.zoomCurve();
         animationSpeed = aiming.animationSpeed();
@@ -149,15 +197,22 @@ public final class WeaponAiming {
      * @param player    the local player
      * @param minecraft the client
      * @param item      the held weapon, may be {@code null}
+     * @param stack     the exact stack in the main hand, the source of the installed attachment tree
      * @param aiming    the weapon's aiming block, may be {@code null}
      * @param model     the weapon's model, may be {@code null}
      * @return the reason aiming is currently impossible, or {@link AimBlockReason#NONE}
      */
-    private static AimBlockReason evaluate(LocalPlayer player, Minecraft minecraft, WeaponItem item,
+    private static AimBlockReason evaluate(LocalPlayer player, Minecraft minecraft, WeaponItem item, ItemStack stack,
                                            WeaponDefinition.Aiming aiming, WeaponModel model) {
         boolean weaponHeld = item != null;
         boolean focused = minecraft.gui.screen() == null && minecraft.mouseHandler.isMouseGrabbed();
-        boolean hasBone = hasAimingBone(model);
+        // An installed optic that modelled 'scope_view' is a valid aiming anchor on its own, so a weapon whose own
+        // geometry has no 'aiming_view' can still be aimed through that optic. The anchor itself is resolved by the
+        // render pass; this flag only decides whether aiming is allowed at all.
+        boolean scopeView = item != null && model != null
+                && com.arg_studios.arg_weaponry.attachment.client.render.AttachmentViewAnchors.hasScopeView(item, model,
+                        com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(stack));
+        boolean hasBone = hasAimingBone(model) || scopeView;
         AimBlockReason reason = AimAllowance.evaluate(player.isAlive(), weaponHeld, focused, aiming, model != null,
                 hasBone,
                 WeaponInspectInput.isInspecting(InteractionHand.MAIN_HAND),
@@ -165,13 +220,13 @@ public final class WeaponAiming {
                 // [DrawHolster hook] The draw/holster window blocks aiming like a reload or an inspection does.
                 com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.isEquipBusy(player));
         if (reason == AimBlockReason.NO_AIMING_BONE && item != null) {
-            reportOnce(item, "[ARG] The weapon '{}' enables aiming but its geometry has no '{}' bone; aim-down-sights is "
-                            + "refused for it instead of applying an invented sight offset",
-                    item.definition().name(), ModelBoneNames.AIMING_VIEW);
+            reportOnce(item, "[ARG] The weapon '{}' has no '{}' bone and no installed attachment supplies a '{}' bone;"
+                            + " aim-down-sights is refused instead of applying an invented sight offset",
+                    item.definition().name(), ModelBoneNames.AIMING_VIEW, ModelBoneNames.SCOPE_VIEW);
         }
         if (reason == AimBlockReason.NO_MODEL && item != null) {
-            reportOnce(item, "[ARG] The weapon '{}' enables aiming but its model could not be resolved; aim-down-sights "
-                    + "stays off", item.definition().name());
+            reportOnce(item, "[ARG] The weapon '{}' enables aiming but its model could not be resolved; aim-down-sights"
+                    + " stays off", item.definition().name());
         }
         return reason;
     }
@@ -195,8 +250,47 @@ public final class WeaponAiming {
         if (pose == null || definition == null || definition.aiming() == null) {
             return pose;
         }
-        return com.arg_studios.arg_weaponry.weapon.aiming.AdsConstraint.apply(pose, model,
-                definition.aiming().adsConstraint(), easedProgress(partialTick));
+        float progress = easedProgress(partialTick);
+        // [Global ADS offset] Composed onto the pose *before* the constraint, because ads_offset is the constraint's input: the
+        // global clip animates the retention, which is the only thing that bone means in this rig. It is never applied as a
+        // placement transform - the ADS anchor already places the eye on the sight line and any extra model-space offset would
+        // shove the weapon (and its optic) off the crosshair.
+        WeaponPose offset = GlobalAdsOffsetLayer.apply(pose, definition.aiming().adsConstraint(), progress, partialTick);
+        return com.arg_studios.arg_weaponry.weapon.aiming.AdsConstraint.apply(offset, model,
+                definition.aiming().adsConstraint(), progress);
+    }
+
+    /**
+     * Resolves the held weapon's global {@code all_ads_offset} clip, caching it per weapon so the binding (which merges the
+     * weapon's reusable animation libraries) never runs per frame.
+     *
+     * @param item the held weapon, may be {@code null}
+     * @return the authored clip, or {@code null} when the weapon authors none
+     */
+    private static com.arg_studios.arg_weaponry.weapon.animation.BedrockAnimation globalAdsOffsetClip(WeaponItem item) {
+        if (item == null) {
+            adsOffsetOwner = null;
+            adsOffsetClip = null;
+            adsOffsetFile = null;
+            return null;
+        }
+        if (item == adsOffsetOwner) {
+            return adsOffsetClip;
+        }
+        WeaponDisplay display = WeaponDisplayCache.instance().get(item.pack(), item.definition()).orElse(null);
+        com.arg_studios.arg_weaponry.weapon.ResourceId primary = display == null ? null : display.animations();
+        com.arg_studios.arg_weaponry.weapon.animation.AnimationFile file =
+                com.arg_studios.arg_weaponry.weapon.animation.ReusableAnimations
+                        .resolve(item.pack(), item.definition(), primary).orElse(null);
+        adsOffsetClip = GlobalAdsOffsetLayer.resolve(file);
+        // The document is kept so GlobalAdsOffsetLayer can tell which individual clips author ads_offset and therefore own
+        // the bone (and must not receive the global offset). Only a loaded document is remembered, so a weapon held while its
+        // resources are still resolving does not latch a "no clip" answer.
+        adsOffsetFile = file;
+        if (file != null) {
+            adsOffsetOwner = item;
+        }
+        return adsOffsetClip;
     }
 
     /**
@@ -259,19 +353,38 @@ public final class WeaponAiming {
     }
 
     /**
+     * The world field of view for this frame, derived from the value the game itself computed.
+     *
+     * <p>This is the entry point the camera hook uses instead of scaling the field of view: the optic's selected
+     * magnification goes through {@link AimZoom#interpolateMagnification(double, float)} so the aim transition eases
+     * smoothly, and then through {@link AimZoom#magnifiedFov(double, double)}, the exact optical relation. {@code 1x}
+     * therefore returns the game's own field of view untouched, which is what keeps hip fire, a refused aim and every
+     * non-optic weapon pixel-identical to vanilla.</p>
+     *
+     * <p>The reload zoom is applied afterwards and separately, exactly as before: it is a deliberate widening of the
+     * view that also runs while normal aiming is refused.</p>
+     *
+     * @param vanillaFov  the field of view the game computed for this frame, in degrees
      * @param partialTick the fraction of a client tick elapsed
-     * @return the field-of-view multiplier to apply this frame, {@code 1.0} when not aiming
+     * @return the field of view to render the world with, in degrees
      */
-    public static float fovMultiplier(float partialTick) {
+    public static float fovFor(float vanillaFov, float partialTick) {
+        if (!Float.isFinite(vanillaFov)) {
+            return vanillaFov;
+        }
         float eased = zoomEasedProgress(partialTick);
-        // The configured value is a magnification factor (higher means further in), while the camera consumes a
-        // field-of-view multiplier (lower means further in). AimZoom owns that conversion, so this method only eases
-        // between the neutral multiplier and the target one.
-        float target = (float) AimZoom.fovMultiplier(Float.isFinite(zoom) ? zoom : AimZoom.DEFAULT_ZOOM);
-        float aiming = 1.0F + (target - 1.0F) * eased;
-        // The reload effect is a separate multiplier: it works while normal aiming is refused by no_aiming_on_reload, and
-        // is exactly 1.0 whenever there is no active reload zoom.
-        return aiming * RELOAD_ZOOM.multiplier(partialTick, reloadZoomConfig);
+        double magnification = AimZoom.interpolateMagnification(Float.isFinite(zoom) ? zoom : AimZoom.DEFAULT_ZOOM,
+                eased);
+        double magnified = magnification <= 1.0D ? vanillaFov : AimZoom.magnifiedFov(vanillaFov, magnification);
+        float reload = RELOAD_ZOOM.multiplier(partialTick, reloadZoomConfig);
+        return (float) (magnified * reload);
+    }
+
+    /**
+     * @return the magnification factor the aim currently applies at full effect, {@code 1.0} when nothing is magnified
+     */
+    public static float magnification() {
+        return Float.isFinite(zoom) ? zoom : (float) AimZoom.DEFAULT_ZOOM;
     }
 
     public static boolean isAiming() {
@@ -316,10 +429,11 @@ public final class WeaponAiming {
      * @return whether sprinting is refused while aiming, reloading or inspecting
      */
     public static boolean blocksSprint() {
-        boolean inspecting = WeaponInspectInput.isInspecting(InteractionHand.MAIN_HAND)
-                || WeaponInspectInput.isInspecting(InteractionHand.OFF_HAND);
+        // An inspection does not block a sprint: the player keeps the real sprint speed, and because the inspection owns the
+        // pose the locomotion overlay is suppressed under it (INSPECT_WITH_SPRINTING = false), so the run never composes
+        // underneath. Aiming and reloading still own both hands.
         return AimInput.blocksSprint(holdingAim, INPUT.latched(), aimRequested,
-                WeaponReloadInput.isReloading(InteractionHand.MAIN_HAND), inspecting);
+                WeaponReloadInput.isReloading(InteractionHand.MAIN_HAND), false);
     }
 
     /**
@@ -345,6 +459,12 @@ public final class WeaponAiming {
         }
     }
 
+    /** The weapon whose global ADS offset clip is bound, and that clip, so the binding runs once per weapon. */
+    private static WeaponItem adsOffsetOwner;
+    private static BedrockAnimation adsOffsetClip;
+    /** The animation document the clip was resolved from, used to resolve per-clip {@code ads_offset} ownership. */
+    private static com.arg_studios.arg_weaponry.weapon.animation.AnimationFile adsOffsetFile;
+
     /** Clears the transition instantly; used when leaving the world or losing the weapon reference. */
     public static void reset() {
         aimProgress = 0.0F;
@@ -358,9 +478,14 @@ public final class WeaponAiming {
         zoomSpeed = WeaponDefinition.Aiming.DEFAULT_SPEED;
         holdingAim = false;
         aimRequested = false;
+        aimKeyWasDown = false;
         ownerItemId = null;
         reason = AimBlockReason.NO_WEAPON;
         reloadZoomConfig = WeaponDefinition.AdsReloadZoom.DISABLED;
+        adsOffsetOwner = null;
+        adsOffsetClip = null;
+        adsOffsetFile = null;
+        GlobalAdsOffsetLayer.reset();
         RELOAD_ZOOM.reset();
         INPUT.reset();
         REPORTED.clear();

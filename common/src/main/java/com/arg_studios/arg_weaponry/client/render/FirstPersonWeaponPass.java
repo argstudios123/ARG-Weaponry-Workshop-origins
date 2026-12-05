@@ -1,6 +1,9 @@
 package com.arg_studios.arg_weaponry.client.render;
 
 import com.arg_studios.arg_weaponry.Constants;
+import com.arg_studios.arg_weaponry.attachment.client.render.AttachmentViewAnchors;
+import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
+import com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage;
 import com.arg_studios.arg_weaponry.client.animation.VisualWeapons;
 import com.arg_studios.arg_weaponry.client.animation.WeaponHandoffManager;
 import com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera;
@@ -111,17 +114,25 @@ public final class FirstPersonWeaponPass {
         holdVanillaEquipHeight(hands, InteractionHand.MAIN_HAND, main);
         holdVanillaEquipHeight(hands, InteractionHand.OFF_HAND, off);
 
-        if (selection.renderMainHand) {
-            // The weapon is really being drawn now, so an armed draw clip starts on this frame - the main hand is the one the
-            // handoff owns.
-            if (main.getItem() instanceof WeaponItem) {
-                WeaponHandoffManager.instance().onWeaponRendered(
-                        VisualWeapons.instance().drawnIdentity(InteractionHand.MAIN_HAND));
+        // From here to the end of the method the first-person weapon is really being walked, so this is where an optic may
+        // lift its aperture ring out of its own pass and into the foreground one. The sink is closed in a finally: a walk
+        // that throws must not leave it open for the next frame.
+        com.arg_studios.arg_weaponry.attachment.client.render.ForegroundRingPass.begin();
+        try {
+            if (selection.renderMainHand) {
+                // The weapon is really being drawn now, so an armed draw clip starts on this frame - the main hand is the one
+                // the handoff owns.
+                if (main.getItem() instanceof WeaponItem) {
+                    WeaponHandoffManager.instance().onWeaponRendered(
+                            VisualWeapons.instance().drawnIdentity(InteractionHand.MAIN_HAND));
+                }
+                submitHand(InteractionHand.MAIN_HAND, main, poseStack, collector, lightCoords, armRig, cameraState);
             }
-            submitHand(InteractionHand.MAIN_HAND, main, poseStack, collector, lightCoords, armRig, cameraState);
-        }
-        if (selection.renderOffHand) {
-            submitHand(InteractionHand.OFF_HAND, off, poseStack, collector, lightCoords, armRig, cameraState);
+            if (selection.renderOffHand) {
+                submitHand(InteractionHand.OFF_HAND, off, poseStack, collector, lightCoords, armRig, cameraState);
+            }
+        } finally {
+            com.arg_studios.arg_weaponry.attachment.client.render.ForegroundRingPass.end();
         }
     }
 
@@ -340,9 +351,32 @@ public final class FirstPersonWeaponPass {
         // current and closing a development pose does not jump.
         WeaponPose gameplayPose = FirstPersonVisualWeapons.poseFor(hand, cameraState.cameraEntityPartialTicks);
 
-        WeaponPose pose = DevelopmentAnimationPlayback.currentPose();
-        if (pose == null) {
-            pose = gameplayPose;
+        // [Attachment hook] While the attachment screen is open it owns this hand's pose: the screen's start/loop/end
+        // clips are authored content, and preferring their pose here is the whole integration. The gameplay controller
+        // above keeps advancing, so closing the screen returns to a current pose instead of a stale one.
+        // The authored gameplay pose is passed as the fade target: when the closing screen clip finishes, the arm is eased back
+        // into the pose the gameplay controller is drawing instead of being cut to it. It is the authored pose, not the
+        // composed one, because the blend happens before the single grip composition below.
+        WeaponPose attachmentScreenPose = com.arg_studios.arg_weaponry.attachment.client.animation
+                .AttachmentScreenVisuals.poseFor(hand, weaponItem, cameraState.cameraEntityPartialTicks,
+                        FirstPersonVisualWeapons.rawPoseFor(hand, cameraState.cameraEntityPartialTicks));
+        WeaponPose pose;
+        if (attachmentScreenPose != null) {
+            // The screen clip is an authored arm animation like any other: it is composed over the installed attachment's
+            // locator base, with the *screen* clip's tracks, not the gameplay clip's. Drawing it raw (the old behaviour) put
+            // the hand on the weapon's modelled grip instead of the attachment grip and made opening/closing the screen jump
+            // between the two absolute poses.
+            pose = FirstPersonVisualWeapons.composeScreenPose(hand, attachmentScreenPose,
+                    com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals
+                            .influence(cameraState.cameraEntityPartialTicks));
+            if (pose == null) {
+                pose = attachmentScreenPose;
+            }
+        } else {
+            pose = DevelopmentAnimationPlayback.currentPose();
+            if (pose == null) {
+                pose = gameplayPose;
+            }
         }
         // ADS constraint: only the gameplay pose of the aiming main hand, and only when the weapon declares the feature.
         // Development playback deliberately stays raw.
@@ -367,7 +401,7 @@ public final class FirstPersonWeaponPass {
             // so the direction the weapon recoils along is by construction the direction the weapon is actually drawn
             // with - including the ADS blend.
             org.joml.Matrix4f placement =
-                    aimingPlacement(hand, weaponItem, cameraState.cameraEntityPartialTicks);
+                    aimingPlacement(hand, weaponItem, stack, cameraState.cameraEntityPartialTicks);
             if (placement == null) {
                 WeaponModel model = WeaponAiming.modelFor(weaponItem);
                 placement = model == null ? null
@@ -389,31 +423,42 @@ public final class FirstPersonWeaponPass {
             // recoil instead of replacing any of them.
             WeaponSway.apply(poseStack, hand, weaponItem, cameraState.cameraEntityPartialTicks);
 
-            // Aim-down-sights: the ordinary placement and the weapon's own aiming_view placement, blended by the eased
-            // transition progress. Both come from the model geometry, so no sight offset is invented here, and the blended
-            // matrix replaces the single placement the renderer would apply - nothing is applied twice.
+            // Aim-down-sights: the ordinary placement and the aiming placement, blended by the eased transition progress.
+            // The aiming placement is resolved by aimingPlacement(...) - an installed optic's 'scope_view' when one exists,
+            // the weapon's own 'aiming_view' otherwise - so both come from model geometry, no sight offset is invented
+            // here, and the blended matrix replaces the single placement the renderer would apply.
+            // The same eased progress is what fades a scope mask in and drives its optical parallax: the mask belongs to
+            // the moment the eye is behind the optic, so it must not hang on the lens while the weapon is at the hip.
+            // Only the main hand can aim, so the other hand is always reported as not aiming.
+            float scopeAimProgress = hand == InteractionHand.MAIN_HAND
+                    ? WeaponAiming.easedProgress(cameraState.cameraEntityPartialTicks) : 0.0F;
             // The muzzle flash of this hand, if a shot was accepted a few milliseconds ago: it is resolved here because
             // this is where the hand is known, so the renderer never has to inspect the player.
             WeaponRenderer.submitFirstPerson(weaponItem, poseStack, collector, lightCoords, pose, armRig, placement,
-                    MuzzleFlash.activeFor(hand, weaponItem));
+                    MuzzleFlash.activeFor(hand, weaponItem), AttachmentStorage.tree(stack), scopeAimProgress);
         } finally {
             poseStack.popPose();
         }
     }
 
     /**
-     * Resolves the placement of one hand: the ordinary anchor, or the blend towards {@code aiming_view} while aiming.
+     * Resolves the placement of one hand: the ordinary anchor, or the blend towards the aiming anchor while aiming.
      *
-     * <p>Only the main hand can aim, and only when the weapon both enables aiming and actually has the bone; every other
-     * case returns {@code null}, which makes the renderer use the weapon's own {@code default_view} anchor exactly as
-     * before.</p>
+     * <p>Only the main hand can aim, and only when the weapon offers an aiming anchor. That anchor is resolved
+     * dynamically: an installed attachment whose model declares {@code scope_view} supplies its own placement, and
+     * otherwise the weapon's author {@code aiming_view} is used, exactly as before. Both are placements of the same kind,
+     * so the blend below cannot tell them apart and the iron-sight transform is never applied while an optic's view is
+     * active. Every other case returns {@code null}, which makes the renderer use the weapon's own {@code default_view}
+     * anchor.</p>
      *
      * @param hand        the hand being rendered
      * @param weaponItem  the weapon held there
+     * @param stack       the exact stack held there, the source of the installed attachment tree
      * @param partialTick the fraction of a client tick elapsed
      * @return the placement to apply, or {@code null} for the ordinary anchor
      */
-    private static org.joml.Matrix4f aimingPlacement(InteractionHand hand, WeaponItem weaponItem, float partialTick) {
+    private static org.joml.Matrix4f aimingPlacement(InteractionHand hand, WeaponItem weaponItem, ItemStack stack,
+                                                     float partialTick) {
         if (hand != InteractionHand.MAIN_HAND) {
             return null;
         }
@@ -422,12 +467,20 @@ public final class FirstPersonWeaponPass {
             return null;
         }
         WeaponModel model = WeaponAiming.modelFor(weaponItem);
-        if (!WeaponAiming.hasAimingBone(model)) {
+        if (model == null) {
             return null;
         }
-        return ViewPlacement.blend(
-                ViewPlacement.placement(model, ModelBoneNames.DEFAULT_VIEW),
-                ViewPlacement.placement(model, ModelBoneNames.AIMING_VIEW),
-                progress);
+        AttachmentTree tree = AttachmentStorage.tree(stack);
+        org.joml.Matrix4f aiming = AttachmentViewAnchors.scopeViewPlacement(weaponItem, model, tree);
+        if (aiming == null) {
+            if (!WeaponAiming.hasAimingBone(model)) {
+                return null;
+            }
+            aiming = ViewPlacement.placement(model, ModelBoneNames.AIMING_VIEW);
+        }
+        // The aiming anchor alone places the eye on the sight line. The ads_offset bone is retention data for the ADS
+        // constraint, never a placement transform: the eye sits only a fraction of a unit behind the sight, so even a
+        // sub-unit data value would shove the weapon (and its optic) off the crosshair in ADS.
+        return ViewPlacement.blend(ViewPlacement.placement(model, ModelBoneNames.DEFAULT_VIEW), aiming, progress);
     }
 }

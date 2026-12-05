@@ -4,6 +4,8 @@ import java.util.List;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.client.audio.WeaponActionSounds;
+import com.arg_studios.arg_weaponry.client.input.ClientReloadSequence;
+import com.arg_studios.arg_weaponry.client.input.WeaponInspectInput;
 import com.arg_studios.arg_weaponry.weapon.equip.EquipAnimationResolver;
 import com.arg_studios.arg_weaponry.weapon.equip.FirstDrawFlag;
 import com.arg_studios.arg_weaponry.weapon.equip.FirstDrawGuard;
@@ -147,6 +149,37 @@ public final class ClientHandoffVisuals implements HandoffVisuals {
         if (weapon != null) {
             weapon.finishEquip();
         }
+    }
+
+    /**
+     * Cancels the inspection or the reload the drawn weapon is playing, on the transition that takes it out of the hand.
+     *
+     * <p>Four things belong to the outgoing weapon and must not survive the switch:</p>
+     * <ol>
+     *     <li>the clip, released through the weapon's own animator (it hands the pose back and clears its action flags);</li>
+     *     <li>the staged reload sequence, which would otherwise keep starting the reload's remaining clips - on whatever
+     *     weapon the hand holds by then;</li>
+     *     <li>the accepted inspection session, which is keyed on the <em>hand</em> and would keep the newly selected item
+     *     treated as inspecting (no aiming) until its own timer ran out;</li>
+     *     <li>the two looping action sounds, which would ring out over the new item.</li>
+     * </ol>
+     *
+     * @return {@code true} when an inspection or a reload was running and has been cancelled
+     */
+    @Override
+    public boolean cancelAction() {
+        VisualWeapon weapon = VisualWeapons.instance().drawn(hand);
+        if (weapon == null) {
+            return false;
+        }
+        boolean cancelled = weapon.cancelAction();
+        if (cancelled) {
+            ClientReloadSequence.cancel(hand);
+            WeaponInspectInput.cancelActive();
+            WeaponActionSounds.stopInspection(hand);
+            WeaponActionSounds.stopReload(hand);
+        }
+        return cancelled;
     }
 
     /**

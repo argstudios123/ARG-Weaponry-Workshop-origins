@@ -51,6 +51,10 @@ public class ArgWeaponryNeoForge {
             ArgWeaponry.registerComponents();
         } else if (Registries.ITEM.equals(event.getRegistryKey())) {
             ArgWeaponry.registerItems();
+        } else if (Registries.PARTICLE_TYPE.equals(event.getRegistryKey())) {
+            // The effect documents were parsed during init(), so the referenced identifiers are known here, before the
+            // particle registry closes.
+            ArgWeaponry.registerParticleTypes();
         } else if (Registries.CREATIVE_MODE_TAB.equals(event.getRegistryKey())) {
             ArgWeaponry.registerTabs();
         }

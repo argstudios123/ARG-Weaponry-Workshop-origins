@@ -1,25 +1,28 @@
 {
-  "name": "aw_axmc_sniper_scope",
-  "type": "Attachment",
-  "category": "scope",
-
-  "groups": [
-    "snipers_sights",
-    "argos_sniper_scopes"
+  "attachment_name": "dmr_default_scope",
+  "attachment_id": "arg_pack:dmr_default_scope",
+  "type": "attachment",
+  "attachment_category": "scope", // This is just default , you can name your own categories
+  "attachment_tag_groups": [
+    "arg_scope_default"
   ],
-
-  "features": [
+  "display": "arg_pack:attachments/scopes/dmr_default_scope",
+  "advanced_features": [
     {
-      "type": "Aiming",
-      "zoom": 0.8
+      "feature_type": "scope_zooming",
+      "zooming_levels": [ // This are the levels of how many times players can zoom in and out of a scope instead of tied to single scope level
+        1,  // 1x scope zoom
+        4,  // 4x scope Zoom
+        8   // 8x scope zoom
+      ]
     },
     {
-      "type": "PIP",
-      "maskTexture": "textures/gui/aw_axmc_sniper_scope_mask.png",
-      "overlayTexture": "textures/gui/aw_axmc_sniper_scope_pip.png",
-      "zoom": 0.7,
-      "parallax": true,
-      "altZoom": 0.8
+      "feature_type": "scope_view",
+      "scope_overlay_texture": "textures/gui/crosshairs/scope_crosshairs/default_scope_reticle.png",
+      "overlay_bone" : "scope_overlay",
+      "aperture_bone": "scope_aperture", // Must add this or else you wont be seeing through the scope
+      "aperture_ring_bone": "scope_aperture_ring",
+      "parallax": true
     }
   ]
 }

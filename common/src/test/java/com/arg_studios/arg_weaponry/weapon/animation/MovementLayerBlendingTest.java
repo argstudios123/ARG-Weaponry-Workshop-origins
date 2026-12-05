@@ -66,8 +66,9 @@ class MovementLayerBlendingTest {
     void aDirectionChangeDoesNotRestartTheDestinationClip() {
         MovementLayer layer = phaseLayer();
 
-        // Walk forward long enough that the shared phase is well past the start of the cycle.
-        for (int tick = 0; tick < 12; tick++) {
+        // Walk forward long enough that the shared phase is well past the start of the cycle, but not so far that a slightly
+        // faster authored walk rate (MovementLayer.WALK_PLAYBACK_RATE) would wrap the 0.8 s clip before the strafe samples it.
+        for (int tick = 0; tick < 8; tick++) {
             layer.update(new MovementState(1.0, 0.0, false), TICK);
         }
         double phaseBefore = layer.walkPhase();
@@ -133,7 +134,7 @@ class MovementLayerBlendingTest {
 
         // The phase resets when the next walk *starts*, which is when the reset is observable and when it matters.
         layer.update(new MovementState(1.0, 0.0, false), TICK);
-        assertTrue(layer.walkPhase() <= TICK,
+        assertTrue(layer.walkPhase() <= TICK * MovementLayer.WALK_PLAYBACK_RATE + 1.0E-9,
                 "a new walk starts from the authored first frame, advanced by the tick it started on");
     }
 
@@ -319,7 +320,7 @@ class MovementLayerBlendingTest {
             jumped.update(walking, TICK);
         }
 
-        assertEquals(settled.walkPhase() - 6 * TICK, jumped.walkPhase(), 1.0E-9,
+        assertEquals(settled.walkPhase() - 6 * TICK * MovementLayer.WALK_PLAYBACK_RATE, jumped.walkPhase(), 1.0E-9,
                 "the jump freezes the cycle for exactly the airborne ticks and nothing else");
     }
 

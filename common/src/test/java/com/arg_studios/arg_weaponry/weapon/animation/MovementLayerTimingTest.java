@@ -11,6 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
+import com.arg_studios.arg_weaponry.weapon.animation.AnimationBlendSettings;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 
 /**
@@ -33,6 +34,10 @@ class MovementLayerTimingTest {
     /** Ten model units per second of clip time: {@code y} is the clip's own time, scaled by ten. */
     private static final double UNITS_PER_SECOND = 10.0;
 
+    /** How much of the sprint pose the running clip owns; the rest is the directional walk it is mixed with. */
+    private static final double MOVEMENT_SHARE = AnimationBlendSettings.WALKING_WITH_SPRINTING
+            ? 1.0 - MovementLayer.RUN_STATE_WALK_SHARE : 1.0;
+
     @Test
     void theFramesInsideATickAdvanceAsFarAsTheTickBoundaryDoes() {
         assertUniformFrames(0.5);
@@ -53,7 +58,7 @@ class MovementLayerTimingTest {
         }
 
         assertEquals(LocomotionState.WALKING_RIGHT, layer.state());
-        assertEquals(before + 3 * UNITS_PER_SECOND * TICK, rootY(layer, 0.0), 1.0E-6,
+        assertEquals(before + 3 * UNITS_PER_SECOND * TICK * MovementLayer.WALK_PLAYBACK_RATE, rootY(layer, 0.0), 1.0E-6,
                 "the shared phase kept running through the direction change; a cross-fade between two samples of the "
                         + "same controller would have frozen it for two ticks and then caught up");
     }
@@ -71,7 +76,7 @@ class MovementLayerTimingTest {
         }
 
         assertEquals(LocomotionState.WALKING_AIMING, layer.state());
-        assertEquals(before + 3 * UNITS_PER_SECOND * TICK, rootY(layer, 0.0), 1.0E-6,
+        assertEquals(before + 3 * UNITS_PER_SECOND * TICK * MovementLayer.WALK_PLAYBACK_RATE, rootY(layer, 0.0), 1.0E-6,
                 "the pack authors no walk_aiming clip, so the aiming walk samples the very same blend and must not fade "
                         + "into itself");
     }
@@ -119,7 +124,9 @@ class MovementLayerTimingTest {
         layer.update(sprinting(1.0), TICK);
         assertEquals(LocomotionState.RUNNING, layer.state());
         assertEquals(runTimeAtTakeOff + TICK, layer.runTime(), 1.0E-9, "the landing resumes exactly that phase");
-        assertEquals(takeOff + UNITS_PER_SECOND * TICK, rootY(layer, 0.0), 1.0E-6,
+        // Only the running clip's share of the pose advances: the directional walk that is mixed into the sprint is sampled
+        // at the phase the player left the ground with, so it is a held direction offset and not extra motion.
+        assertEquals(takeOff + MOVEMENT_SHARE * UNITS_PER_SECOND * TICK, rootY(layer, 0.0), 1.0E-6,
                 "so the first grounded frame continues the airborne pose instead of snapping to a new one");
     }
 
@@ -166,7 +173,7 @@ class MovementLayerTimingTest {
             layer.update(walking, TICK);
         }
 
-        double expected = UNITS_PER_SECOND * rate * TICK / FRAMES_PER_TICK;
+        double expected = UNITS_PER_SECOND * rate * MovementLayer.WALK_PLAYBACK_RATE * TICK / FRAMES_PER_TICK;
         assertTrue(expected > 0.0);
         for (int index = 1; index < frames.size(); index++) {
             double step = frames.get(index) - frames.get(index - 1);
@@ -247,4 +254,5 @@ class MovementLayerTimingTest {
                 Keyframe.plain(0.0, new Vec3(x, 0.0F, 0.0F)),
                 Keyframe.plain(length, new Vec3(x, endY, 0.0F))));
     }
+
 }

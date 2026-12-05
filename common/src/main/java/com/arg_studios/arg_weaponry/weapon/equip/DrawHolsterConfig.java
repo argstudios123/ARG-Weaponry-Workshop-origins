@@ -11,39 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * The global draw/holster toggles, read from an optional file in the game directory.
- *
- * <p>The project has no configuration library, so this follows the lightest convention that fits: one optional JSON
- * document at {@code <gameDir>/arg_weaponry/draw_holster.json}, read once per process, with the documented defaults when
- * it is absent or unreadable. Nothing is ever written: a server operator or player who wants different behaviour creates
- * the file, and a missing file is not an error.</p>
- *
- * <pre>
- *   {
- *     "enableDrawHolster": true,
- *     "holsterSwitchDelay": true,
- *     "holsterSkipBelowDrawProgress": 0.0,
- *     "handoffEnabled": true
- *   }
- * </pre>
- *
- * <ul>
- *   <li>{@code enableDrawHolster} - master switch. When it is {@code false} no hook does anything and every weapon keeps
- *   today's behaviour, including its current draw/holster sounds.</li>
- *   <li>{@code holsterSwitchDelay} - when {@code false}, hotbar switches are never intercepted (the vanilla instant switch
- *   stays), but draw clips still play.</li>
- *   <li>{@code holsterSkipBelowDrawProgress} - optional, {@code 0.0} by default, which disables it. When set to a value in
- *   {@code (0, 1]}, switching away during a draw whose progress is below that share skips the holster and switches
- *   immediately.</li>
- *   <li>{@code handoffEnabled} - when {@code true} (the default) the delegated handoff subsystem keeps the outgoing weapon
- *   visible for its holster clip and starts the incoming weapon's draw at the handoff boundary. When {@code false} the
- *   subsystem is inert: no switch is deferred, no holster plays, and every weapon behaves like a plain vanilla item.</li>
- * </ul>
- *
- * <p>{@link #parse(String)} is pure and is what the tests drive; {@link #get()} performs the one file read, lazily, so the
- * class never touches the file system for a caller that only wants the defaults.</p>
- */
+
 public final class DrawHolsterConfig {
 
     /** Folder inside the game directory that already holds the installed content packs. */
@@ -58,18 +26,6 @@ public final class DrawHolsterConfig {
     private DrawHolsterConfig() {
     }
 
-    /**
-     * The resolved toggles.
-     *
-     * @param enableDrawHolster             the master switch
-     * @param holsterSwitchDelay            whether a hotbar switch waits for the holster clip
-     * @param holsterSkipBelowDrawProgress  draw progress below which a switch skips the holster, in {@code [0, 1]}; {@code 0}
-     *                                      disables the rule
-     * @param handoffEnabled                whether the handoff subsystem keeps the outgoing weapon visible for its holster
-     * @param blockGunsInOffhand            whether a weapon of this mod may never occupy the offhand; see
-     *                                      {@code OffhandRestriction}. Turning it off restores vanilla swapping for every
-     *                                      weapon, which is what a future dual-wield implementation would build on
-     */
     public record Settings(boolean enableDrawHolster, boolean holsterSwitchDelay,
                            double holsterSkipBelowDrawProgress, boolean handoffEnabled,
                            boolean blockGunsInOffhand) {

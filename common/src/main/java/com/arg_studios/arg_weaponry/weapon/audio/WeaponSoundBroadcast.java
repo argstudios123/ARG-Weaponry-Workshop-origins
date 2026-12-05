@@ -1,11 +1,14 @@
 package com.arg_studios.arg_weaponry.weapon.audio;
 
 import com.arg_studios.arg_weaponry.Constants;
+import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+
+import java.util.Set;
 
 /**
  * Server-side broadcast of the weapon sounds other players are meant to hear.
@@ -30,20 +33,27 @@ public final class WeaponSoundBroadcast {
     /**
      * Plays the weapon's firing sound to every player except the shooter.
      *
+     * <p>The sound is resolved by {@link FiringSoundSelection} from the same inputs the shooter's own client uses - the
+     * weapon definition, the fitted attachments' effective muzzle profile and their groups - so both sides play the same
+     * take, and a suppressed shot can never be broadcast alongside the normal one.</p>
+     *
      * @param shooter    the player who fired
      * @param definition the weapon definition of the fired weapon
+     * @param profile    the effective muzzle profile of the fired weapon, may be {@code null}
+     * @param groups     the groups of the attachments fitted to the fired weapon, may be {@code null}
      * @return {@code true} when a sound was broadcast
      */
-    public static boolean shot(ServerPlayer shooter, WeaponDefinition definition) {
+    public static boolean shot(ServerPlayer shooter, WeaponDefinition definition, MuzzleProfile profile,
+                               Set<String> groups) {
         if (shooter == null || definition == null) {
             return false;
         }
-        WeaponSoundKey key = WeaponSounds.firingKey(definition.sounds(), false);
-        WeaponSoundSet set = definition.soundSet(key);
-        if (set == null) {
+        FiringSoundSelection.Selection selection = FiringSoundSelection.select(definition, profile, groups);
+        if (selection == null) {
             // Documented: no firing entry means the weapon is silent for everyone, never a substitute.
             return false;
         }
+        WeaponSoundSet set = selection.set();
         // One variant per shot, chosen from the same shuffle bag and with the same arithmetic the shooter's own client
         // uses, so every other player hears the identical take at the identical pitch and volume. The jitter is applied
         // here, on the authoritative side, rather than per listener: two players standing next to each other must hear the

@@ -19,12 +19,13 @@
     "client.FontManagerMixin",
     "client.GameRendererFirstPersonMixin",
     "client.GameRendererFirstPersonProjectionMixin",
+    "client.HudAttachmentScreenMixin",
     "client.HudCrosshairMixin",
+    "client.HudDynamicCrosshairMixin",
     "client.HudWeaponHudMixin",
     "client.LocalPlayerSprintAimMixin",
     "client.MinecraftAttackMixin",
     "client.GuiGraphicsExtractorMixin",
-    "client.GuiRendererMixin",
     "client.GlyphRenderStateMixin",
     "client.GlyphStitcherMixin",
     "client.ModelManagerMixin",
@@ -33,7 +34,8 @@
     "client.EquipScrollMixin",
     "client.EquipHotbarKeyMixin",
     "client.OffhandSwapMixin",
-    "client.RenderTypeInvoker"
+    "client.RenderTypeInvoker",
+    "client.RenderTypeAccessor"
   ],
   "server": [],
   "injectors": {

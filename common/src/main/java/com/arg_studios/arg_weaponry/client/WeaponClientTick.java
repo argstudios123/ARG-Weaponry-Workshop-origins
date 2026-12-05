@@ -11,31 +11,7 @@ import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreview;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/**
- * The single client-tick entry point of the mod's per-frame systems.
- *
- * <h2>Why one entry point</h2>
- * <p>Both loaders call exactly this method from their client tick. Combat and view features therefore cannot drift apart,
- * and a feature cannot be forgotten on one loader: Fabric and NeoForge run the same code in the same order.</p>
- *
- * <h2>What runs, and in which order</h2>
- * <ol>
- *   <li>the held weapons' animation timelines - the owner of playback time, which is what lets a reload or an inspection
- *   keep running while the first-person renderer is not drawing,</li>
- *   <li>the staged clips of an accepted reload - each clip starts at the moment the server planned, so a shell-by-shell
- *   reload animates stage by stage. It runs after the timelines so a clip that just expired is released first and the
- *   next stage starts on a clean controller instead of being swallowed by the same-clip no-op,</li>
- *   <li>the camera-bone transform, evaluated from the pose just advanced so the level camera and the view model share one
- *   frame,</li>
- *   <li>the aim-down-sights transition,</li>
- *   <li>recoil recovery,</li>
- *   <li>the fire key's press, hold and release edges,</li>
- *   <li>cleanup when the player dies or leaves.</li>
- * </ol>
- *
- * <p>Nothing here draws, and nothing here sends a packet on its own account: firing requests still go through the 10Q
- * trigger protocol, reload and inspection through their own server-authoritative requests.</p>
- */
+
 public final class WeaponClientTick {
 
     private static long lastTickNanos;
@@ -46,12 +22,10 @@ public final class WeaponClientTick {
     private WeaponClientTick() {
     }
 
-    /**
-     * Runs one client tick of every weapon view and input system.
-     *
-     * @param minecraft the client, may be {@code null}
-     */
+
     public static void tick(Minecraft minecraft) {
+        // One movement projection per tick: the gameplay controllers and the attachment screen both consume it.
+        com.arg_studios.arg_weaponry.client.animation.PlayerLocomotion.beginTick();
         double delta = elapsed();
         LocalPlayer player = minecraft == null ? null : minecraft.player;
         if (player == null) {
@@ -77,8 +51,13 @@ public final class WeaponClientTick {
         // Bullet-hole decals expire, follow block removals and are dropped when the global switch is turned off. The same
         // shared tick runs on both loaders.
         com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleClient.tick(minecraft);
+        // Bullet trails lose their streaks on their own lifetime; they belong to the same shared client tick.
+        com.arg_studios.arg_weaponry.client.bullettrails.BulletTrails.tick(minecraft);
 
         WeaponViewControllers.instance().tickHeldWeapons();
+        // [Attachment hook] The attachment screen's authored clips advance on the same shared client tick; the reset
+        // below is the existing world-unload hook, so nothing outlives the world.
+        com.arg_studios.arg_weaponry.attachment.client.AttachmentClient.clientTick(minecraft, delta);
         RecoilPreview.instance().clientTick();
         com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor.instance().tick(minecraft);
         ClientReloadSequence.tick();
@@ -88,11 +67,11 @@ public final class WeaponClientTick {
         WeaponFireKey.handleQueuedPresses();
         WeaponFireKey.handleHeld();
         WeaponFireKey.handleReleased();
+        // Development-only: inert unless -Darg_weaponry.grip_verify=true.
+        com.arg_studios.arg_weaponry.client.dev.GripVerifyHarness.tick(minecraft);
     }
 
-    /**
-     * Clears every client-side weapon system; called when leaving a world or a server.
-     */
+
     public static void reset() {
         lastTickNanos = 0L;
         lastCameraType = null;
@@ -102,11 +81,13 @@ public final class WeaponClientTick {
         ActionSoundHandles.reset();
         FirstPersonCamera.clear();
         com.arg_studios.arg_weaponry.client.bulletholes.BulletHoleClient.reset();
+        com.arg_studios.arg_weaponry.client.bullettrails.BulletTrails.reset();
+        // [Attachment hook] Nothing client-side may outlive the world: the screen pose, the preview ghost, the request
+        // sequence and the attachment render caches.
+        com.arg_studios.arg_weaponry.attachment.client.AttachmentClient.reset();
     }
 
-    /**
-     * @return the seconds elapsed since the previous tick, defaulting to one tick when there is no previous sample
-     */
+
     private static double elapsed() {
         long now = System.nanoTime();
         long previous = lastTickNanos;

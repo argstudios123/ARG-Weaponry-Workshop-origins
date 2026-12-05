@@ -185,7 +185,8 @@ public final class BundledPackInstaller {
         }
 
         if (!bundledChanged) {
-            Constants.LOG.debug("[ARG] Installed content pack '{}' is up to date", DEFAULT_PACK_ID);
+            Constants.LOG.info("[ARG] Installed content pack '{}' is up to date (version {}, bundled fingerprint {})",
+                    DEFAULT_PACK_ID, current.bundledVersion(), bundledHash);
             return;
         }
 

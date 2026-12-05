@@ -85,6 +85,93 @@ public final class WeaponPoseLayers {
     }
 
     /**
+     * Adds one pose's <em>movement</em> on top of another, measured against that pose's own reference frame.
+     *
+     * <p>This is the underlying-layer composition: the layer is authored as absolute keyframes for the rig, so the motion it
+     * contributes is the transform from its reference sample to the sample it evaluates to now. The rotation is the
+     * reference-relative quaternion ({@link WeaponPoseBlend#relative}), scaled along the shortest arc and composed
+     * <em>after</em> the base rotation ({@link WeaponPoseBlend#compose}), so the base keeps its authored transform and the
+     * layer's motion rides on top without an Euler sum. Position is an additive offset in parent space.</p>
+     *
+     * <p>A channel the base pose does not animate is filled with the layer's own value blended from its reference, which is
+     * what lets an underlying layer reach bones the active animation never keys. Scale is never taken from the layer where the
+     * base has the bone, exactly like {@link #overlay}.</p>
+     *
+     * @param base      the pose the active animation produced, may be {@code null}
+     * @param layer     the underlying pose to add, may be {@code null}
+     * @param reference the layer's own reference sample (its rest frame), may be {@code null} for the identity
+     * @param weight    how much of the layer's movement to add, clamped to {@code [0, 1]}
+     * @return the composed pose; exactly {@code base} when nothing can be added
+     */
+    public static WeaponPose additively(WeaponPose base, WeaponPose layer, WeaponPose reference, float weight) {
+        float clamped = Float.isFinite(weight) ? Math.max(0.0F, Math.min(1.0F, weight)) : 0.0F;
+        if (layer == null || layer.isEmpty() || clamped <= 0.0F) {
+            return base;
+        }
+        WeaponPose source = base == null ? WeaponPose.NONE : base;
+        Map<String, SampledBone> bones = new LinkedHashMap<>(source.bones());
+        boolean applied = false;
+        for (Map.Entry<String, SampledBone> entry : layer.bones().entrySet()) {
+            SampledBone layerBone = entry.getValue();
+            Vec3 layerRotation = layerBone.rotation();
+            Vec3 layerPosition = layerBone.position();
+            if (layerRotation == null && layerPosition == null) {
+                continue;
+            }
+            SampledBone referenceBone = reference == null ? null : reference.bone(entry.getKey());
+            Vec3 referenceRotation = referenceBone == null ? null : referenceBone.rotation();
+            Vec3 referencePosition = referenceBone == null ? null : referenceBone.position();
+            SampledBone baseBone = source.bone(entry.getKey());
+            Vec3 baseRotation = baseBone == null ? null : baseBone.rotation();
+            Vec3 basePosition = baseBone == null ? null : baseBone.position();
+            Vec3 rotation;
+            if (layerRotation == null) {
+                rotation = baseRotation;
+            } else if (baseRotation == null) {
+                // Nothing to ride on: the channel is filled from the layer's own reference.
+                rotation = WeaponPoseBlend.blendRotation(referenceRotation, layerRotation, clamped);
+            } else {
+                Vec3 delta = WeaponPoseBlend.scaleDelta(
+                        WeaponPoseBlend.relative(referenceRotation, layerRotation), clamped);
+                rotation = WeaponPoseBlend.compose(baseRotation, delta);
+            }
+            Vec3 position;
+            if (layerPosition == null) {
+                position = basePosition;
+            } else if (basePosition == null) {
+                Vec3 referenceAt = referencePosition == null ? Vec3.ZERO : referencePosition;
+                position = new Vec3(referenceAt.x() + (layerPosition.x() - referenceAt.x()) * clamped,
+                        referenceAt.y() + (layerPosition.y() - referenceAt.y()) * clamped,
+                        referenceAt.z() + (layerPosition.z() - referenceAt.z()) * clamped);
+            } else {
+                Vec3 delta = positionDelta(referencePosition, layerPosition);
+                position = new Vec3(basePosition.x() + delta.x() * clamped,
+                        basePosition.y() + delta.y() * clamped,
+                        basePosition.z() + delta.z() * clamped);
+            }
+            bones.put(entry.getKey(), new SampledBone(entry.getKey(), rotation, position,
+                    baseBone == null ? layerBone.scale() : baseBone.scale()));
+            applied = true;
+        }
+        if (!applied) {
+            return source;
+        }
+        return new WeaponPose(source.animationName(), source.timeSeconds(), bones, source.issues());
+    }
+
+    /**
+     * @param reference the layer's reference position, may be {@code null} for the identity offset
+     * @param animated  the layer's evaluated position, never {@code null}
+     * @return the additive movement from the reference to the evaluated position
+     */
+    private static Vec3 positionDelta(Vec3 reference, Vec3 animated) {
+        if (reference == null) {
+            return animated;
+        }
+        return new Vec3(animated.x() - reference.x(), animated.y() - reference.y(), animated.z() - reference.z());
+    }
+
+    /**
      * Composes the walking movement into a firing pose.
      *
      * <p>The firing clip owns the pose, so its recoil, bolt, hands, camera and ADS transform stay as authored. The walking
@@ -297,5 +384,60 @@ public final class WeaponPoseLayers {
                 base.x() + (layer.x() - base.x()) * weight,
                 base.y() + (layer.y() - base.y()) * weight,
                 base.z() + (layer.z() - base.z()) * weight);
+    }
+
+    /**
+     * Applies a procedural layer with one weight per bone and channel.
+     *
+     * <p>This is {@link #overlay(WeaponPose, WeaponPose, float)} with the single weight replaced by a lookup, which is what
+     * lets a layer keep a bone an animation does not touch while yielding one it does - and what lets a channel the animation
+     * keys keep the animation's value while the other channels of the same bone still take the layer's.</p>
+     *
+     * @param base    the pose the animation system produced, may be {@code null}
+     * @param layer   the procedural pose, may be {@code null}
+     * @param weights the weight of every bone and channel, may be {@code null}
+     * @return the composed pose, exactly {@code base} when the layer contributes nothing
+     */
+    public static WeaponPose overlay(WeaponPose base, WeaponPose layer, ProceduralBlendBank.Weights weights) {
+        if (layer == null || layer.isEmpty() || weights == null || weights.isEmpty()) {
+            return base;
+        }
+        WeaponPose source = base == null ? WeaponPose.NONE : base;
+        Map<String, SampledBone> bones = new LinkedHashMap<>(source.bones());
+        boolean applied = false;
+        for (Map.Entry<String, SampledBone> entry : layer.bones().entrySet()) {
+            String name = entry.getKey();
+            SampledBone layerBone = entry.getValue();
+            SampledBone baseBone = source.bone(name);
+            Vec3 baseRotation = baseBone == null ? null : baseBone.rotation();
+            Vec3 basePosition = baseBone == null ? null : baseBone.position();
+            Vec3 baseScale = baseBone == null ? null : baseBone.scale();
+            float positionWeight = weights.weight(name, ChannelKind.POSITION);
+            float rotationWeight = weights.weight(name, ChannelKind.ROTATION);
+            float scaleWeight = weights.weight(name, ChannelKind.SCALE);
+            if (positionWeight <= 0.0F && rotationWeight <= 0.0F && scaleWeight <= 0.0F) {
+                continue;
+            }
+            bones.put(name, new SampledBone(name,
+                    layerBone.rotation() == null || rotationWeight <= 0.0F ? baseRotation
+                            : WeaponPoseBlend.blendRotation(baseRotation, layerBone.rotation(), rotationWeight),
+                    layerBone.position() == null || positionWeight <= 0.0F ? basePosition
+                            : blendOffset(basePosition, layerBone.position(), positionWeight),
+                    layerBone.scale() == null || scaleWeight <= 0.0F ? baseScale
+                            : blendPerAxis(baseScale, layerBone.scale(), scaleWeight)));
+            applied = true;
+        }
+        if (!applied) {
+            return source;
+        }
+        return new WeaponPose(source.animationName(), source.timeSeconds(), bones, source.issues());
+    }
+
+    /** Per-axis linear blend of a scale channel; a missing base scales from {@code 1}. */
+    private static Vec3 blendPerAxis(Vec3 from, Vec3 to, float weight) {
+        Vec3 source = from == null ? new Vec3(1.0F, 1.0F, 1.0F) : from;
+        return new Vec3(source.x() + (to.x() - source.x()) * weight,
+                source.y() + (to.y() - source.y()) * weight,
+                source.z() + (to.z() - source.z()) * weight);
     }
 }

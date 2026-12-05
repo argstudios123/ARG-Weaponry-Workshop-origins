@@ -30,6 +30,16 @@ public final class ModelBoneNames {
     /** Anchor for the first-person placement while aiming. */
     public static final String AIMING_VIEW = "aiming_view";
 
+    /**
+     * The bone an attachment model may declare to supply the aiming placement while it is installed.
+     *
+     * <p>It is looked up on the <em>installed attachment's</em> model, not on the weapon, so every optic can position the
+     * aiming view independently: a scope's {@code scope_view} sits where its ocular lens is, a reflex sight's sits behind
+     * its glass. When no installed attachment declares it, the weapon's own {@link #AIMING_VIEW} is used exactly as
+     * before.</p>
+     */
+    public static final String SCOPE_VIEW = "scope_view";
+
     /** Animation target for camera animations; not a placement anchor. */
     public static final String CAMERA = "camera";
 
@@ -122,5 +132,13 @@ public final class ModelBoneNames {
     }
 
     private ModelBoneNames() {
+    }
+
+    /**
+     * @param boneName a bone name
+     * @return whether the bone stands for one of the player's arms, by the same rule the renderer draws them with
+     */
+    public static boolean isArmBone(String boneName) {
+        return armSideOf(boneName) != ArmSide.NONE;
     }
 }

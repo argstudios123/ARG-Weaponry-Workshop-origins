@@ -1,10 +1,14 @@
 package com.arg_studios.arg_weaponry.mixin.client;
 
+import com.arg_studios.arg_weaponry.attachment.client.render.ForegroundRingPass;
 import com.arg_studios.arg_weaponry.client.render.FirstPersonWeaponPass;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import org.spongepowered.asm.mixin.Final;
@@ -56,6 +60,16 @@ public abstract class GameRendererFirstPersonMixin {
     @Final
     private SubmitNodeStorage handAndScreenSubmitNodeStorage;
 
+    /** The target the hand stage draws its colour into; the foreground ring adds itself to that same image. */
+    @Shadow
+    @Final
+    private RenderTarget mainRenderTarget;
+
+    /** The frame's feature dispatcher, which owns the prepared-frame lifecycle the ring pass borrows. */
+    @Shadow
+    @Final
+    private FeatureRenderDispatcher featureRenderDispatcher;
+
     /**
      * Submits the held weapon(s) in camera space.
      *
@@ -73,5 +87,28 @@ public abstract class GameRendererFirstPersonMixin {
     private void argWeaponry$submitFirstPersonWeapon(CameraRenderState cameraState, PlayerRenderState playerState,
                                                      GpuTextureView depthView, CallbackInfo callback) {
         FirstPersonWeaponPass.submit(playerState, cameraState, handAndScreenSubmitNodeStorage);
+    }
+
+    /**
+     * Draws the foreground aperture ring after the hand stage, which is what puts it on top of the optical contents.
+     *
+     * <p>The hand stage has drawn the weapon, the optic and the lens artwork into {@link #mainRenderTarget} by the time
+     * {@code render3dHud} returns, so this is the first moment a ring can be composited over all of them. The ring itself
+     * does not touch that pass's depth buffer: {@link ForegroundRingPass} creates a pass of its own on the same colour
+     * attachment, with a depth texture nothing else writes, which is what lets the ring's front faces hide its own rear
+     * faces while it stays in front of everything else. Nothing is drawn when no optic lifted a ring, so an ordinary frame
+     * pays one boolean here.</p>
+     *
+     * @param cameraState the frame's camera state, unused
+     * @param playerState the frame's player state, unused
+     * @param options     the frame's option state, unused
+     * @param postEffects whether the hand stage rendered into its own target and integrated it, unused
+     * @param callback    the injection callback
+     */
+    @Inject(method = "render3dHud", at = @At("RETURN"))
+    private void argWeaponry$drawForegroundRing(CameraRenderState cameraState, PlayerRenderState playerState,
+                                                OptionsRenderState options, boolean postEffects,
+                                                CallbackInfo callback) {
+        ForegroundRingPass.render(mainRenderTarget, featureRenderDispatcher);
     }
 }

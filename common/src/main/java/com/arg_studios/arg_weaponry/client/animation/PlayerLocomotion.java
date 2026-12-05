@@ -25,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
  *   ({@link LocomotionStabilizer#speedScale});</li>
  *   <li>the ground contact and the vertical velocity, which {@link LocomotionStabilizer} turns into a stable airborne flag -
  *   a step down a single block must not swap the walking pose for the airborne one for one tick;</li>
+ *   <li>whether the player is flying (creative flight, spectator), which is off the ground <em>without</em> a jump behind it;</li>
  *   <li>how long ago the locomotion track was reset, for the reference's startup airborne gate. The track is reset whenever a
  *   weapon action takes the pose over, which is this framework's equivalent of the reference's per-stack reset.</li>
  * </ul>
@@ -44,6 +45,11 @@ public final class PlayerLocomotion {
 
     private static double secondsSinceReset = Double.MAX_VALUE;
 
+    /** The sample of the tick being simulated, so the projection stays one per tick however many subsystems ask for it. */
+    private static MovementState sampledState = MovementState.STILL;
+    private static long sampledTick = Long.MIN_VALUE;
+    private static long tickId;
+
     private PlayerLocomotion() {
     }
 
@@ -55,7 +61,28 @@ public final class PlayerLocomotion {
      * @param actionOwned  whether a weapon action (fire, reload, inspect, draw) currently owns the pose
      * @return the stabilised movement state, never {@code null}
      */
+    /**
+     * Starts a new client tick.
+     *
+     * <p>Calling this once at the top of the client tick is what makes the first {@link #sample} of the tick <em>the</em>
+     * projection: the gameplay controllers and the attachment screen both ask for it, and a second stabilization pass would
+     * advance the grace timers twice and let two consumers disagree by a tick.</p>
+     */
+    public static void beginTick() {
+        tickId++;
+    }
+
     public static MovementState sample(LocalPlayer player, double deltaSeconds, boolean actionOwned) {
+        if (sampledTick == tickId) {
+            return sampledState;
+        }
+        MovementState result = project(player, deltaSeconds, actionOwned);
+        sampledState = result;
+        sampledTick = tickId;
+        return result;
+    }
+
+    private static MovementState project(LocalPlayer player, double deltaSeconds, boolean actionOwned) {
         double delta = Double.isFinite(deltaSeconds) ? Math.max(0.0, Math.min(0.1, deltaSeconds)) : 0.0;
         if (player == null) {
             STABILIZER.reset();
@@ -74,11 +101,15 @@ public final class PlayerLocomotion {
         Vec3 velocity = player.getDeltaMovement();
         double horizontalSpeed = velocity == null ? 0.0 : Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
         // The move vector is (left, forward); the layer wants (forward, right).
+        boolean flying = player.getAbilities().flying;
         LocomotionSample sample = new LocomotionSample(move.y, -move.x,
                 keyForward(player), keyBackward(player), keyLeft(player), keyRight(player),
                 keySprint(player), player.isSprinting(), player.onGround(),
                 velocity == null ? 0.0 : velocity.y, player.isMovingSlowly(), horizontalSpeed,
-                referenceSpeed(player), secondsSinceReset);
+                referenceSpeed(player), secondsSinceReset, flying);
+        // Flight is a first-class fact of the sample: the stabiliser treats a flying player as airborne regardless of the
+        // startup reset gate or the vertical velocity, so launching into flight and then reloading/inspecting cannot drop a
+        // grounded walking pose underneath the flier.
         return STABILIZER.update(sample, delta);
     }
 
@@ -86,6 +117,8 @@ public final class PlayerLocomotion {
     public static void reset() {
         STABILIZER.reset();
         secondsSinceReset = Double.MAX_VALUE;
+        sampledState = MovementState.STILL;
+        sampledTick = Long.MIN_VALUE;
     }
 
     /**

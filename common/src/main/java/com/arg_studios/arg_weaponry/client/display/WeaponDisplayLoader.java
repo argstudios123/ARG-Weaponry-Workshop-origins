@@ -61,6 +61,25 @@ public final class WeaponDisplayLoader {
                                                ValidationReport report) {
         ResourceId displayId = definition.display();
         String source = definition.fileIdentity() == null ? "display" : definition.fileIdentity().asString();
+        return load(pack, displayId, source, report);
+    }
+
+    /**
+     * Loads a display configuration from its resource identifier.
+     *
+     * <p>The weapon definition is not needed to read a display document - only the identifier it names and a label for
+     * diagnostics are. Splitting the two lets any caller that holds the identifier (and not a whole definition) resolve
+     * the model, the texture and the animations, and it keeps the read itself testable without building a weapon
+     * definition.</p>
+     *
+     * @param pack       the owning content pack
+     * @param displayId  the display resource, or {@code null} when the caller has none
+     * @param source     the label used in diagnostics, for example the weapon definition's file identity
+     * @param report     the report to collect diagnostics in
+     * @return the parsed configuration, or empty when it is missing or unusable
+     */
+    public static Optional<WeaponDisplay> load(ContentPack pack, ResourceId displayId, String source,
+                                               ValidationReport report) {
         if (displayId == null) {
             report.error(pack.id(), source, "$.display",
                     "The weapon definition declares no display configuration, so no model, texture or transform can "

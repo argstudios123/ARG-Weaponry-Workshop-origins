@@ -59,9 +59,13 @@ public final class FabricWeaponNetworking {
         WeaponFireProtocol.declarePayloads(Services.NETWORK, false);
         WeaponTriggerProtocol.declarePayloads(Services.NETWORK, false);
         WeaponInspectProtocol.declarePayloads(Services.NETWORK, false);
+        // [Attachment hook] One serverbound request and one clientbound verdict, declared through the same service.
+        com.arg_studios.arg_weaponry.attachment.networking.AttachmentProtocol.declarePayloads(Services.NETWORK, false);
         WeaponReloadProtocol.declarePayloads(Services.NETWORK, false);
         RecoilPreviewProtocol.declarePayloads(Services.NETWORK, false);
         BulletHoleProtocol.declarePayloads(Services.NETWORK, false);
+        com.arg_studios.arg_weaponry.network.BulletTrailProtocol.declarePayloads(Services.NETWORK, false);
+        com.arg_studios.arg_weaponry.network.EnvironmentalEffectsProtocol.declarePayloads(Services.NETWORK, false);
         // [DrawHolster hook] The equip request payload (serverbound only; the client needs nothing back).
         com.arg_studios.arg_weaponry.weapon.equip.EquipProtocol.declarePayloads(Services.NETWORK);
 
@@ -125,9 +129,12 @@ public final class FabricWeaponNetworking {
         WeaponFireProtocol.declarePayloads(Services.NETWORK, true);
         WeaponTriggerProtocol.declarePayloads(Services.NETWORK, true);
         WeaponInspectProtocol.declarePayloads(Services.NETWORK, true);
+        com.arg_studios.arg_weaponry.attachment.networking.AttachmentProtocol.declarePayloads(Services.NETWORK, true);
         WeaponReloadProtocol.declarePayloads(Services.NETWORK, true);
         RecoilPreviewProtocol.declarePayloads(Services.NETWORK, true);
         BulletHoleProtocol.declarePayloads(Services.NETWORK, true);
+        com.arg_studios.arg_weaponry.network.BulletTrailProtocol.declarePayloads(Services.NETWORK, true);
+        com.arg_studios.arg_weaponry.network.EnvironmentalEffectsProtocol.declarePayloads(Services.NETWORK, true);
     }
 
     private static void onConfigure(ServerConfigurationPacketListenerImpl listener, MinecraftServer server) {

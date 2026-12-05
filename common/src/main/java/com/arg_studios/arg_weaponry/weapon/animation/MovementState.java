@@ -24,9 +24,12 @@ package com.arg_studios.arg_weaponry.weapon.animation;
  * @param intent           the locomotion state machine's guards, see {@link LocomotionIntent};
  *                         {@link LocomotionIntent#NONE} for a caller that only has an analog vector
  * @param verticalVelocity the player's vertical velocity for the tick, in blocks per tick
+ * @param flying           whether the player is actively flying (creative or spectator flight), which is airborne
+ *                         <em>without</em> a jump transition: there is no take-off impulse behind it and no landing on its
+ *                         arc, so an animation layer can cover it with its off-ground pose instead of a jump
  */
 public record MovementState(double forward, double right, boolean sprinting, boolean airborne,
-                            LocomotionIntent intent, double verticalVelocity) {
+                            LocomotionIntent intent, double verticalVelocity, boolean flying) {
 
     /** No movement input. */
     public static final MovementState STILL = new MovementState(0.0, 0.0, false, false);
@@ -44,6 +47,21 @@ public record MovementState(double forward, double right, boolean sprinting, boo
      */
     public MovementState(double forward, double right, boolean sprinting, boolean airborne) {
         this(forward, right, sprinting, airborne, LocomotionIntent.NONE, 0.0);
+    }
+
+    /**
+     * The six-component form used by every caller that has no reason to describe an airborne player as flying.
+     *
+     * @param forward          movement along the view axis
+     * @param right            movement to the player's right
+     * @param sprinting        whether the player is sprinting
+     * @param airborne         whether the player is off the ground
+     * @param intent           the locomotion state machine's guards
+     * @param verticalVelocity the player's vertical velocity for the tick, in blocks per tick
+     */
+    public MovementState(double forward, double right, boolean sprinting, boolean airborne,
+                         LocomotionIntent intent, double verticalVelocity) {
+        this(forward, right, sprinting, airborne, intent, verticalVelocity, false);
     }
 
     /**
@@ -75,6 +93,17 @@ public record MovementState(double forward, double right, boolean sprinting, boo
         right = Double.isFinite(right) ? Math.max(-1.0, Math.min(1.0, right)) : 0.0;
         intent = intent == null ? LocomotionIntent.NONE : intent;
         verticalVelocity = Double.isFinite(verticalVelocity) ? verticalVelocity : 0.0;
+    }
+
+    /**
+     * @param flying whether the player is actively flying
+     * @return this state with the flying flag set, or this state when it already carries it
+     */
+    public MovementState withFlying(boolean flying) {
+        if (this.flying == flying) {
+            return this;
+        }
+        return new MovementState(forward, right, sprinting, airborne, intent, verticalVelocity, flying);
     }
 
     /**

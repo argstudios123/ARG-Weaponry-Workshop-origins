@@ -59,6 +59,28 @@ public final class AnimationTime {
         if (animation == null) {
             throw new IllegalArgumentException("Cannot resolve a time for a missing animation");
         }
+        return resolve(animation, requestedSeconds, effectiveLoopMode(animation));
+    }
+
+    /**
+     * Maps a requested time onto a time that lies inside the animation, using the mode the animation is <em>played</em> with.
+     *
+     * <p>This overload exists because a controller may play a clip with an explicit loop override that differs from the
+     * clip's own {@code loop} property - the attachment screen plays its opening and closing clips once even though the
+     * shipped data declares them looping. The override has to be the same policy the playback clock uses, otherwise the
+     * clock clamps at the end while the sample wraps back to the first frame, and the last drawn frame of a one-shot clip
+     * becomes its first frame: a jump of the whole pose, exactly on the frame before the state machine hands over.</p>
+     *
+     * @param animation        the animation being sampled
+     * @param requestedSeconds the requested time in seconds; must be finite, may be negative
+     * @param mode             the mode the clip is being played with; {@code null} falls back to the animation's own setting
+     * @return a sampling time in {@code [0, length]}
+     * @throws IllegalArgumentException when the requested time is {@code NaN} or infinite
+     */
+    public static double resolve(BedrockAnimation animation, double requestedSeconds, LoopMode mode) {
+        if (animation == null) {
+            throw new IllegalArgumentException("Cannot resolve a time for a missing animation");
+        }
         if (!Double.isFinite(requestedSeconds)) {
             throw new IllegalArgumentException("Invalid requested time for animation '" + animation.name() + "': "
                     + requestedSeconds + " (expected a finite number of seconds)");
@@ -69,7 +91,8 @@ public final class AnimationTime {
             return 0.0;
         }
 
-        if (effectiveLoopMode(animation) != LoopMode.LOOP) {
+        LoopMode effective = mode == null ? effectiveLoopMode(animation) : mode;
+        if (effective != LoopMode.LOOP) {
             return Math.min(Math.max(requestedSeconds, 0.0), length);
         }
 

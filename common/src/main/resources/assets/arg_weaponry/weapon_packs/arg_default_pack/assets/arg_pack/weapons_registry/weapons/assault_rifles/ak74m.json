@@ -26,12 +26,12 @@
     }
   },
   "recoil": {
-    "vertical_recoil": 1.9,
+    "vertical_recoil": 2.4,
     "horizontal_recoil_left": 0.1, //Goes to left direction
     "horizontal_recoil_right": 0.04, //goes to right direction
     "smoothing": 1.2,
     "recovery_speed": 1.5,
-    "aim_multiplier": 0.4,
+    "aim_multiplier": 0.1,
     "crouch_multiplier": 0.2
   },
   
@@ -53,15 +53,14 @@
     "ads_constraint": {
       "enabled": true,
       "camera": true,
-      "camera_constraint_modifier": 0.5
+      "all_ads_offset_modifier" : 0.5,
+      "camera_constraint_modifier": 0.2
     },
-
     "ads_reload_zoom_control": {
       "enabled": true,
       "zoom_effect_type": "smooth",
       "zoom_amount": 0.02
     }
-
   },
 
     "reusable_default_animations": [
@@ -95,7 +94,7 @@
   "accuracy": {
     "crouching":  0.3,
     "walking":  0.7,
-    "standing":  0.2,
+    "standing":  0.6,
     "aiming": 0.002
   },
 
@@ -217,6 +216,71 @@
   ],
 
   "advanced_features": [
+    {
+      "feature_type": "dynamic_crosshair",
+      "enabled" : true,
+      "crosshair_type" : "dynamic" , //  "static_image"
+      "dynamic_crosshair_texture" : "arg_pack:textures/gui/crosshairs/dynamic_crosshair.png", // Use this when using dynamic crosshair
+      "dynamic_crosshair_inertia" : 2, // this is COMPLETELY OPTIONAL
+      "camera_inertia": 3,
+      "default_expansion" : 7.0,
+      //Use these below values if you want more control on basic things otherwise use the default expansion which applies on all
+      "movement_expansion": 8.0,
+      "sprint_expansion": 3.0,
+      "airborne_expansion": 3.0,
+      "firing_expansion": 4.0,
+      "max_firing_expansion": 6.0
+
+//      //only use these if you want to use a static image or else disable them
+//      "static_crosshair_size" : 2,
+//      "static_crosshair_texture" : "arg_pack:textures/gui/crosshairs/static_crosshair.png",
+//      "static_crosshair_inertia" : 2 // this is COMPLETELY OPTIONAL
+      //"camera_static_inertia": 3
+    },
+
+
+    {
+      "feature_type": "fluid_impacts",
+      "enabled": true,
+      "fluids": {
+        "minecraft:water": {
+          "sound": "minecraft:entity.generic.splash",
+          "volume": 1.0,
+          "pitch": 1.0
+        },
+        "minecraft:lava": {
+          "sound": "minecraft:block.lava.extinguish",
+          "volume": 1.0,
+          "pitch": 1.0
+        },
+        "examplemod:oil": { // this is for when you want compatibility with other mods if they add their own fliud
+          "sound": "examplemod:oil_splash",
+          "volume": 1.0,
+          "pitch": 0.8
+        }
+      },
+      "tags": {
+        "c:some_custom_fluid_tag": { // simply a fliud tag
+          "sound": "examplemod:generic_fluid_impact",
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      }
+    },
+    
+    {
+      "feature_type": "bullet_trails",
+      "enabled": true, //Enables or disables bullet trails.
+      "type": "tracer", // Selects the bullet-trail effect type, currently tracer.
+      "lifetime": 3,  // Controls how long each trail particle segment remains visible.
+      "start_distance": 10, // Sets how many Minecraft blocks from the muzzle the visible trail begins.
+      "speed" : 2, // Set how much speed should the tracers travel
+      "texture": "arg_weaponry:textures/effects/tracers/default_tracer.png",
+      "halo_width_scale": 1.2, // How many times wider than the core the glow is drawn (1.0 = no halo, range 1.0 - 5.0).
+      "halo_alpha": 1.0, // Opacity of that glow layer (0 = no halo, range 0.0 - 1.0). It uses the same texture.
+      "size": 0.75 // Width multiplier of the tracer (range 0.25 - 3.0, default 1.0).
+    },
+
     {
       "feature_type": "bullet_holes",
       "bullet_holes": {

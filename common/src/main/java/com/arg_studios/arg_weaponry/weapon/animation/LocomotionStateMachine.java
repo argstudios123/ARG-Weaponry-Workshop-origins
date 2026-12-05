@@ -50,16 +50,32 @@ public final class LocomotionStateMachine {
      * @param firing           whether a shot clip is playing
      * @param offGroundAllowed whether an airborne state may be entered, see {@link LocomotionIntent#offGroundAllowed()}
      * @param postDrawGrace    whether the post-draw locomotion grace is still running
+     * @param sprintReprime    whether a draw released a running sequence that has not been re-primed yet (see rule 9b)
      * @param prepareFinished  whether the prepare-running clip has finished (or does not exist)
      * @param completeFinished whether the complete-running clip has finished (or does not exist)
      */
     public record Facts(boolean applicable, boolean movementIntent, boolean sprintIntent, boolean forward,
                         boolean backward, boolean left, boolean right, boolean moving, boolean onGround,
                         boolean sprinting, boolean slow, boolean aiming, boolean firing, boolean offGroundAllowed,
-                        boolean postDrawGrace, boolean prepareFinished, boolean completeFinished) {
+                        boolean postDrawGrace, boolean drawGrace, boolean holdJustEnded, boolean sprintReprime,
+                        boolean prepareFinished, boolean completeFinished) {
     }
 
     private LocomotionState state = LocomotionState.NONE;
+
+    /**
+     * Whether the recovery ({@code run_end}) of the current <em>airborne</em> sprint interlude has already played.
+     *
+     * <p>An airborne sprint interlude has exactly one recovery. It is opened when the machine enters {@link
+     * LocomotionState#COMPLETE_RUNNING} while the feet are off the ground - either from the manual "stop sprinting" release
+     * (rule 10a) or from an action's exit (rule 1e) - and it is closed by the next touch-down, which is the only thing that
+     * starts a genuinely new sprint cycle. While it is open, a release can no longer request the recovery a second time:
+     * rule 1f parks the machine back in {@link LocomotionState#OFF_GROUND_SPRINTING} after the action's recovery, and
+     * without this flag the ordinary release rule would immediately replay the very clip that has just finished - the
+     * reported "RUN_END plays twice" after an airborne inspection or reload. That is the airborne counterpart of rule 1d,
+     * which keeps a release straight after an action from re-playing a ground recovery.</p>
+     */
+    private boolean airborneRecoveryPlayed;
 
     /** @return the current state, never {@code null}. */
     public LocomotionState state() {
@@ -73,13 +89,37 @@ public final class LocomotionStateMachine {
      * @return the state after this tick, never {@code null}
      */
     public LocomotionState update(Facts facts) {
-        state = next(facts, state);
+        LocomotionState previous = state;
+        // The episode is read before this tick resolves, so the correction below can tell "the recovery this tick is
+        // starting" apart from "the recovery this interlude has already played".
+        boolean recoveryAlreadyPlayed = airborneRecoveryPlayed;
+        LocomotionState resolved = next(facts, previous);
+        // [Recovery episodes] One recovery per airborne sprint interlude. Rule 1f parks the machine back in the sprint-jump
+        // pose when an action's recovery has finished; if the player let go of the sprint while the action was ending, the
+        // ordinary release rule (10a) would fire on the very next tick and replay the clip that has just finished - the
+        // reported "RUN_END plays twice" out of an airborne inspection or reload. The release has already been answered, so
+        // the pose settles onto the plain airborne hold instead. This only ever rewrites a *second* request for the same
+        // interlude: the first release, the first action exit and every grounded hand-over reach the same states they always
+        // did, because the episode only opens when a recovery actually starts in the air.
+        if (resolved == LocomotionState.COMPLETE_RUNNING && recoveryAlreadyPlayed
+                && previous == LocomotionState.OFF_GROUND_SPRINTING && !facts.onGround()) {
+            resolved = LocomotionState.OFF_GROUND;
+        }
+        // Entering the recovery with the feet off the ground opens this interlude's episode; touching down closes it, so the
+        // next sprint - which has to be re-entered through run_start or the run loop - gets a recovery of its own again.
+        if (resolved == LocomotionState.COMPLETE_RUNNING) {
+            airborneRecoveryPlayed = !facts.onGround();
+        } else if (!resolved.isOffGround()) {
+            airborneRecoveryPlayed = false;
+        }
+        state = resolved;
         return state;
     }
 
     /** Forgets the current state, so the next update starts from {@link LocomotionState#NONE}. */
     public void reset() {
         state = LocomotionState.NONE;
+        airborneRecoveryPlayed = false;
     }
 
     /**
@@ -118,6 +158,70 @@ public final class LocomotionStateMachine {
                 return LocomotionState.OFF_GROUND;
             }
             return facts.moving() && !facts.postDrawGrace() ? LocomotionState.WALKING_AIMING : LocomotionState.STANDING;
+        }
+        // 1b. A weapon draw owns the pose for its whole duration (drawGrace). A running sequence must not survive it unseen,
+        // or run_start is consumed under the suppressed draw overlay and the player pops straight into the run loop when the
+        // draw ends. Release it to the idle stand here so the machine re-primes through PREPARE_RUNNING (run_start) after the
+        // draw. Keyed on the draw flag, not the generic post-action grace, so a shot or a reload never interrupts this way.
+        if (facts.drawGrace() && facts.onGround() && from.isRunningSequence()) {
+            return LocomotionState.STANDING;
+        }
+        // 1c. A reload or an inspection holds the running sequence suppressed for its whole duration (the *_WITH_SPRINTING
+        // permission forbids the run from composing under it) WITHOUT releasing it to idle - so the moment the action ends the
+        // machine must re-prime the sprint through PREPARE_RUNNING (run_start) instead of snapping the still-running state
+        // straight back into the run loop. Only fires on the touch edge (holdJustEnded) and only from the run loop, so it
+        // plays run_start once; if the player released the sprint, rule 1d below hands the pose straight back to the walk or
+        // the idle instead.
+        if (facts.holdJustEnded() && from == LocomotionState.RUNNING && facts.sprintIntent() && !facts.aiming()) {
+            return LocomotionState.PREPARE_RUNNING;
+        }
+        // 1d. The mirror image of 1c: the action has just ended and the player is *not* sprinting any more. The run never
+        // composed under the action (the *_WITH_SPRINTING permission forbids it), so there is no visible sprint to wind
+        // down - playing run_end here would drop the weapon into a sprint pose the player has not seen for the whole action
+        // and then pick it up again (the reported "run-end recovery under a reload"). Release the run straight to the walk
+        // or the idle the player is actually inputting; the direction is the same dominant-weight fact the walking rules
+        // use, and a player with no movement intent lands on the idle stand. A later sprint request then enters through
+        // rule 9 (PREPARE_RUNNING), which is the fresh sprint entry the action's end is supposed to give.
+        if (facts.holdJustEnded() && from == LocomotionState.RUNNING && !facts.sprintIntent() && !facts.aiming()
+                && facts.onGround()) {
+            if (facts.movementIntent()) {
+                if (facts.forward()) {
+                    return LocomotionState.WALKING;
+                }
+                if (facts.backward()) {
+                    return LocomotionState.WALKING_BACKWARD;
+                }
+                if (facts.left()) {
+                    return LocomotionState.WALKING_LEFT;
+                }
+                if (facts.right()) {
+                    return LocomotionState.WALKING_RIGHT;
+                }
+            }
+            return LocomotionState.STANDING;
+        }
+        // 1e. The airborne mirror of 1c: a reload or an inspection just ended while the player is still sprinting through
+        // the air. The sprint-jump pose must not snap straight back on - the run was suppressed for the action's whole
+        // duration, so there is nothing on screen to continue - and it must not be replaced by a jump or an idle pose
+        // either: the authored run_end recovery plays in full, exactly as it does when the sprint is released in the air
+        // (rule 10a), and rule 1f is what picks the sprint-jump pose back up once that clip has finished. Three narrowings
+        // keep every other airborne hand-over out of it: the hold edge is the only trigger (a manual "stop sprinting"
+        // release keeps going through rule 10a), the sprint must still be held, and a *draw* is excluded by
+        // {@code sprintReprime} - a draw has its own airborne contract (rule 1b holds the sprint-jump pose and rule 9b
+        // re-primes the sprint on the touch-down), so it must never be turned into a recovery.
+        if (facts.holdJustEnded() && from == LocomotionState.OFF_GROUND_SPRINTING && facts.sprintIntent()
+                && !facts.aiming() && !facts.onGround() && !facts.sprintReprime()) {
+            return LocomotionState.COMPLETE_RUNNING;
+        }
+        // 1f. The end of that recovery while the feet are still off the ground and the sprint is still held: the
+        // sprint-jump pose resumes directly. Without this the machine reached the ordinary "recovery finished" rules, whose
+        // airborne destination is the *plain* off-ground pose (rule 12) or the prepare phase (rule 9's recovery branch) -
+        // one drops a sprinting player out of the sprint pose, the other plays run_start in mid-air even though the sprint
+        // never stopped. Rule 1f only matches the held-sprint case, so releasing the sprint in the air still settles onto
+        // the plain airborne hold through rule 12.
+        if (from == LocomotionState.COMPLETE_RUNNING && !facts.onGround() && facts.completeFinished()
+                && facts.sprintIntent() && !facts.aiming() && shouldKeepRunning(facts)) {
+            return LocomotionState.OFF_GROUND_SPRINTING;
         }
 
         boolean grounded = from == LocomotionState.STANDING || from.isWalking();
@@ -220,17 +324,30 @@ public final class LocomotionStateMachine {
                 && facts.completeFinished()) {
             return LocomotionState.PREPARE_RUNNING;
         }
+        // 9b. Touch-down of a sprint-jump that a weapon draw interrupted. Rule 1b releases a running sequence when a draw
+        // owns the pose, but its destination (STANDING) is a ground state, so it cannot fire while the player is airborne:
+        // the sprint-jump pose is the correct pose there and the state machine must keep it. The release is therefore
+        // remembered (sprintReprime) and applied here, on the touch-down, so the sprint resumes through run_start exactly
+        // as it does from the ground (rule 1b -> rule 9) instead of taking rule 10 straight into the run loop. Without
+        // this, whether run_start played at all depended only on whether the switch, the jump and the landing happened to
+        // overlap. A sprint that was released during the draw is not re-primed: the touch-down goes to the idle stand and
+        // the ordinary ground rules pick the walk up on the next tick, so no sprint pose is forced.
+        if (from == LocomotionState.OFF_GROUND_SPRINTING && facts.onGround() && facts.sprintReprime()
+                && !facts.aiming()) {
+            return facts.sprintIntent() ? LocomotionState.PREPARE_RUNNING : LocomotionState.STANDING;
+        }
         // 10. The running sequence itself.
         if (from == LocomotionState.OFF_GROUND_SPRINTING && facts.onGround() && !facts.aiming()) {
             return LocomotionState.RUNNING;
         }
-        // 10a. A sprint lost while still airborne is not a running-end recovery.
-        // <p>The recovery is a ground transition: playing it in the air lowers the weapon to the hip while the player is
-        // still falling, freezes the airborne clip mid-jump and skips the landing reaction, because the touch-down then
-        // comes from this state instead of an airborne one. The player keeps the airborne pose (the sprinting and the
-        // plain one share the airborne clock, so the jump does not restart) and the ground decides what comes next.</p>
+        // 10a. A sprint released while still airborne plays the running-end recovery, then settles onto the off-ground idle.
+        // <p>Releasing the sprint key in the air is a deliberate "stop sprinting" gesture, so the authored {@code run_end}
+        // lowering of the weapon plays and the pose then settles onto the plain airborne hold rather than snapping straight
+        // from the sprint-jump pose to the idle one. Because {@code run_end} is a ground-authored clip, the movement layer
+        // only fires a landing reaction on a genuine touch-down (see {@code MovementLayer#enter}); playing the recovery while
+        // airborne therefore never plays the landing clip.</p>
         if (from == LocomotionState.OFF_GROUND_SPRINTING && !facts.onGround() && !shouldKeepRunning(facts)) {
-            return LocomotionState.OFF_GROUND;
+            return LocomotionState.COMPLETE_RUNNING;
         }
         if (from == LocomotionState.PREPARE_RUNNING && facts.sprintIntent() && facts.movementIntent() && facts.onGround()
                 && facts.forward() && !facts.slow() && facts.prepareFinished()) {
@@ -270,6 +387,13 @@ public final class LocomotionStateMachine {
             }
             return LocomotionState.STANDING;
         }
+        // 12. An airborne running-end recovery settles onto the off-ground idle once its clip has played out. The feet are
+        // still in the air, so the destination is the plain airborne state and never a walking state; the ground rules above
+        // only apply once the player has actually landed. A re-pressed sprint is caught earlier (rule 9), so holding the
+        // sprint key again still restarts the sprint from the air.
+        if (from == LocomotionState.COMPLETE_RUNNING && !facts.onGround() && facts.completeFinished()) {
+            return LocomotionState.OFF_GROUND;
+        }
         return from;
     }
 
@@ -278,7 +402,7 @@ public final class LocomotionStateMachine {
      * @return whether the sprint goes on: the reference's
      *         {@code hasSprintIntent && !isMovingSlowly && hasMovementIntent && isMovingForward}
      */
-    private static boolean shouldKeepRunning(Facts facts) {
+    static boolean shouldKeepRunning(Facts facts) {
         return facts.sprintIntent() && !facts.slow() && facts.movementIntent() && facts.forward();
     }
 

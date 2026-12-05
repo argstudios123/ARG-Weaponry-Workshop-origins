@@ -25,8 +25,29 @@ public final class WeaponInspectProtocol {
     public static void declarePayloads(INetworkService network, boolean client) {
         network.declareServerbound(INetworkService.Phase.PLAY, WeaponInspectPayload.TYPE, WeaponInspectPayload.CODEC,
                 WeaponInspectProtocol::onRequest);
+        // The aim input interrupts an inspection, so the client can end the session before its duration has elapsed.
+        network.declareServerbound(INetworkService.Phase.PLAY, WeaponInspectCancelPayload.TYPE,
+                WeaponInspectCancelPayload.CODEC, WeaponInspectProtocol::onCancel);
         network.declareClientbound(INetworkService.Phase.PLAY, WeaponInspectResultPayload.TYPE,
                 WeaponInspectResultPayload.CODEC, client ? WeaponInspectProtocol::onResult : null);
+    }
+
+    /**
+     * Server side: handles one inspection cancellation.
+     *
+     * <p>Only the sender's own session can be ended - the hand comes from the payload, the player from the connection - so a
+     * crafted message cannot stop another player's inspection.</p>
+     *
+     * @param payload the request
+     * @param context the connection it arrived on
+     */
+    private static void onCancel(WeaponInspectCancelPayload payload, INetworkService.ServerContext context) {
+        ServerPlayer player = context.player();
+        if (player == null) {
+            return;
+        }
+        WeaponInspectService.cancel(player.getUUID(), payload.hand(),
+                com.arg_studios.arg_weaponry.weapon.action.WeaponActionResult.OK);
     }
 
     /**

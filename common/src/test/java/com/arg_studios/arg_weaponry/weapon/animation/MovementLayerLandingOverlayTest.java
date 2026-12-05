@@ -109,7 +109,10 @@ class MovementLayerLandingOverlayTest {
 
     private static double rootY(MovementLayer layer) {
         WeaponPose pose = layer.pose(0.0);
-        return pose == null || pose.bone("base") == null ? Double.NaN : pose.bone("base").position().y();
+        // The base pose in this test has a zero root, so the composed pose equals the layer's own root; when the layer has
+        // finished (it contributes nothing) the composed root is the base's, i.e. zero.
+        return pose == null || pose.bone("base") == null || pose.bone("base").position() == null
+                ? 0.0 : pose.bone("base").position().y();
     }
 
     private static WeaponPose basePose() {

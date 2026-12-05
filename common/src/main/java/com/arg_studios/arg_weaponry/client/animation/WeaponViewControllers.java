@@ -199,6 +199,27 @@ public final class WeaponViewControllers {
     }
 
     /**
+     * Ends the inspection the active visual weapon of one hand is playing, if any.
+     *
+     * <p>Used by the aim input, which interrupts an inspection the moment the aim button goes down: the clip stops on that
+     * call and the weapon hands its pose back through the inspection's own release, so the sight alignment
+     * ({@code WeaponAiming}) takes the pose over immediately instead of waiting for the clip to finish. The reload is
+     * deliberately not touched - aiming does not interrupt a reload - which is why this goes through
+     * {@code finishInspect} rather than the broader {@code cancelAction}.</p>
+     *
+     * @param hand the hand whose inspection should end
+     * @return {@code true} when an inspection was playing and has been ended
+     */
+    public synchronized boolean finishInspection(InteractionHand hand) {
+        VisualWeapon weapon = VisualWeapons.instance().active(hand);
+        if (weapon == null || !weapon.animator().isInspectPlaying()) {
+            return false;
+        }
+        weapon.animator().finishInspect(weapon.pack(), weapon.definition());
+        return true;
+    }
+
+    /**
      * Ends whatever draw or holster clip one hand's visual weapon is playing.
      *
      * @param hand the hand whose equip clip ended

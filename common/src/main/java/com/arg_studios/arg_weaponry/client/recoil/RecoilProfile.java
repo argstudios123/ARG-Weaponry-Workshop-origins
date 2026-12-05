@@ -239,6 +239,35 @@ public record RecoilProfile(double kickbackBlocks, boolean kickbackEnabled, doub
         return configured == null || !Double.isFinite(configured) ? fallback : configured;
     }
 
+    /**
+     * This profile with all three recoil magnitudes scaled by one factor.
+     *
+     * <p>Used by a fitted muzzle device (see {@code MuzzleProfile.recoilMultiplier()}): the impulse of one shot is scaled
+     * before it reaches any controller, so the factor is applied exactly once and no controller has to know that
+     * attachments exist. The tuning values - smoothing, recovery speed, the aim and crouch multipliers - are deliberately
+     * left alone: they describe <em>how</em> recoil behaves, not how strong it is.</p>
+     *
+     * @param factor the multiplier, {@code 1.0} for no change; non-finite values and values below zero are ignored
+     * @return the scaled profile, or this profile when the factor is neutral or unusable
+     */
+    public RecoilProfile scaled(double factor) {
+        if (!Double.isFinite(factor) || factor < 0.0 || factor == 1.0) {
+            return this;
+        }
+        return new RecoilProfile(
+                kickbackBlocks * factor,
+                kickbackEnabled,
+                kickbackAimingModifier,
+                verticalDegrees * factor,
+                horizontalLeftDegrees * factor,
+                horizontalRightDegrees * factor,
+                smoothing,
+                recoverySpeed,
+                aimMultiplier,
+                crouchMultiplier,
+                sustained);
+    }
+
     static double clamp(double value, double minimum, double maximum) {
         if (!Double.isFinite(value)) {
             return 0.0;

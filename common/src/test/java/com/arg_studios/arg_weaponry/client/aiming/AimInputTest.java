@@ -68,6 +68,47 @@ class AimInputTest {
     }
 
     @Test
+    void aPressThatInterruptsAnInspectionAimsOnThatSameTick() {
+        // Hold mode: the button that interrupted the inspection is a new intent, so the suppression the inspection's
+        // previous ticks installed is dropped and the aim starts immediately.
+        AimInput input = new AimInput();
+        assertFalse(input.update(false, false, AimBlockReason.INSPECTING), "inspecting with the button up");
+        assertTrue(input.suppressedUntilRelease());
+
+        input.clearInspectionSuppression();
+
+        assertTrue(input.update(true, false, AimBlockReason.NONE),
+                "the press that ended the inspection aims on the same tick");
+    }
+
+    @Test
+    void aPressThatInterruptsAnInspectionLatchesInToggleModeToo() {
+        AimInput input = new AimInput();
+        assertFalse(input.update(false, true, AimBlockReason.INSPECTING), "inspecting with the button up");
+        assertTrue(input.suppressedUntilRelease());
+
+        input.clearInspectionSuppression();
+
+        assertTrue(input.update(true, true, AimBlockReason.NONE), "the interrupting press latches the aim");
+        assertTrue(input.latched(), "and the toggle holds it after the button is released");
+        assertTrue(input.update(false, true, AimBlockReason.NONE));
+    }
+
+    @Test
+    void anInspectionThatEndsOnItsOwnStillKeepsAimingOffUntilRelease() {
+        // The suppression is only dropped by an aim press that interrupted the inspection; an inspection that simply
+        // finished must not let a held button aim again (that was the "aiming comes back on its own" regression).
+        AimInput input = new AimInput();
+        assertTrue(input.update(true, false, AimBlockReason.NONE), "aiming");
+        assertFalse(input.update(true, false, AimBlockReason.INSPECTING), "an inspection starts and cancels it");
+        assertFalse(input.update(true, false, AimBlockReason.NONE),
+                "the still-held button does not re-arm aiming once the inspection is over");
+        assertTrue(input.suppressedUntilRelease());
+        assertFalse(input.update(false, false, AimBlockReason.NONE), "only the release clears it");
+        assertTrue(input.update(true, false, AimBlockReason.NONE), "and a fresh press aims again");
+    }
+
+    @Test
     void resetForgetsBothTheLatchAndTheButton() {
         AimInput input = new AimInput();
         assertTrue(input.update(true, true, AimBlockReason.NONE));

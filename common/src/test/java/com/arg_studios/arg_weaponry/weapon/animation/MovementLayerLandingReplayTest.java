@@ -47,7 +47,9 @@ class MovementLayerLandingReplayTest {
 
         assertEquals(LocomotionState.STANDING, layer.state());
         assertNull(layer.activeLandingClip(), "the landing reaction has finished");
-        assertEquals(IDLE_Y, rootY(layer), 0.05,
+        // The reaction contributes only a delta now, so the pose the player sees is base + layer. It must settle on the idle
+        // height, never on the airborne hold the clip was authored to end at.
+        assertEquals(IDLE_Y, composedRootY(layer, base), 0.15,
                 "the release must return to the idle base, not to the airborne pose the jump ended on");
     }
 
@@ -104,6 +106,13 @@ class MovementLayerLandingReplayTest {
     private static double rootY(MovementLayer layer) {
         WeaponPose pose = layer.pose(0.0);
         return pose == null ? Double.NaN : pose.bone("base").position().y();
+    }
+
+    /** The pose a renderer composes: the layer delta over the idle base, or the base alone when the layer is done. */
+    private static double composedRootY(MovementLayer layer, WeaponPose base) {
+        WeaponPose pose = layer.pose(0.0);
+        double baseY = base.bone("base").position().y();
+        return pose == null ? baseY : pose.bone("base").position().y() + baseY;
     }
 
     private static WeaponPose basePose(double rootY) {

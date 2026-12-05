@@ -48,9 +48,6 @@
 //  },
 
 
-
-
-
   // For Recoil Values
   "recoil": {
     "kickback_recoil_amplitude": 0.06,
@@ -65,7 +62,6 @@
     "aim_multiplier": 0.6,
     "crouch_multiplier": 0.8
   },
-
 
   "aiming" : {
     "enabled": true,
@@ -89,7 +85,6 @@
     // "aim_in": "anim.model.aim_in",
     // "aim_out": "anim.model.aim_out"
 
-
     "ads_constraint": {
       "enabled": true,
       "camera": true,
@@ -101,7 +96,6 @@
       // Fraction of the current view width added while reloading in ADS (a temporary zoom-out).
       "zoom_amount": 0.08
     }
-
   },
 
     "reusable_default_animations": [
@@ -114,15 +108,7 @@
       "part_name": "glowing_part"
     }
   ],
-  
-  // Sound variation (optional, backwards compatible):
-  // a key may stay a single identifier, become an array of identifiers - one is chosen per shot, dealt in a
-  // shuffled order so the same one never plays twice in a row - or become an object that also tunes the playback.
-  // A gunshot gets a small default pitch/volume spread even when only one sample is declared.
-  //   "fire": "arg_pack:weapons/shotguns/spas12/spas12_fire"
-  //   "fire": ["arg_pack:.../spas12_fire_1", "arg_pack:.../spas12_fire_2"]
-  //   "fire": { "variants": ["arg_pack:.../spas12_fire_1", "arg_pack:.../spas12_fire_2"],
-  //             "volume": 0.9, "pitch": 1.0, "pitch_variation": 0.035, "volume_variation": 0.06 }
+
   "sounds": {
     "fire": "arg_pack:weapons/shotguns/spas12/spas12_fire",
     "fire_suppressed": "arg_pack:weapons/shotguns/spas12/spas12_fire_suppressed",

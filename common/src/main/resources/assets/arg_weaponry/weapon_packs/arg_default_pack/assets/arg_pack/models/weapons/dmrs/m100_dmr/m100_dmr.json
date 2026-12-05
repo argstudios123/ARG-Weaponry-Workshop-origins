@@ -21,6 +21,31 @@
 					"pivot": [0, 6.61624, 6.57838]
 				},
 				{
+					"name": "attachments_positions",
+					"parent": "Right_arm_with_rifle",
+					"pivot": [0, 0, 0]
+				},
+				{
+					"name": "am_stock",
+					"parent": "attachments_positions",
+					"pivot": [0, 9.1875, 17.53125]
+				},
+				{
+					"name": "am_scope",
+					"parent": "attachments_positions",
+					"pivot": [0, 8.3125, 4.5625]
+				},
+				{
+					"name": "am_grip",
+					"parent": "attachments_positions",
+					"pivot": [0, 5.375, -6.0625]
+				},
+				{
+					"name": "am_muzzle",
+					"parent": "attachments_positions",
+					"pivot": [0, 6.59375, -22.25]
+				},
+				{
 					"name": "mybeuatiful_m100_sassy",
 					"parent": "Right_arm_with_rifle",
 					"pivot": [0, 6.61624, 6.57838]
@@ -54116,35 +54141,14 @@
 					"pivot": [0, 0, -5.84375]
 				},
 				{
-					"name": "muzzle_pos",
-					"parent": "attachments_positons",
-					"pivot": [-0.03345, 6.58125, -17.80587]
-				},
-				{
-					"name": "shell",
+					"name": "bullet_shell",
 					"parent": "attachments_positons",
 					"pivot": [-0.40625, 6.775, 3.94375]
-				},
-				{
-					"name": "scope_pos",
-					"parent": "attachments_positons",
-					"pivot": [-0.04496, 8.39374, 6.59929]
 				},
 				{
 					"name": "muzzle_flash",
 					"parent": "attachments_positons",
 					"pivot": [-0.0625, 6.6125, -24.73125]
-				},
-				{
-					"name": "grip_pos",
-					"parent": "attachments_positons",
-					"pivot": [0.0625, 4.8875, -5.875]
-				},
-				{
-					"name": "laser_pos",
-					"parent": "attachments_positons",
-					"pivot": [-1.75, 6.73125, -12.84375],
-					"rotation": [0, 0, -90]
 				},
 				{
 					"name": "ads_offset",
@@ -55087,9 +55091,14 @@
 					}
 				},
 				{
-					"name": "magazine",
+					"name": "magazines",
 					"parent": "magazine_with_ammo",
-					"pivot": [0, -0.42563, 2.15872],
+					"pivot": [0, -0.42563, 2.15872]
+				},
+				{
+					"name": "default_magazine",
+					"parent": "magazines",
+					"pivot": [-0.01751, 2.80818, 3.18871],
 					"poly_mesh": {
 						"normalized_uvs": true,
 						"positions": [
@@ -56657,6 +56666,31 @@
 							]
 						]
 					}
+				},
+				{
+					"name": "mag_extended_1",
+					"parent": "magazines",
+					"pivot": [0, -0.42563, 2.15872]
+				},
+				{
+					"name": "mag_extended_2",
+					"parent": "magazines",
+					"pivot": [0, -0.42563, 2.15872]
+				},
+				{
+					"name": "mag_extended_3",
+					"parent": "magazines",
+					"pivot": [0, -0.42563, 2.15872]
+				},
+				{
+					"name": "mag_extended_4_ and so on",
+					"parent": "magazines",
+					"pivot": [0, -0.42563, 2.15872]
+				},
+				{
+					"name": "mag_custom_suffix",
+					"parent": "magazines",
+					"pivot": [0, -0.42563, 2.15872]
 				},
 				{
 					"name": "camera",

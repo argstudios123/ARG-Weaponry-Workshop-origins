@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.client.animation;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
+import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
@@ -176,17 +177,46 @@ public final class VisualWeapons {
     }
 
     /**
+     * The stack a rendered frame must draw, together with the rule that decides which stack that is.
+     *
+     * <p>While the hand still holds the weapon this visual weapon represents, the <strong>live</strong> stack is drawn.
+     * A visual weapon keeps a snapshot of the stack it was adopted from (that is what lets an outgoing weapon finish its
+     * holster after the slot has already changed), but every per-stack data component - the installed attachment tree, the
+     * ammunition count, the fire mode - changes during the weapon's lifetime and the snapshot does not. Drawing the
+     * snapshot while the weapon is still held is what made a newly installed attachment invisible to the renderer while
+     * the customization screen - which reads the live stack - already reported it as installed.</p>
+     *
+     * <p>An <em>outgoing</em> weapon keeps its snapshot: its identity no longer matches the live hand, so it continues to
+     * be drawn exactly as it was when the handoff began, attachments included.</p>
+     *
      * @param hand the hand
-     * @return the stack the renderer must draw: the visual weapon's snapshot, or the live stack when that hand draws no
-     *         visual weapon
+     * @return the stack the renderer must draw, or {@link ItemStack#EMPTY} when there is none
      */
     public synchronized ItemStack stackFor(InteractionHand hand) {
         VisualWeapon weapon = active(hand);
-        if (weapon != null) {
-            return weapon.stack();
-        }
         LocalPlayer player = Minecraft.getInstance().player;
-        return player == null ? ItemStack.EMPTY : liveStack(player, hand);
+        if (player == null) {
+            return weapon == null ? ItemStack.EMPTY : weapon.stack();
+        }
+        if (weapon == null) {
+            return liveStack(player, hand);
+        }
+        ItemStack live = liveStack(player, hand);
+        return tracksLiveStack(weapon.identity(), identityOf(live, hand, player)) ? live : weapon.stack();
+    }
+
+    /**
+     * The rule behind {@link #stackFor(InteractionHand)}, as a pure predicate.
+     *
+     * <p>Extracted so the decision can be asserted without a game: the drawn weapon tracks the live stack exactly while
+     * the hand still holds the same weapon in the same slot, and falls back to the adoption snapshot otherwise.</p>
+     *
+     * @param visual the identity of the visual weapon being drawn, may be {@code null}
+     * @param live   the identity of what the hand holds right now, may be {@code null}
+     * @return whether the live stack must be drawn instead of the snapshot
+     */
+    static boolean tracksLiveStack(WeaponIdentity visual, WeaponIdentity live) {
+        return visual != null && live != null && visual.isPresent() && visual.sameAs(live);
     }
 
     /**
@@ -199,7 +229,59 @@ public final class VisualWeapons {
         if (weapon == null) {
             return null;
         }
-        return weapon.poseFor(ammoFor(hand, weapon), partialTick);
+        // [GripPose fix] The *live* stack is passed along with the snapshot the animator owns: an attachment installed after
+        // the weapon was adopted (installing a grip mid-session is the normal case) never reaches a snapshot, so a pose that
+        // depends on installed attachments must read the hand's current stack.
+        LocalPlayer player = Minecraft.getInstance().player;
+        ItemStack live = player == null ? null : liveStack(player, hand);
+        return weapon.poseFor(ammoFor(hand, weapon), partialTick, live);
+    }
+
+    /**
+     * Composes a pose owned by another controller (the attachment screen) through the active weapon's grip runtime.
+     *
+     * <p>The screen's start/loop/end clips replace the gameplay pose while the screen is open, but they are authored arm
+     * animations like any other: they must move relative to the installed attachment's locator, not replace it with their
+     * absolute authored pose. The active visual weapon is the one that owns the grip state and the rest pose, so the
+     * composition happens here, with the live stack so an attachment installed while the screen is open is honoured.</p>
+     *
+     * @param hand        the hand being drawn
+     * @param screenPose  the pose the screen controller produced, may be {@code null}
+     * @param influence   the screen clip's additive influence on this frame
+     * @return the composed pose, or {@code null} when there is no screen pose
+     */
+    /**
+     * The authored gameplay pose of one hand, before the grip composition.
+     *
+     * <p>Used as the target of the attachment screen's closing fade: the blend has to happen on authored poses and be
+     * composed once afterwards, exactly like the screen's own clips.</p>
+     *
+     * @param hand        the hand
+     * @param partialTick the frame's partial tick
+     * @return the authored pose, or {@code null} when the hand draws no visual weapon
+     */
+    public synchronized WeaponPose rawPoseFor(InteractionHand hand, float partialTick) {
+        VisualWeapon weapon = active(hand);
+        if (weapon == null) {
+            return null;
+        }
+        LocalPlayer player = Minecraft.getInstance().player;
+        ItemStack live = player == null ? null : liveStack(player, hand);
+        return weapon.rawPoseFor(ammoFor(hand, weapon), partialTick, live);
+    }
+
+    public synchronized WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose,
+                                                     BoneInfluence influence) {
+        if (screenPose == null) {
+            return null;
+        }
+        VisualWeapon weapon = active(hand);
+        if (weapon == null) {
+            return screenPose;
+        }
+        LocalPlayer player = Minecraft.getInstance().player;
+        ItemStack live = player == null ? null : liveStack(player, hand);
+        return weapon.composeScreenPose(screenPose, live, ammoFor(hand, weapon), influence);
     }
 
     /**

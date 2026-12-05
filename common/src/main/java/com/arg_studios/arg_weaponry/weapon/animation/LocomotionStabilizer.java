@@ -49,6 +49,19 @@ public final class LocomotionStabilizer {
     /** How long a small-velocity loss of contact must last before it counts as airborne, in seconds (one client tick). */
     public static final double OFF_GROUND_CONFIRM_SECONDS = 0.05;
 
+    /**
+     * How long a player must have been off the ground before the state is treated as genuinely airborne regardless of the
+     * startup reset gate.
+     *
+     * <p>The reference's startup gate suppresses the airborne state for a moment after a draw so the draw cannot open on a
+     * jump pose. That gate is only correct while the loss of contact is <em>fresh</em>. A player who has been in the air far
+     * longer than the gate (a real jump arc, and every moment of creative flight) is genuinely airborne, and starting a
+     * reload/inspect/fire must not resurrect a grounded walking pose underneath it. This threshold is that boundary: it sits
+     * above the draw-gate test's short window so the draw protection is preserved, and below the time a real jump takes to
+     * reach its apex so a mid-air action stays airborne.</p>
+     */
+    public static final double OFF_GROUND_SUSTAINED_SECONDS = 0.30;
+
     /** The lowest playback-rate ratio, matching the reference's clamp of {@code 0.1..10} before the square root. */
     public static final double MIN_SPEED_RATIO = 0.1;
 
@@ -94,8 +107,16 @@ public final class LocomotionStabilizer {
 
         boolean significantVelocity = Math.abs(raw.verticalVelocity()) > OFF_GROUND_VERTICAL_THRESHOLD;
         boolean startupClosed = raw.secondsSinceReset() <= OFF_GROUND_STARTUP_SECONDS && movementIntent;
-        boolean offGroundAllowed = significantVelocity
+        // Flight is airborne by definition: a hovering flier has ~zero vertical velocity and never lands, so neither the
+        // startup gate nor the velocity threshold may pull it back to a grounded walking state.
+        boolean flying = raw.flying();
+        // Being off the ground long enough is airborne on its own. Without this, starting an action (which resets the gate)
+        // while genuinely airborne would drop the player to a walking pose under the action for the whole reset window.
+        boolean sustainedAirborne = offGroundSeconds > OFF_GROUND_SUSTAINED_SECONDS;
+        boolean offGroundAllowed = flying || significantVelocity || sustainedAirborne
                 || (!startupClosed && offGroundSeconds > OFF_GROUND_CONFIRM_SECONDS);
+        // Still require actual ground contact to be false: toggling creative flight while standing on the ground should not
+        // flip the pose to the airborne one until the player really leaves the ground.
         boolean airborne = !raw.onGround() && offGroundAllowed;
 
         LocomotionIntent intent = new LocomotionIntent(movementIntent, sprintIntent,
@@ -103,7 +124,8 @@ public final class LocomotionStabilizer {
                 offGroundAllowed,
                 speedScale(raw.speed(), raw.referenceSpeed(), raw.sprinting(), raw.slow()));
 
-        return MovementState.of(raw.forward(), raw.right(), raw.sprinting(), airborne, intent, raw.verticalVelocity());
+        return MovementState.of(raw.forward(), raw.right(), raw.sprinting(), airborne, intent, raw.verticalVelocity())
+                .withFlying(flying);
     }
 
     /**

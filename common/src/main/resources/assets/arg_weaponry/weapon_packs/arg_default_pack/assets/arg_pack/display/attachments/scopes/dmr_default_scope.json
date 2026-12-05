@@ -1,0 +1,102 @@
+{
+  "model" : "arg_pack:attachments/scopes/sassy_dmr_scope",
+  "texture" : "arg_pack:attachments/scopes/sassy_dmr_scope",
+  "slot": "arg_pack:gui/attachments/slots/sassy_dmr_scope",
+  "display_views": {
+    "thirdperson_righthand": {
+      "translation": [
+        0.02,
+        1.19,
+        -3.33
+      ],
+      "scale": [
+        0.59,
+        0.59,
+        0.59
+      ]
+    },
+    "thirdperson_lefthand": {
+      "translation": [
+        0,
+        -2.5,
+        2.75
+      ],
+      "rotation": [
+        -90,
+        0,
+        0
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    "gui": {
+      "translation": [
+        1.25,
+        -1.75,
+        0
+      ],
+      "rotation": [
+        -160.55,
+        25.38,
+        179.66
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        5.16,
+        0
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    "fixed": {
+      "translation": [
+        14.01,
+        0.88,
+        0.76
+      ],
+      "rotation": [
+        0.93,
+        -89.44,
+        0
+      ],
+      "scale": [
+        2.1,
+        2.1,
+        2.1
+      ]
+    },
+    "head": {
+      "scale": [
+        0,
+        0,
+        0
+      ]
+    },
+    "on_shelf": {
+      "rotation": [
+        8.55,
+        44.15,
+        4.01
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    }
+  }
+
+}

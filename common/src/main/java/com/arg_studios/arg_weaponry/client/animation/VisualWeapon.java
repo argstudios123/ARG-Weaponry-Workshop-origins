@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.client.animation;
 
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
@@ -34,6 +35,13 @@ public final class VisualWeapon {
     private final WeaponDefinition definition;
     private final WeaponIdentity identity;
     private final WeaponViewController animator;
+
+    /** The support-hand pose overlay of this weapon, with its own blend ramp. */
+    private final com.arg_studios.arg_weaponry.client.render.GripPoseRuntime gripPose =
+            new com.arg_studios.arg_weaponry.client.render.GripPoseRuntime();
+
+    /** When the grip pose was last evaluated, in {@link System#nanoTime()} units. */
+    private long lastGripNanos;
     private final int ammoAtAdoption;
 
     /**
@@ -171,7 +179,77 @@ public final class VisualWeapon {
      * @return the pose this weapon must be drawn with, or {@code null} when it animates nothing
      */
     public WeaponPose poseFor(int ammoCount, float partialTick) {
+        return poseFor(ammoCount, partialTick, stack);
+    }
+
+    /**
+     * @param ammoCount   the ammunition count to select the idle clip with
+     * @param partialTick the frame's partial tick
+     * @param liveStack   the hand's current stack, or {@code null} to fall back to the adoption snapshot
+     * @return the pose this weapon must be drawn with, or {@code null} when it animates nothing
+     */
+    public WeaponPose poseFor(int ammoCount, float partialTick, ItemStack liveStack) {
+        WeaponPose pose = animator.poseFor(pack, definition, ammoCount, partialTick);
+        // [GripPose hook] The support-hand base is the installed attachment's locator; every authored arm animation is composed
+        // as an offset relative to the weapon's rest pose, so the hand never leaves the grip architecture - not while idle, not
+        // during a reload or an inspect, and not after one. The rest pose comes from the animator, which owns the idle selection
+        // and therefore knows exactly which clip the visible animation was authored against.
+        WeaponPose rest = animator.restPose(pack, definition, ammoCount);
+        // The stack passed here is the live one: an attachment installed during the session is not in the adoption snapshot.
+        return gripPose.apply(pose, liveStack == null ? stack : liveStack, pack, definition, rest,
+                animator.influenceAtPartialTick(partialTick), gripElapsedSeconds());
+    }
+
+    /**
+     * The authored pose of this weapon's own controller, before the grip composition.
+     *
+     * <p>The attachment screen hands the arm back to gameplay through a pose cross-fade, and a fade between two poses has to
+     * happen before the composition: blending an already-composed pose with a raw one and composing the result again would
+     * apply the locator base twice to the gameplay side of the fade.</p>
+     *
+     * @param ammoCount   the ammunition count that selects the idle clip
+     * @param partialTick the frame's partial tick
+     * @param liveStack   the hand's current stack, or {@code null} for the adoption snapshot
+     * @return the authored pose, or {@code null} when nothing is playing
+     */
+    public WeaponPose rawPoseFor(int ammoCount, float partialTick, ItemStack liveStack) {
         return animator.poseFor(pack, definition, ammoCount, partialTick);
+    }
+
+    /**
+     * Composes a pose produced by another controller through this weapon's own grip runtime.
+     *
+     * <p>The attachment screen owns its own playback object ({@code AttachmentScreenVisuals}), so its start/loop/end clips do
+     * not come from {@link #animator}. They are still authored arm animations and must go through exactly the same additive
+     * composition as every gameplay clip - otherwise the hand would be drawn at the clip's absolute authored pose instead of
+     * on the installed attachment's locator, and opening or closing the screen would jump between the two.</p>
+     *
+     * <p>The base/override ramps are shared with the gameplay composition, so a grip installed while the screen is open fades
+     * in exactly once. The influence passed in must be the <em>screen</em> clip's influence at this frame; the gameplay clip's
+     * influence would describe a pose that is not being drawn.</p>
+     *
+     * @param screenPose the pose the screen controller produced, may be {@code null}
+     * @param liveStack  the hand's current stack, or {@code null} to fall back to the adoption snapshot
+     * @param ammoCount  the ammunition count that selects the rest pose
+     * @param influence  the screen clip's additive influence on this frame
+     * @return the composed pose, or {@code null} when the screen pose is {@code null}
+     */
+    public WeaponPose composeScreenPose(WeaponPose screenPose, ItemStack liveStack, int ammoCount,
+                                        BoneInfluence influence) {
+        if (screenPose == null) {
+            return null;
+        }
+        WeaponPose rest = animator.restPose(pack, definition, ammoCount);
+        return gripPose.apply(screenPose, liveStack == null ? stack : liveStack, pack, definition, rest, influence,
+                gripElapsedSeconds());
+    }
+
+    /** @return the seconds since the previous grip evaluation, clamped so a stalled frame cannot jump the ramp */
+    private double gripElapsedSeconds() {
+        long now = System.nanoTime();
+        double elapsed = lastGripNanos == 0L ? 0.0 : (now - lastGripNanos) / 1.0E9D;
+        lastGripNanos = now;
+        return Math.max(0.0, Math.min(0.25, elapsed));
     }
 
     /**
@@ -239,6 +317,20 @@ public final class VisualWeapon {
     /** Ends the running equip clip and continues this weapon's idle playback. */
     public void finishEquip() {
         animator.finishEquip(pack, definition);
+    }
+
+    /**
+     * Cancels this weapon's inspection or reload, if it has one running.
+     *
+     * <p>The weapon's own animator owns the clip, so the cancellation has to go through it: it is the only object that can
+     * hand the pose back, drop the action flags and invalidate the snapshot the next clip would otherwise fade from. A
+     * weapon with nothing inspecting or reloading answers {@code false}, which lets the caller keep its existing
+     * "wait for the clip" behaviour for a shot.</p>
+     *
+     * @return {@code true} when an inspection or a reload was running and has been cancelled
+     */
+    public boolean cancelAction() {
+        return animator.cancelAction(pack, definition);
     }
 
     /** Stops playback; the weapon is no longer drawn after this call. */

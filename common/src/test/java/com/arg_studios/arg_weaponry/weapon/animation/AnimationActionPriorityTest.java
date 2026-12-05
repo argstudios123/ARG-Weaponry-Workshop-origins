@@ -22,17 +22,20 @@ class AnimationActionPriorityTest {
         assertTrue(AnimationBlendSettings.FIRING_WITH_JUMPING);
         assertTrue(AnimationBlendSettings.INSPECT_WITH_WALKING);
         assertTrue(AnimationBlendSettings.INSPECT_WITH_IDLE);
-        assertFalse(AnimationBlendSettings.INSPECT_WITH_JUMPING);
+        assertFalse(AnimationBlendSettings.INSPECT_WITH_JUMPING,
+                "an inspection owns the pose in the air; the jump must not lift it");
         assertFalse(AnimationBlendSettings.INSPECT_WITH_SPRINTING);
         assertTrue(AnimationBlendSettings.RELOADING_WITH_WALKING);
         assertTrue(AnimationBlendSettings.RELOADING_WITH_WALK_AIMING);
-        assertFalse(AnimationBlendSettings.RELOADING_WITH_JUMPING);
+        assertFalse(AnimationBlendSettings.RELOADING_WITH_JUMPING,
+                "a reload owns the pose in the air; the jump must not lift it");
         assertFalse(AnimationBlendSettings.RELOADING_WITH_SPRINTING);
         assertTrue(AnimationBlendSettings.RELOADING_WITH_IDLE);
         assertTrue(AnimationBlendSettings.DRAW_WITH_WALKING);
         assertTrue(AnimationBlendSettings.DRAW_WITH_IDLE);
         assertFalse(AnimationBlendSettings.DRAW_WITH_RUNNING);
-        assertTrue(AnimationBlendSettings.DRAW_WITH_JUMPING);
+        assertFalse(AnimationBlendSettings.DRAW_WITH_JUMPING,
+                "a draw owns the pose in the air; the jump must not blend into it");
         assertTrue(AnimationBlendSettings.HOLSTER_WITH_WALKING);
         assertTrue(AnimationBlendSettings.HOLSTER_WITH_IDLE);
         assertTrue(AnimationBlendSettings.HOLSTER_WITH_RUNNING);
@@ -59,23 +62,34 @@ class AnimationActionPriorityTest {
                     false), "holster + " + locomotion);
         }
 
-        // Jumping: firing, draw and holster permit it; the shipped reload and inspect settings forbid it.
+        // Jumping: firing and holster permit it; the shipped reload, inspect and draw settings forbid it, which is the
+        // setting this test exists to pin: with RELOADING_WITH_JUMPING / INSPECT_WITH_JUMPING / DRAW_WITH_JUMPING off, a
+        // jump must not put a jump overlay into the reload, the inspection or the draw.
         assertFalse(AnimationActionPriority.suppressesLocomotion(true, false, false, false, false,
                 LocomotionState.OFF_GROUND, false));
-        assertFalse(AnimationActionPriority.suppressesLocomotion(false, false, false, true, false,
-                LocomotionState.OFF_GROUND, false));
+        assertTrue(AnimationActionPriority.suppressesLocomotion(false, false, false, true, false,
+                LocomotionState.OFF_GROUND, false), "DRAW_WITH_JUMPING is off, so no jump overlay in a draw");
         assertFalse(AnimationActionPriority.suppressesLocomotion(false, false, false, false, true,
                 LocomotionState.OFF_GROUND_SPRINTING, false));
         assertTrue(AnimationActionPriority.suppressesLocomotion(false, true, false, false, false,
-                LocomotionState.OFF_GROUND, false), "RELOADING_WITH_JUMPING is off");
+                LocomotionState.OFF_GROUND, false), "RELOADING_WITH_JUMPING is off, so no jump overlay in a reload");
         assertTrue(AnimationActionPriority.suppressesLocomotion(false, false, true, false, false,
-                LocomotionState.OFF_GROUND, false), "INSPECT_WITH_JUMPING is off");
+                LocomotionState.OFF_GROUND, false), "INSPECT_WITH_JUMPING is off, so no jump overlay in an inspection");
 
-        // Sprinting: both shipped settings forbid it.
+        // Both sides of each setting are covered directly, so a flip of either constant is caught by the matrix below rather
+        // than only by the shipped values above.
+        assertTrue(AnimationActionPriority.reloadingAllowsLocomotion(LocomotionState.OFF_GROUND, false,
+                true, true, true, false, true), "a jump composes when RELOADING_WITH_JUMPING is on");
+        assertTrue(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.OFF_GROUND,
+                true, true, true, false), "a jump composes when INSPECT_WITH_JUMPING is on");
+
+        // Sprinting: RELOADING_WITH_SPRINTING still forbids the run under a reload; INSPECT_WITH_SPRINTING is off too.
         assertTrue(AnimationActionPriority.suppressesLocomotion(false, true, false, false, false,
                 LocomotionState.RUNNING, false), "RELOADING_WITH_SPRINTING is off");
         assertTrue(AnimationActionPriority.suppressesLocomotion(false, false, true, false, false,
                 LocomotionState.RUNNING, false), "INSPECT_WITH_SPRINTING is off");
+        assertTrue(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.RUNNING,
+                true, true, false, true), "the run composes when INSPECT_WITH_SPRINTING is on");
         assertEquals(0.0, AnimationActionPriority.movementWeight(false, true, false, false, false,
                 LocomotionState.PREPARE_RUNNING, false), 0.0, "the sprint-start clip is a sprint too");
     }
@@ -140,13 +154,17 @@ class AnimationActionPriorityTest {
 
     @Test
     void sprintingIsKeyedOnTheActualSprintClips() {
-        // Sprint start (run_start) and sprint loop (run) are the sprint; the run-end recovery (run_end) is ordinary running.
+        // Sprint start (run_start), the sprint loop (run) and the sprint release (run_end) are one sequence: every one of them
+        // is the sprint category, so a FALSE INSPECT_WITH_SPRINTING keeps all three off the inspection pose. Classifying the
+        // release as ordinary moving running let INSPECT_WITH_WALKING compose it under the clip.
         assertFalse(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.PREPARE_RUNNING,
                 true, true, true, false), "run_start is the sprint start");
         assertFalse(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.RUNNING,
                 true, true, true, false), "run is the sprint loop");
+        assertFalse(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.COMPLETE_RUNNING,
+                true, true, true, false), "run_end is the sprint release, and part of the same sequence");
         assertTrue(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.COMPLETE_RUNNING,
-                true, true, true, false), "run_end is the sprint release, so it is ordinary running");
+                true, true, true, true), "and only INSPECT_WITH_SPRINTING can allow it");
         assertTrue(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.WALKING,
                 true, true, true, false), "walking is not a sprint");
         // A sprint-jump is airborne and is classified as jumping first.
@@ -196,9 +214,18 @@ class AnimationActionPriorityTest {
                 true, true, false, true, true), "RELOADING_WITH_JUMPING can veto the airborne overlay");
         assertFalse(AnimationActionPriority.reloadingAllowsLocomotion(LocomotionState.RUNNING, false,
                 true, true, true, false, true), "RELOADING_WITH_SPRINTING can veto an active sprint");
-        // The run-end recovery is ordinary running, not a sprint.
+        // The run-end recovery belongs to the sprint sequence for a *reload and an inspection alike*: run_start, run and
+        // run_end are the three clips of one sprint, and *_WITH_SPRINTING = false must keep every one of them off the action
+        // pose. An inspection still renders the directional walk in place of the run on the ground - that is the explicit
+        // exception, and it is the walk clip, never a sprint clip.
+        assertFalse(AnimationActionPriority.reloadingAllowsLocomotion(LocomotionState.COMPLETE_RUNNING, false,
+                true, true, true, false, true), "run_end is part of the sprint sequence a reload suppresses");
         assertTrue(AnimationActionPriority.reloadingAllowsLocomotion(LocomotionState.COMPLETE_RUNNING, false,
-                true, false, false, false, false), "run_end is not a sprint");
+                true, false, false, true, false), "and only RELOADING_WITH_SPRINTING can allow it");
+        assertFalse(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.COMPLETE_RUNNING,
+                true, false, false, false), "an inspection suppresses the recovery as well");
+        assertTrue(AnimationActionPriority.inspectingAllowsLocomotion(LocomotionState.COMPLETE_RUNNING,
+                true, false, false, true), "and only INSPECT_WITH_SPRINTING can allow it");
     }
 
     // ---------------------------------------------------------------- drawing / holstering
@@ -240,16 +267,26 @@ class AnimationActionPriorityTest {
         assertEquals(0.16, AnimationActionPriority.inspectingEntryBlend(0.16, LocomotionState.WALKING), 0.0);
         assertEquals(0.16, AnimationActionPriority.inspectingEntryBlend(0.16, LocomotionState.STANDING), 0.0);
         assertEquals(0.0, AnimationActionPriority.inspectingEntryBlend(0.16, LocomotionState.OFF_GROUND), 0.0,
-                "INSPECT_WITH_JUMPING = false cuts the airborne hand-off");
+                "INSPECT_WITH_JUMPING = false also refuses the airborne hand-off: the inspection starts as itself");
+        assertEquals(0.0, AnimationActionPriority.reloadingEntryBlend(0.15, LocomotionState.OFF_GROUND, false), 0.0,
+                "RELOADING_WITH_JUMPING = false refuses the airborne hand-off too");
         assertEquals(0.0, AnimationActionPriority.inspectingEntryBlend(0.16, LocomotionState.RUNNING), 0.0,
-                "INSPECT_WITH_SPRINTING = false cuts the sprint hand-off");
+                "a sprint pose is classified as a sprint for the entry cross-fade too: INSPECT_WITH_SPRINTING = false "
+                        + "means the inspection does not fade in from the run at all");
+        assertEquals(0.0, AnimationActionPriority.inspectingEntryBlend(0.16, LocomotionState.PREPARE_RUNNING), 0.0,
+                "and run_start is a sprint clip as well");
+        assertEquals(0.0, AnimationActionPriority.inspectingEntryBlend(0.16, LocomotionState.COMPLETE_RUNNING), 0.0,
+                "and so is the run_end recovery");
 
         assertEquals(0.15, AnimationActionPriority.reloadingEntryBlend(0.15,
                 LocomotionState.WALKING_AIMING, true), 0.0, "RELOADING_WITH_WALK_AIMING keeps the aim-walk hand-off");
         assertEquals(0.0, AnimationActionPriority.reloadingEntryBlend(0.15,
-                LocomotionState.RUNNING, false), 0.0, "RELOADING_WITH_SPRINTING = false cuts the sprint hand-off");
+                LocomotionState.RUNNING, false), 0.0, "RELOADING_WITH_SPRINTING = false means the reload does not fade "
+                        + "in from the run at all");
         assertEquals(0.0, AnimationActionPriority.reloadingEntryBlend(0.15,
-                LocomotionState.OFF_GROUND, false), 0.0, "RELOADING_WITH_JUMPING = false cuts the airborne hand-off");
+                LocomotionState.COMPLETE_RUNNING, false), 0.0, "not from the run_end recovery either");
+        assertEquals(0.0, AnimationActionPriority.reloadingEntryBlend(0.15,
+                LocomotionState.OFF_GROUND, false), 0.0, "RELOADING_WITH_JUMPING = false refuses the airborne hand-off");
         assertEquals(0.15, AnimationActionPriority.reloadingEntryBlend(0.15,
                 LocomotionState.STANDING, false), 0.0, "RELOADING_WITH_IDLE keeps the idle hand-off");
 

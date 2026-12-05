@@ -106,7 +106,10 @@ public final class WeaponRecoil {
             return;
         }
         // A weapon that configures only sustained recoil must still reach this point, so the neutrality check includes it.
-        RecoilProfile profile = RecoilProfile.of(item.definition());
+        RecoilProfile profile = RecoilProfile.of(item.definition())
+                // A fitted muzzle device scales the recoil of this shot once, before any controller sees it. A weapon the
+                // device does not modify keeps the profile exactly as authored.
+                .scaled(com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.of(stack).recoilMultiplier());
         if (profile.isNeutral()) {
             return;
         }

@@ -27,6 +27,16 @@ class MovementLayerJumpTest {
 
     private static final double TICK = 0.05;
 
+    /**
+     * The ticks the airborne hand-over cross-fade needs to finish.
+     *
+     * <p>Leaving or reaching the ground uses {@link MovementLayer#AIRBORNE_TRANSITION_SECONDS}, the reference's own, longer
+     * airborne hand-over, instead of the two-tick ground transition. A test that asserts which clip <em>owns</em> the pose after
+     * a take-off therefore has to tick past this fade; the assertions themselves are unchanged.</p>
+     */
+    private static final int AIRBORNE_FADE_TICKS =
+            (int) Math.ceil(MovementLayer.AIRBORNE_TRANSITION_SECONDS / TICK) + 1;
+
     // ---------------------------------------------------------------- take-off
 
     @Test
@@ -45,8 +55,9 @@ class MovementLayerJumpTest {
                 "the take-off reaction is fading in from the walk on the frame the player leaves the ground ("
                         + walkingPose + " -> " + onTakeOff + ")");
 
-        // The take-off clip is 0.4 s long, so it owns the pose for its own length and not longer.
-        for (int tick = 0; tick < 4; tick++) {
+        // The take-off clip is 0.4 s long, so it owns the pose once the airborne fade has run and until its own length is
+        // over - the hand-over to the loop starts at 0.32 s, so the fade is read at 0.30 s.
+        for (int tick = 0; tick < AIRBORNE_FADE_TICKS - 1; tick++) {
             layer.update(airborne(false), TICK);
         }
         double takeOff = rootY(layer, 0.0);
@@ -168,7 +179,7 @@ class MovementLayerJumpTest {
 
         layer.update(airborne(true), TICK);
         assertEquals(LocomotionState.OFF_GROUND_SPRINTING, layer.state(), "a sprint-jump keeps the sprinting branch");
-        for (int tick = 0; tick < 4; tick++) {
+        for (int tick = 0; tick < AIRBORNE_FADE_TICKS - 1; tick++) {
             layer.update(airborne(true), TICK);
         }
         assertTrue(rootY(layer, 0.0) >= 300.0 && rootY(layer, 0.0) <= 302.0,
@@ -275,8 +286,8 @@ class MovementLayerJumpTest {
 
         layer.update(airborne(false), TICK);
         assertEquals(LocomotionState.OFF_GROUND, layer.state());
-        // The fade into the airborne pose is TRANSITION_SECONDS long, so the legacy clip owns the pose after it.
-        for (int tick = 0; tick < 3; tick++) {
+        // The fade into the airborne pose is the airborne hand-over, so the legacy clip owns the pose after it.
+        for (int tick = 0; tick < AIRBORNE_FADE_TICKS - 1; tick++) {
             layer.update(airborne(false), TICK);
         }
         assertNotNull(layer.pose(0.0));
@@ -311,7 +322,7 @@ class MovementLayerJumpTest {
         walkFor(layer, 4);
 
         layer.update(airborne(false), TICK);
-        for (int tick = 0; tick < 3; tick++) {
+        for (int tick = 0; tick < AIRBORNE_FADE_TICKS - 1; tick++) {
             layer.update(airborne(false), TICK);
         }
 
@@ -330,11 +341,36 @@ class MovementLayerJumpTest {
                 "a short take-off clip must not be swallowed by the hand-over on its first frame: the pose is still the "
                         + "outgoing gait fading towards the take-off, never the loop (" + firstAirborneFrame + ")");
 
-        for (int tick = 0; tick < 4; tick++) {
+        for (int tick = 0; tick < AIRBORNE_FADE_TICKS - 1; tick++) {
             layer.update(airborne(false), TICK);
         }
         assertTrue(rootY(layer, 0.0) >= 100.0,
                 "and the loop takes over once the short take-off clip is over (" + rootY(layer, 0.0) + ")");
+    }
+
+    @Test
+    void creativeFlightUsesTheOffGroundPoseAndNeverTheJumpingLoop() {
+        Map<String, BedrockAnimation> clips = new LinkedHashMap<>();
+        clips.put(MovementLayer.WALK_FORWARD, ramp(MovementLayer.WALK_FORWARD, 60.0, 10.0F, 610.0F));
+        clips.put(MovementLayer.OFF_GROUND, constant(MovementLayer.OFF_GROUND, 0.3333, 500.0F));
+        clips.put(MovementLayer.JUMP_LOOP, ramp(MovementLayer.JUMP_LOOP, 60.0, 100.0F, 700.0F));
+        MovementLayer layer = bind(clips);
+        walkFor(layer, 4);
+
+        MovementState flight = MovementState.of(0.0, 0.0, false, true).withFlying(true);
+        for (int tick = 0; tick < 12; tick++) {
+            layer.update(flight, TICK);
+        }
+        assertEquals(500.0, rootY(layer, 0.0), 1.0,
+                "creative flight has no take-off, so the dedicated off-ground pose plays instead of the jump loop");
+
+        MovementState jump = MovementState.of(0.0, 0.0, false, true);
+        for (int tick = 0; tick < 12; tick++) {
+            layer.update(jump, TICK);
+        }
+        assertTrue(rootY(layer, 0.0) < 400.0,
+                "a normal jump still runs the jumping ladder instead of the off-ground pose ("
+                        + rootY(layer, 0.0) + ")");
     }
 
     // ---------------------------------------------------------------- helpers

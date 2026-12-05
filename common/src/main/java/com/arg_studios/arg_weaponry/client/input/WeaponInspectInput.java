@@ -84,6 +84,33 @@ public final class WeaponInspectInput {
     }
 
     /**
+     * Ends the running inspection because the player asked to aim.
+     *
+     * <p>Aim-down-sights outranks an inspection: the clip stops on the tick the aim button goes down, the inspection's
+     * looping audio is stopped with it, the client's view of the session is cleared so the aim restriction stops applying on
+     * that same tick, and the server is told to end its authoritative session so the player can inspect again immediately
+     * afterwards. Nothing else is touched: a reload, a draw and a shot keep their own interruption rules.</p>
+     *
+     * <p>Safe to call when nothing is inspecting: it answers {@code false} and sends nothing.</p>
+     *
+     * @param hand the hand the aim input applies to
+     * @return {@code true} when an inspection was running and has been interrupted
+     */
+    public static boolean interruptForAiming(InteractionHand hand) {
+        if (!isInspecting(hand)) {
+            return false;
+        }
+        cancelActive();
+        WeaponActionSounds.stopInspection(hand);
+        // The clip is ended through the inspection's own release (the same one a completed inspection uses), so the weapon
+        // hands its pose back instead of cutting, and the aiming layer takes the pose over from the first frame on.
+        boolean clipEnded = WeaponViewControllers.instance().finishInspection(hand);
+        Services.NETWORK.sendToServer(new com.arg_studios.arg_weaponry.network.WeaponInspectCancelPayload(hand));
+        Constants.LOG.debug("[ARG] The inspection in {} was interrupted by the aim input (clip ended: {})", hand, clipEnded);
+        return true;
+    }
+
+    /**
      * @param hand the hand to test
      * @return whether an accepted inspection of that hand is still running
      */

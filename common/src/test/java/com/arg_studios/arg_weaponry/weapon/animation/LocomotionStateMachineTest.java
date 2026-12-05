@@ -30,6 +30,9 @@ class LocomotionStateMachineTest {
         private boolean firing;
         private boolean offGroundAllowed = true;
         private boolean postDrawGrace;
+        private boolean drawGrace;
+        private boolean holdJustEnded;
+        private boolean sprintReprime;
         private boolean prepareFinished = true;
         private boolean completeFinished = true;
 
@@ -90,6 +93,21 @@ class LocomotionStateMachineTest {
             return this;
         }
 
+        F drawGrace() {
+            drawGrace = true;
+            return this;
+        }
+
+        F holdJustEnded() {
+            holdJustEnded = true;
+            return this;
+        }
+
+        F sprintReprime() {
+            sprintReprime = true;
+            return this;
+        }
+
         F prepareRunning() {
             prepareFinished = false;
             return this;
@@ -108,7 +126,7 @@ class LocomotionStateMachineTest {
         LocomotionStateMachine.Facts build() {
             return new LocomotionStateMachine.Facts(applicable, movementIntent, sprintIntent, forward, backward, left,
                     right, moving, onGround, sprinting, slow, aiming, firing, offGroundAllowed, postDrawGrace,
-                    prepareFinished, completeFinished);
+                    drawGrace, holdJustEnded, sprintReprime, prepareFinished, completeFinished);
         }
     }
 
@@ -131,7 +149,7 @@ class LocomotionStateMachineTest {
     }
 
     @Test
-    void aSprintLostInTheAirReturnsToThePlainAirbornePose() {
+    void aSprintReleasedInTheAirPlaysTheRunEndThenThePlainAirbornePose() {
         LocomotionStateMachine machine = runningForward();
         assertEquals(LocomotionState.RUNNING, machine.state(), "the sprint is running on the ground");
 
@@ -139,11 +157,21 @@ class LocomotionStateMachineTest {
         assertEquals(LocomotionState.OFF_GROUND_SPRINTING,
                 step(machine, new F().move().forward().sprint().airborne()));
 
-        // The sprint is released while still falling. The recovery belongs on the ground; in the air the plain airborne pose
-        // takes over, so the weapon is not lowered to the hip mid-jump and the landing reaction is not skipped.
+        // The sprint is released while still falling: the running-end recovery plays, still in the air, instead of snapping
+        // straight to the idle airborne pose (and never a landing clip - that is the movement layer's touch-down job).
+        assertEquals(LocomotionState.COMPLETE_RUNNING,
+                step(machine, new F().move().forward().airborne()),
+                "releasing the sprint in the air plays the running-end recovery");
+
+        // While run_end is still playing the state is held, so the recovery is not cut short.
+        assertEquals(LocomotionState.COMPLETE_RUNNING,
+                step(machine, new F().move().forward().airborne().completeRunning()),
+                "run_end owns the state until its clip has finished");
+
+        // Once it has played out the pose settles onto the plain airborne hold, never a walking state (the feet are in the air).
         assertEquals(LocomotionState.OFF_GROUND,
                 step(machine, new F().move().forward().airborne()),
-                "a sprint lost in the air is not a running-end recovery");
+                "the airborne recovery ends on the off-ground idle");
 
         // And the touch-down then goes to the ground state as usual.
         assertEquals(LocomotionState.WALKING, step(machine, new F().move().forward()));
@@ -385,5 +413,71 @@ class LocomotionStateMachineTest {
 
         assertEquals(LocomotionState.STANDING, step(machine, new F().aiming()),
                 "a jump from a standstill lands back into the idle pose, aiming or not");
+    }
+
+    @Test
+    void aSprintSuppressedUnderAReloadReprimesThroughRunningStartWhenItEnds() {
+        LocomotionStateMachine machine = runningForward();
+        // The reload held the run suppressed for its whole duration (the machine never left RUNNING). The tick the hold
+        // ends, the run re-primes through run_start instead of snapping straight back into the run loop.
+        assertEquals(LocomotionState.PREPARE_RUNNING,
+                step(machine, new F().move().forward().sprint().holdJustEnded()),
+                "the held run re-primes through PREPARE_RUNNING (run_start) when the reload/inspection ends");
+    }
+
+    @Test
+    void aReleasedSprintEndsAReloadIntoAWalkNotARunReprime() {
+        LocomotionStateMachine machine = runningForward();
+        // The player let go of sprint while the reload ran: the hold ends with sprint intent gone, so the walk the player is
+        // actually inputting is chosen instead of replaying run_start - and instead of the run_end recovery, which was never
+        // on screen under the reload (RELOADING_WITH_SPRINTING = false) and would be a sprint pose appearing out of nowhere.
+        LocomotionState next = step(machine, new F().move().forward().holdJustEnded());
+        assertEquals(LocomotionState.WALKING, next,
+                "no sprint intent on the hold edge releases the run straight to the walk, with no run_end recovery");
+    }
+
+    @Test
+    void theHoldEdgeNeverTouchesAWalk() {
+        LocomotionStateMachine machine = walkingForward();
+        assertEquals(LocomotionState.WALKING,
+                step(machine, new F().move().forward().holdJustEnded()),
+                "a walking player keeps walking through a reload/inspection end - only a run re-primes");
+    }
+
+    @Test
+    void aSprintJumpInterruptedByADrawReprimesOnLanding() {
+        LocomotionStateMachine machine = runningForward();
+        assertEquals(LocomotionState.OFF_GROUND_SPRINTING, step(machine, new F().move().forward().sprint().airborne()));
+
+        // The draw owns the pose for its whole duration. In the air the sprint-jump pose is the correct pose, so the machine
+        // stays on the airborne sprint branch; the release is remembered instead (sprintReprime).
+        assertEquals(LocomotionState.OFF_GROUND_SPRINTING,
+                step(machine, new F().move().forward().sprint().airborne().drawGrace().sprintReprime()),
+                "a draw must not force a ground state while the player is still airborne");
+
+        // The touch-down applies it: run_start first, exactly like the ground release (rule 1b -> rule 9).
+        assertEquals(LocomotionState.PREPARE_RUNNING,
+                step(machine, new F().move().forward().sprint().sprintReprime()),
+                "the touch-down after an interrupted sprint enters through run_start, not the run loop");
+    }
+
+    @Test
+    void aSprintReleasedDuringADrawIsNotReprimedOnLanding() {
+        LocomotionStateMachine machine = runningForward();
+        assertEquals(LocomotionState.OFF_GROUND_SPRINTING, step(machine, new F().move().forward().sprint().airborne()));
+        step(machine, new F().move().forward().sprint().airborne().drawGrace().sprintReprime());
+
+        assertEquals(LocomotionState.STANDING,
+                step(machine, new F().move().forward().sprintReprime()),
+                "no sprint intent at the touch-down means no forced sprint: the release lands on the idle stand, and the "
+                        + "ordinary ground rules pick the walk up next tick");
+    }
+
+    @Test
+    void aSprintJumpThatNoDrawInterruptedStillContinuesTheRunLoop() {
+        LocomotionStateMachine machine = runningForward();
+        step(machine, new F().move().forward().sprint().airborne());
+        assertEquals(LocomotionState.RUNNING, step(machine, new F().move().forward().sprint()),
+                "the sprint-jump continuation (rule 10) is unchanged when nothing released the sequence");
     }
 }

@@ -258,7 +258,10 @@ public final class WeaponAnimationController {
         if (cachedPose != null && Double.compare(cachedPoseTime, elapsedSeconds) == 0) {
             return cachedPose;
         }
-        cachedPose = WeaponPose.fromSampledAnimation(AnimationSampler.sample(animation, elapsedSeconds));
+        // The sample is resolved with the mode this controller is playing, so a clip played once holds its final frame at
+        // its length even when the data declares `loop`. Resolving with the data instead wrapped that frame to the first one.
+        cachedPose = WeaponPose.fromSampledAnimation(
+                AnimationSampler.sample(animation, elapsedSeconds, effectiveLoopMode()));
         cachedPoseTime = elapsedSeconds;
         return cachedPose;
     }
@@ -293,15 +296,8 @@ public final class WeaponAnimationController {
         }
         double offset = Math.max(-MAX_SAMPLE_OFFSET_SECONDS, Math.min(MAX_SAMPLE_OFFSET_SECONDS, offsetSeconds))
                 * playbackRate;
-        double length = animation.lengthSeconds();
-        double time = elapsedSeconds + offset;
-        if (effectiveLoopMode() == LoopMode.LOOP && length > 0.0) {
-            double wrapped = time % length;
-            time = wrapped < 0.0 ? wrapped + length : wrapped;
-        } else {
-            time = Math.max(0.0, Math.min(time, length));
-        }
-        return WeaponPose.fromSampledAnimation(AnimationSampler.sample(animation, time));
+        return WeaponPose.fromSampledAnimation(
+                AnimationSampler.sample(animation, elapsedSeconds + offset, effectiveLoopMode()));
     }
 
     /** Stops playback and clears the pose, returning the controller to the idle state. */
@@ -413,5 +409,32 @@ public final class WeaponAnimationController {
     private void invalidatePose() {
         cachedPose = null;
         cachedPoseTime = Double.NaN;
+    }
+
+    /**
+     * @return the clip this controller is playing, or {@code null} when nothing is playing. Exposed so a procedural layer can
+     *         read the authored tracks of the frame instead of guessing which bones an animation moves.
+     */
+    public synchronized BedrockAnimation clip() {
+        return animation;
+    }
+
+    /**
+     * The clip time the given sub-tick offset lands on, resolved exactly like {@link #poseAt(double)} resolves it.
+     *
+     * <p>Ownership must be read at the same time the pose was sampled at: a looping clip wraps (so the milliseconds after
+     * its last keyframe are the milliseconds after its first one, not "past the end"), and a one-shot clip clamps.</p>
+     *
+     * @param offsetSeconds the frame's sub-tick offset in seconds; non-finite values are treated as zero
+     * @return the clip time in seconds, {@code 0} when nothing is playing
+     */
+    public synchronized double sampledTime(double offsetSeconds) {
+        if (animation == null) {
+            return 0.0;
+        }
+        double offset = Double.isFinite(offsetSeconds)
+                ? Math.max(-MAX_SAMPLE_OFFSET_SECONDS, Math.min(MAX_SAMPLE_OFFSET_SECONDS, offsetSeconds)) * playbackRate
+                : 0.0;
+        return AnimationTime.resolve(animation, elapsedSeconds + offset, effectiveLoopMode());
     }
 }

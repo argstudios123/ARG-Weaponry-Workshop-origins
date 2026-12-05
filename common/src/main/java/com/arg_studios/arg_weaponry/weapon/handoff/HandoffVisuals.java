@@ -80,4 +80,23 @@ public interface HandoffVisuals {
 
     /** Ends the draw clip and continues the weapon's idle playback. */
     void settleDraw();
+
+    /**
+     * Cancels the weapon action - an inspection or a reload - that currently owns the drawn weapon's playback.
+     *
+     * <p>This is what makes an item change an <em>interrupt</em> instead of a wait. The player pressing Q, selecting
+     * another hotbar slot, or any other path that replaces the held weapon ends the old action on that transition; without
+     * it the outgoing weapon kept its inspection or reload clip - and the client-side state that goes with it - and the
+     * player could not use the newly selected item until the clip had finished on its own.</p>
+     *
+     * <p>The caller then starts the holster (or, with no holster clip, the boundary) as usual, so the cancelled action is
+     * replaced by the weapon's own put-away animation. A shot is <em>not</em> cancelled: it is short, and the existing
+     * behaviour of letting it finish is unchanged.</p>
+     *
+     * @return {@code true} when an inspection or a reload was running and has been cancelled, {@code false} when nothing
+     *         was cancelled (so the caller decides whether to wait, as it did before)
+     */
+    default boolean cancelAction() {
+        return false;
+    }
 }

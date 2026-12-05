@@ -127,6 +127,17 @@ final class FakeHandoffVisuals implements HandoffVisuals {
         drawOwner = null;
     }
 
+    /** Whether {@link #cancelAction()} reports that an inspection or a reload was running. */
+    boolean cancelActionResult;
+    int cancelActionCalls;
+
+    @Override
+    public boolean cancelAction() {
+        calls.add("cancelAction");
+        cancelActionCalls++;
+        return cancelActionResult;
+    }
+
     /** Makes the running holster clip reach its end. */
     void finishHolster() {
         if (holsterOwner == null) {

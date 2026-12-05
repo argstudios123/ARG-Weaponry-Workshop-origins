@@ -123,8 +123,8 @@ class MovementLayerTest {
 
         layer.update(new MovementState(1.0, 0.0, false), TICK);
         assertEquals(LocomotionState.WALKING, layer.state());
-        assertEquals(phaseBefore + TICK, layer.walkPhase(), 1.0E-9,
-                "and landing resumes exactly that phase, advanced by the tick it resumed on");
+        assertEquals(phaseBefore + TICK * MovementLayer.WALK_PLAYBACK_RATE, layer.walkPhase(), 1.0E-9,
+                "and landing resumes exactly that phase, advanced by the tick it resumed on at the authored walk rate");
     }
 
     @Test

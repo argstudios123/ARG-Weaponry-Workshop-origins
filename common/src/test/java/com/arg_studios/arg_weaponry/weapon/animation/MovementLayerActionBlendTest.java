@@ -201,7 +201,7 @@ class MovementLayerActionBlendTest {
         }
         double during = layer.walkPhase();
         assertTrue(during > before, "the walk phase advanced under the action (" + before + " -> " + during + ")");
-        assertTrue(during < before + 4 * TICK * layer.speedScale() + 1.0E-6,
+        assertTrue(during < before + 4 * TICK * layer.speedScale() * MovementLayer.WALK_PLAYBACK_RATE + 1.0E-6,
                 "and it advanced by at most the ticks that passed, so the cycle was not restarted");
     }
 

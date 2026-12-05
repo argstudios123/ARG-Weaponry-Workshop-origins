@@ -5,6 +5,7 @@ import com.arg_studios.arg_weaponry.core.PackDiagnostic.Severity;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.install.BundledPackInstaller;
 import com.arg_studios.arg_weaponry.item.AmmunitionRegistration;
+import com.arg_studios.arg_weaponry.item.AttachmentItemRegistration;
 import com.arg_studios.arg_weaponry.item.WeaponRegistration;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.pack.ContentPackScanner;
@@ -72,6 +73,16 @@ public final class ArgWeaponry {
 
         weaponLoadResult = WeaponDefinitionLoader.load(contentPacks, report);
         registrationPlan = WeaponRegistrationPlanner.plan(contentPacks, weaponLoadResult, report);
+
+        // [Attachment hook] Attachment definitions are parsed in the same content-pack pass, right after the weapons.
+        // They register no item and no registry entry of their own, so nothing here can change how a weapon is planned;
+        // the registry is simply available before the first screen, shot or stack is evaluated.
+        com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository.load(contentPacks, report);
+
+        // Environmental effects are loaded here, before item and particle registration: the registry needs the set of
+        // referenced particle identifiers before it freezes, and the impact service needs the resolved configuration on the
+        // very first shot. Loading them next to the weapons keeps one content-pack pass for everything.
+        com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffects.load(contentPacks, report);
 
         // Development-only weapons are planned separately so production content stays untouched. Ids that a
         // content pack already claimed are never taken over by a development weapon.
@@ -164,6 +175,45 @@ public final class ArgWeaponry {
         // It is registered here so it lands in the same safe registration point on both loaders, and so the weapon-state
         // component, its schema and its codecs stay untouched.
         com.arg_studios.arg_weaponry.weapon.equip.EquipComponents.register(report);
+        // [Attachment hook] The attachment subsystem owns its own component too, for the same reason: the weapon state
+        // schema stays untouched. Registering it here keeps the data-component ordering identical on both loaders.
+        com.arg_studios.arg_weaponry.attachment.persistence.AttachmentComponents.register(report);
+        report.logAll();
+    }
+
+    /**
+     * Registers the ARG-managed particle types named by the loaded effect documents.
+     *
+     * <p>Must be called from the loader's safe registration point, exactly like {@link #registerItems()}: Fabric during mod
+     * initialisation, NeoForge from the {@code RegisterEvent} for {@code minecraft:particle_type}. The identifiers were
+     * discovered by {@link #init()} already; adding a <em>new</em> identifier later needs a game restart, because the
+     * particle registry is frozen after this point.</p>
+     */
+    public static void registerParticleTypes() {
+        if (!initialized) {
+            Constants.LOG.error("[ARG] Particle type registration was requested before initialisation; ignoring the "
+                    + "request");
+            return;
+        }
+        ValidationReport report = new ValidationReport();
+        com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalParticleRegistry.register(
+                com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffects.current(), report);
+        report.logAll();
+    }
+
+    /**
+     * Re-reads the environmental-effect documents from the discovered content packs.
+     *
+     * <p>Called by the client resource-reload listener and available to a server-side reload path. It changes only effect
+     * data: the particle types themselves stay registered, which is why editing a sprite list or a PNG needs a resource
+     * reload while adding a brand new particle identifier needs a restart.</p>
+     */
+    public static void reloadEnvironmentalEffects() {
+        if (!initialized) {
+            return;
+        }
+        ValidationReport report = new ValidationReport();
+        com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffects.load(contentPacks, report);
         report.logAll();
     }
 
@@ -189,6 +239,13 @@ public final class ArgWeaponry {
         ValidationReport ammunitionReport = new ValidationReport();
         AmmunitionRegistration.registerItems(ammunitionReport);
         ammunitionReport.logAll();
+
+        // [Attachment hook] Attachment items are registered in the same pass and for the same reason: the attachment
+        // definitions were parsed out of the content packs during init(), and this is the only moment at which the item
+        // registry is still open on both loaders.
+        ValidationReport attachmentItemReport = new ValidationReport();
+        AttachmentItemRegistration.registerItems(attachmentItemReport);
+        attachmentItemReport.logAll();
 
         // The manifest is frozen here, because this is the only moment at which the set of registered weapon
         // identifiers is final. It includes the pack fingerprints, which walk the pack trees, so it must not be

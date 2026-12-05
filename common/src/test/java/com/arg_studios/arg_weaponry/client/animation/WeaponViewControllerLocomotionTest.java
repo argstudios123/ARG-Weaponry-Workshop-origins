@@ -273,13 +273,16 @@ class WeaponViewControllerLocomotionTest {
         frames.addAll(record(controller, 10, new MovementState(1.0, 0.0, true)));
         frames.addAll(record(controller, 12, new MovementState(1.0, 0.0, false)));
 
-        // An action in the middle of a walk: the overlay fades out and back in.
+        // The locomotion-only frames are recorded separately: they are the ones the continuity bounds are about. An action
+        // started out of a forbidden pose cuts that pose on its first frame (AnimationBlendSettings: FALSE means the category
+        // is not on screen at all, not even as a transition weight), so the frames around an action are checked for range only.
+        List<Double> actionFrames = new ArrayList<>();
         assertTrue(controller.playReload(pack, definition, "anim.test.reload", 1.0));
-        frames.addAll(record(controller, 10, new MovementState(1.0, 0.0, false)));
+        actionFrames.addAll(record(controller, 10, new MovementState(1.0, 0.0, false)));
         controller.finishReload(pack, definition);
-        frames.addAll(record(controller, 10, new MovementState(1.0, 0.0, false)));
+        actionFrames.addAll(record(controller, 10, new MovementState(1.0, 0.0, false)));
 
-        for (double value : frames) {
+        for (double value : concat(frames, actionFrames)) {
             assertTrue(Double.isFinite(value), "every frame drew a pose");
             assertTrue(Math.abs(value) <= MAX_CLIP_OFFSET + 0.05,
                     "the composed root offset stays inside the range its clips produce, so the movement overlay cannot "
@@ -313,6 +316,12 @@ class WeaponViewControllerLocomotionTest {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static List<Double> concat(List<Double> first, List<Double> second) {
+        List<Double> all = new ArrayList<>(first);
+        all.addAll(second);
+        return all;
+    }
 
     /** Records one frame per {@code FRAMES_PER_TICK} of the given number of ticks. */
     private List<Double> record(WeaponViewController controller, int ticks, MovementState movement) {

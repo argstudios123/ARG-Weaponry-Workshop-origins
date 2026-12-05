@@ -20,15 +20,30 @@ package com.arg_studios.arg_weaponry.weapon.animation;
  * @param speed            the player's horizontal speed, in blocks per tick
  * @param referenceSpeed   the player's reference walking speed (the movement-speed attribute), blocks per tick
  * @param secondsSinceReset how long ago the locomotion track was reset (a draw or a weapon switch), in seconds
+ * @param flying           whether the player is actively flying (creative/spectator flight). Flight is off the ground
+ *                         <em>without</em> a jump behind it: a hovering flier has ~zero vertical velocity and never lands,
+ *                         so it must be treated as airborne regardless of the startup gate or the vertical velocity.
  */
 public record LocomotionSample(double forward, double right, boolean forwardKey, boolean backwardKey,
                                boolean leftKey, boolean rightKey, boolean sprintKeyDown, boolean sprinting,
                                boolean onGround, double verticalVelocity, boolean slow, double speed,
-                               double referenceSpeed, double secondsSinceReset) {
+                               double referenceSpeed, double secondsSinceReset, boolean flying) {
 
     /** A standing player on the ground, used as the neutral sample. */
     public static final LocomotionSample STILL = new LocomotionSample(0.0, 0.0, false, false, false, false, false,
             false, true, 0.0, false, 0.0, 0.13, Double.MAX_VALUE);
+
+    /**
+     * The non-flying form: every caller that has no reason to describe a flying player uses this, so the flight flag
+     * defaults to {@code false} and the stabiliser behaves exactly as before for ordinary players.
+     */
+    public LocomotionSample(double forward, double right, boolean forwardKey, boolean backwardKey,
+                            boolean leftKey, boolean rightKey, boolean sprintKeyDown, boolean sprinting,
+                            boolean onGround, double verticalVelocity, boolean slow, double speed,
+                            double referenceSpeed, double secondsSinceReset) {
+        this(forward, right, forwardKey, backwardKey, leftKey, rightKey, sprintKeyDown, sprinting,
+                onGround, verticalVelocity, slow, speed, referenceSpeed, secondsSinceReset, false);
+    }
 
     public LocomotionSample {
         forward = Double.isFinite(forward) ? forward : 0.0;

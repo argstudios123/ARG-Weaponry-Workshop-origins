@@ -10,6 +10,7 @@ import com.arg_studios.arg_weaponry.weapon.action.WeaponActionRules;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundBroadcast;
 import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionService;
 import com.arg_studios.arg_weaponry.weapon.bulletholes.BulletHoleImpacts;
+import com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailBroadcast;
 import com.arg_studios.arg_weaponry.weapon.inspect.WeaponInspectService;
 import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunDamage;
 import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunSpread;
@@ -34,9 +35,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * The server-authoritative single-shot firing operation.
@@ -201,18 +200,24 @@ public final class WeaponFireService {
         }
 
         Identifier weaponItemId = BuiltInRegistries.ITEM.getKey(weapon);
+        // What the fitted attachments do to this shot, resolved once from the stack's own tree. Nothing is stored and the
+        // weapon definition is never touched, so removing the device makes the next shot read NONE again.
+        com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle =
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.of(stack);
         ShotgunDamage shotgun = definition.shotgunDamage();
         ShotOutcome outcome = shotgun != null && shotgun.isValid()
-                ? fireShotgun(player, level, definition, weaponItemId, shotgun)
-                : fireSingle(player, level, definition, weaponItemId);
+                ? fireShotgun(player, level, definition, weaponItemId, shotgun, muzzle)
+                : fireSingle(player, level, definition, weaponItemId, muzzle);
         EntityHitResult hit = outcome.hit();
         boolean headshot = outcome.headshot();
         boolean killed = outcome.killed();
         double distance = outcome.distance();
 
         // Other players hear the gunshot positionally; the shooter's own client plays it from the accepted-shot result,
-        // so passing the shooter as the excluded entity is what keeps the shot from being heard twice.
-        WeaponSoundBroadcast.shot(player, definition);
+        // so passing the shooter as the excluded entity is what keeps the shot from being heard twice. The selection is
+        // the same one the shooter's client makes, from the same profile and groups, so exactly one sound is heard.
+        WeaponSoundBroadcast.shot(player, definition, muzzle,
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.groupsOf(stack));
 
         // A shot outranks an inspection: the authoritative session ends here, and the client drops the clip when it
         // receives the accepted-shot result.
@@ -232,9 +237,17 @@ public final class WeaponFireService {
      * @return the primary hit facts used by the client feedback
      */
     private static ShotOutcome fireSingle(ServerPlayer player, ServerLevel level, WeaponDefinition definition,
-                                          Identifier weaponItemId) {
-        ShotTrace trace = hitscan(player, definition.fireRange());
+                                          Identifier weaponItemId,
+                                          com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle) {
+        // The muzzle device modifies the ray length and the damage of this one shot; the definition keeps its own values.
+        double range = muzzle.range(definition.fireRange());
+        double damage = muzzle.damage(definition.damage());
+        ShotTrace trace = hitscan(player, range);
         EntityHitResult hit = trace.entity();
+        // The trail follows the ray that was actually used, and it is announced before any damage bookkeeping: it is
+        // presentation only, so it can never influence what the shot hit.
+        BulletTrailBroadcast.onShot(player, definition, weaponItemId, trace.start(), trailEnd(trace),
+                muzzle.tracersVisible());
         boolean headshot = false;
         boolean killed = false;
         if (hit != null && hit.getEntity() instanceof LivingEntity target) {
@@ -243,12 +256,18 @@ public final class WeaponFireService {
             AABB box = target.getBoundingBox();
             headshot = HitFacts.isHeadshot(box.minY, box.getYsize(), hit.getLocation().y);
             double healthBefore = target.getHealth();
-            target.hurtServer(level, level.damageSources().playerAttack(player), (float) definition.damage());
-            killed = target.isDeadOrDying() || HitFacts.isLethal(healthBefore, definition.damage());
+            // Through the shared bullet-damage path: each round is its own hit, so a sustained burst is not swallowed by
+            // the hurt cooldown the previous round started (see BulletDamage).
+            BulletDamage.apply(player, level, target, damage);
+            killed = target.isDeadOrDying() || HitFacts.isLethal(healthBefore, damage);
         }
         if (hit == null && trace.block() != null && trace.block().getType() == HitResult.Type.BLOCK) {
-            handleBlockImpact(player, definition, weaponItemId, trace.block());
+            handleBlockImpact(player, definition, weaponItemId, trace.block(), trace.start());
         }
+        // Fluid and surface effects are resolved from the same authoritative limit, after the damage is applied. They only
+        // read the world, so they cannot change the hit, the damage or the collision result.
+        com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffectsService.onHitscan(player, trace.start(),
+                trace.limit());
         double distance = hit == null ? 0.0 : hit.getLocation().distanceTo(player.getEyePosition());
         return new ShotOutcome(hit, distance, headshot, killed);
     }
@@ -260,21 +279,32 @@ public final class WeaponFireService {
      * entity for the existing client hit feedback; all pellet damage and all block impacts are already applied here.</p>
      */
     private static ShotOutcome fireShotgun(ServerPlayer player, ServerLevel level, WeaponDefinition definition,
-                                           Identifier weaponItemId, ShotgunDamage shotgun) {
+                                           Identifier weaponItemId, ShotgunDamage shotgun,
+                                           com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle) {
         Vec3 aim = player.getViewVector(1.0F);
+        // The muzzle device scales the pattern, the reach and the damage of this trigger pull, each exactly once.
+        double spreadDegrees = muzzle.spread(shotgun.spreadDegrees());
+        double pelletRange = muzzle.range(shotgun.pelletRange());
         List<ShotgunSpread.Direction> directions = ShotgunSpread.directions(
-                new ShotgunSpread.Direction(aim.x, aim.y, aim.z), shotgun.spreadDegrees(), shotgun.pelletCount(),
+                new ShotgunSpread.Direction(aim.x, aim.y, aim.z), spreadDegrees, shotgun.pelletCount(),
                 level.getRandom()::nextDouble);
-        Map<LivingEntity, PelletDamageState> damageStates = new IdentityHashMap<>();
         EntityHitResult primaryHit = null;
         double primaryDistance = Double.MAX_VALUE;
         boolean headshot = false;
         boolean killed = false;
-        double pelletDamage = shotgun.damageForPellet(definition.damage());
+        double pelletDamage = shotgun.damageForPellet(muzzle.damage(definition.damage()));
+        // One budget for the whole trigger pull: eight pellets must not produce eight trails.
+        com.arg_studios.arg_weaponry.weapon.effects.TrailBudget trailBudget =
+                com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffectsService.newTrailBudget();
 
         for (ShotgunSpread.Direction direction : directions) {
-            ShotTrace trace = hitscan(player, new Vec3(direction.x(), direction.y(), direction.z()),
-                    shotgun.pelletRange());
+            ShotTrace trace = hitscan(player, new Vec3(direction.x(), direction.y(), direction.z()), pelletRange);
+            // Every pellet owns its own ray, so every pellet owns its own short streak; a shotgun blast therefore reads as
+            // a fan of tracers instead of one line.
+            BulletTrailBroadcast.onShot(player, definition, weaponItemId, trace.start(), trailEnd(trace),
+                    muzzle.tracersVisible());
+            com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffectsService.onHitscan(player, trace.start(),
+                    trace.limit(), trailBudget);
             EntityHitResult entityHit = trace.entity();
             if (entityHit != null) {
                 double hitDistance = entityHit.getLocation().distanceTo(player.getEyePosition());
@@ -287,50 +317,31 @@ public final class WeaponFireService {
                     boolean pelletHeadshot = HitFacts.isHeadshot(box.minY, box.getYsize(),
                             entityHit.getLocation().y);
                     double healthBefore = target.getHealth();
-                    boolean damaged = hurtPellet(player, level, target, pelletDamage, damageStates);
+                    boolean damaged = BulletDamage.apply(player, level, target, pelletDamage);
                     if (damaged) {
                         headshot |= pelletHeadshot;
                         killed |= target.isDeadOrDying() || HitFacts.isLethal(healthBefore, pelletDamage);
                     }
                 }
             } else if (trace.block() != null && trace.block().getType() == HitResult.Type.BLOCK) {
-                handleBlockImpact(player, definition, weaponItemId, trace.block());
+                handleBlockImpact(player, definition, weaponItemId, trace.block(), trace.start());
             }
         }
         return new ShotOutcome(primaryHit, primaryHit == null ? 0.0 : primaryDistance, headshot, killed);
     }
 
-    /**
-     * Applies one pellet's damage while allowing the remaining pellets of the same shot to reach the same target.
-     *
-     * <p>Minecraft 26.3 uses {@code LivingEntity.damageCooldownTime} rather than an {@code invulnerableTime} field. The
-     * first pellet is always submitted normally. If it was actually applied and the target was not already in a damage
-     * cooldown from another source, the cooldown is cleared only before subsequent pellets of this same volley. A target
-     * that arrived with a pre-existing cooldown keeps its normal protection; a failed later pellet restores the prior
-     * cooldown instead of weakening it.</p>
-     *
-     * @return whether the pellet's damage was applied
-     */
-    private static boolean hurtPellet(ServerPlayer player, ServerLevel level, LivingEntity target, double damage,
-                                      Map<LivingEntity, PelletDamageState> damageStates) {
-        PelletDamageState state = damageStates.computeIfAbsent(target,
-                living -> new PelletDamageState(living.damageCooldownTime > 0));
-        int previousCooldown = target.damageCooldownTime;
-        if (state.successfulHits > 0 && !state.startedWithCooldown) {
-            target.damageCooldownTime = 0;
-        }
-        boolean damaged = target.hurtServer(level, level.damageSources().playerAttack(player), (float) damage);
-        if (damaged) {
-            state.successfulHits++;
-        } else if (state.successfulHits > 0 && !state.startedWithCooldown) {
-            target.damageCooldownTime = previousCooldown;
-        }
-        return damaged;
-    }
-
     /** Applies the shared block-impact handling for one ray. */
     private static void handleBlockImpact(ServerPlayer player, WeaponDefinition definition, Identifier weaponItemId,
-                                          BlockHitResult hit) {
+                                          BlockHitResult hit, Vec3 rayStart) {
+        // Fluid impacts first: they are their own feature with their own configuration, and they only read the world and
+        // play a sound. A fluid hit is handled here, separately from the block and entity impact systems below.
+        try {
+            com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactService.onBlockImpact(player, definition,
+                    rayStart, hit);
+        } catch (RuntimeException exception) {
+            Constants.LOG.warn("[ARG] Fluid impact for '{}' could not be processed: {}",
+                    definition.name(), exception.toString());
+        }
         try {
             BulletHoleImpacts.onBlockHit(player, definition, weaponItemId, hit);
         } catch (RuntimeException exception) {
@@ -346,20 +357,14 @@ public final class WeaponFireService {
             Constants.LOG.warn("[ARG] Block destruction for '{}' could not be processed: {}",
                     definition.name(), exception.toString());
         }
+        // Environmental impact effects: independent of Bullet Holes and Block Destruction, and wrapped internally so a
+        // presentation failure can never abort the shot.
+        com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffectsService.onBlockHit(player, definition,
+                weaponItemId, hit);
     }
 
     /** The aggregate hit facts of one trigger pull. */
     private record ShotOutcome(EntityHitResult hit, double distance, boolean headshot, boolean killed) {
-    }
-
-    /** Per-target state used to keep same-volley pellets from being lost to the first pellet's cooldown. */
-    private static final class PelletDamageState {
-        private final boolean startedWithCooldown;
-        private int successfulHits;
-
-        private PelletDamageState(boolean startedWithCooldown) {
-            this.startedWithCooldown = startedWithCooldown;
-        }
     }
 
     /**
@@ -427,7 +432,15 @@ public final class WeaponFireService {
         AABB search = new AABB(start, limit).inflate(ENTITY_SEARCH_INFLATION);
         EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(level, player, start, limit, search,
                 WeaponFireService::isValidTarget, ProjectileUtil.DEFAULT_ENTITY_HIT_RESULT_MARGIN);
-        return new ShotTrace(blockHit, entityHit);
+        return new ShotTrace(blockHit, entityHit, start, limit);
+    }
+
+    /**
+     * @param trace the authoritative ray
+     * @return where the streak must end: the entity hit when there is one, otherwise the block hit or the range limit
+     */
+    private static Vec3 trailEnd(ShotTrace trace) {
+        return trace.entity() != null ? trace.entity().getLocation() : trace.limit();
     }
 
     /**
@@ -435,8 +448,10 @@ public final class WeaponFireService {
      *
      * @param block  the block the ray stopped at, possibly a miss
      * @param entity the entity that was hit before the block, or {@code null}
+     * @param start  the ray start, reused by the environmental-effects traversal
+     * @param limit  the ray limit (block hit, entity hit or range end), reused by the environmental-effects traversal
      */
-    private record ShotTrace(BlockHitResult block, EntityHitResult entity) {
+    private record ShotTrace(BlockHitResult block, EntityHitResult entity, Vec3 start, Vec3 limit) {
     }
 
     /**

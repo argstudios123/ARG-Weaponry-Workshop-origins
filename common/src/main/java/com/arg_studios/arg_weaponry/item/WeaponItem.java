@@ -32,6 +32,31 @@ public class WeaponItem extends Item {
         this.definition = definition;
     }
 
+    /**
+     * Seeds the stack with the weapon's declared {@code default_attachments} the first time the server sees it.
+     *
+     * <p>One call into the attachment subsystem, guarded inside it by a per-stack marker, so this method costs a component
+     * lookup per tick and nothing else. It runs on the logical server only - {@code inventoryTick} with a
+     * {@code ServerLevel} is never called on a client - which is what keeps the authoritative installation state on the
+     * server.</p>
+     *
+     * @param stack  the stack being ticked
+     * @param level  the server level
+     * @param owner  the holder
+     * @param slot   the equipment slot it occupies, may be {@code null}
+     */
+    @Override
+    public void inventoryTick(ItemStack stack, net.minecraft.server.level.ServerLevel level,
+                              net.minecraft.world.entity.Entity owner,
+                              net.minecraft.world.entity.EquipmentSlot slot) {
+        super.inventoryTick(stack, level, owner, slot);
+        com.arg_studios.arg_weaponry.attachment.weapon.AttachmentDefaults.seed(stack, pack, definition);
+        // Trees written before the slot rule existed can still hold a duplicate (a second optic nested in the first
+        // optic's mount). This drops only structurally impossible paths; it never touches an install whose definition
+        // merely stopped loading. Cheap for the ordinary one-attachment weapon.
+        com.arg_studios.arg_weaponry.attachment.weapon.AttachmentTreeRepair.repairStack(stack);
+    }
+
     /** @return the content pack that supplied this weapon. */
     public ContentPack pack() {
         return pack;

@@ -13,18 +13,22 @@ package com.arg_studios.arg_weaponry.weapon.animation;
  *     <li><strong>Allowed</strong> - the movement layer contributes its root motion under the action's own pose (the
  *     overlay is composed at its normal weight), and the cross-fade into the action starts from the displayed pose, which
  *     contains that overlay.</li>
- *     <li><strong>Forbidden</strong> - the overlay is not composed at all and the cross-fade into the action is skipped, so
- *     the action switches without blending with that category. Firing keeps its cross-fade from the base clip, because a
- *     shot fades from the idle base and never from the gait (the gait is additive).</li>
+ *     <li><strong>Forbidden</strong> - the overlay is not composed at all, the cross-fade into the action is skipped, and a
+ *     locomotion contribution that is <em>withdrawn</em> under a running action is cut instead of faded out (see
+ *     {@link #suppressionBlend}). A FALSE switch therefore means the category is absent from the composed pose - on the
+ *     first frame and on every frame after it - and not merely reduced. Firing keeps its cross-fade from the base clip,
+ *     because a shot fades from the idle base and never from the gait (the gait is additive).</li>
  * </ul>
  *
  * <p>Walk aiming is the authored {@code walk_aiming} clip: {@code walkAimingClip} is only true when the movement layer is
  * in {@link LocomotionState#WALKING_AIMING} <em>and</em> its bound animation resource contains that clip. A pack that
  * authors none falls back to the directional walk blend and is governed by the ordinary walking permission.</p>
  *
- * <p>Sprinting is keyed on the layer's own sprint fact as well as on the state: {@code complete_running} is the run-end
- * recovery and keeps playing after the sprint is released, so it is ordinary running and belongs to the walking permission.
- * A sprint-jump is airborne and is classified as jumping, which is checked first.</p>
+ * <p>Sprinting is the whole sprint sequence - {@code run_start}, {@code run} and the {@code run_end} recovery - for every
+ * action that owns the pose. Keying the recovery on "ordinary running" instead let the walking permission compose it under
+ * a reload or an inspection. A sprint-jump is airborne and is classified as jumping, which is checked first. The one state
+ * that is deliberately not its own category is {@code STANDING}: it contributes the pose of the state the player just left,
+ * so callers classify {@link MovementLayer#poseSource()} rather than {@link MovementLayer#state()}.</p>
  *
  * <p>A draw and a holster are separate arguments because the equip clip knows which one it is; nothing here guesses from a
  * clip name. When no action owns playback nothing is suppressed, so ordinary locomotion is never affected.</p>
@@ -124,6 +128,11 @@ public final class AnimationActionPriority {
      * The cross-fade an inspection is allowed to use. Its fade source is the displayed pose, so a walk, an idle pose or the
      * airborne pose it replaces is gated by the corresponding inspect permission.
      *
+     * <p>The classification is the <em>real</em> locomotion state: a sprint pose may only be faded out if
+     * {@code INSPECT_WITH_SPRINTING} allows it. Reporting an active sprint as an ordinary walk here made the switch
+     * meaningless - the run that was on screen was faded into the inspection for the length of the entry blend even though
+     * the setting forbids the run. When the setting is FALSE the inspection starts on its own first frame instead.</p>
+     *
      * @param requestedSeconds the cross-fade the caller asked for
      * @param locomotion       the locomotion state the inspection starts from, may be {@code null}
      * @return the cross-fade to use, {@code 0} when the replaced category is not permitted
@@ -139,7 +148,8 @@ public final class AnimationActionPriority {
     /**
      * The cross-fade a reload is allowed to use. Its fade source is the displayed pose, so the walk, the actual
      * {@code walk_aiming} pose, the idle pose or the airborne pose it is started from is gated by the corresponding reload
-     * permission.
+     * permission. A sprint pose - including the {@code run_end} recovery - is gated by {@code RELOADING_WITH_SPRINTING};
+     * it is never faded out as if it were a walk.
      *
      * @param requestedSeconds the cross-fade the caller asked for
      * @param locomotion       the locomotion state the reload starts from, may be {@code null}
@@ -154,6 +164,33 @@ public final class AnimationActionPriority {
                 AnimationBlendSettings.RELOADING_WITH_JUMPING,
                 AnimationBlendSettings.RELOADING_WITH_SPRINTING,
                 AnimationBlendSettings.RELOADING_WITH_WALK_AIMING) ? seconds(requestedSeconds) : 0.0;
+    }
+
+    /**
+     * The cross-fade a locomotion contribution may use when it is <em>withdrawn</em> because an action took the pose over.
+     *
+     * <p>The pose that was on screen contains the gait of the state the player was in ({@code displayed}). If the action that
+     * now owns the pose permits that category, the gait is cross-faded out, which is the smooth way to remove it. If it
+     * forbids it, there is nothing to keep on screen: fading the pose out would hold the forbidden animation in the
+     * composition for the length of the fade - the "the jump/recovery still plays under the action for a moment" report -
+     * so the duration is zero and the action's own pose is used from the first frame. This is the second half of
+     * {@link #suppressesLocomotion}: the pose must not compose <em>and</em> must not linger in a transition weight.</p>
+     *
+     * @param requestedSeconds the cross-fade the caller asked for
+     * @param firing           whether a shot clip is playing
+     * @param reloading        whether a reload clip is playing
+     * @param inspecting       whether an inspection clip is playing
+     * @param drawing          whether a draw clip is playing
+     * @param holstering       whether a holster clip is playing
+     * @param displayed        the locomotion state whose pose is on screen, may be {@code null}
+     * @param walkAimingClip   whether the movement layer is using an authored {@code walk_aiming} clip
+     * @return the cross-fade to use, {@code 0} when that category is forbidden for the owning action
+     */
+    public static double suppressionBlend(double requestedSeconds, boolean firing, boolean reloading, boolean inspecting,
+                                          boolean drawing, boolean holstering, LocomotionState displayed,
+                                          boolean walkAimingClip) {
+        return suppressesLocomotion(firing, reloading, inspecting, drawing, holstering, displayed, walkAimingClip)
+                ? 0.0 : seconds(requestedSeconds);
     }
 
     /**
@@ -218,10 +255,14 @@ public final class AnimationActionPriority {
         if (jumping(locomotion)) {
             return jumping;
         }
-        if (sprinting(locomotion)) {
+        // The whole sprint sequence is the sprint category - run_start, run *and* the run_end recovery. Classifying the
+        // recovery as an ordinary moving pose let INSPECT_WITH_WALKING compose it, so a sprinting player who stopped during
+        // an inspection had run_end playing under the clip. The permission now covers every sprint clip, exactly like the
+        // reload permission does.
+        if (sprintSequence(locomotion)) {
             return sprint;
         }
-        if (walkingMovement(locomotion)) {
+        if (walkingState(locomotion)) {
             return walking;
         }
         return idle;
@@ -245,10 +286,10 @@ public final class AnimationActionPriority {
         if (jumping(locomotion)) {
             return jumping;
         }
-        if (sprinting(locomotion)) {
+        if (sprintSequence(locomotion)) {
             return sprint;
         }
-        if (walkingMovement(locomotion)) {
+        if (walkingState(locomotion)) {
             return walking;
         }
         return idle;
@@ -305,6 +346,22 @@ public final class AnimationActionPriority {
      */
     private static boolean walkingMovement(LocomotionState locomotion) {
         return walkingState(locomotion) || running(locomotion);
+    }
+
+    /**
+     * Whether a state plays any clip of the <em>sprint sequence</em>, for the purposes of an inspecting or reloading action.
+     *
+     * <p>{@link #sprinting(LocomotionState)} deliberately excludes {@link LocomotionState#COMPLETE_RUNNING}, because the
+     * run-end recovery keeps playing after the sprint is released. A pose-owning action is stricter: {@code run_end} is a
+     * sprint animation like {@code run_start} and {@code run}, so a FALSE {@code *_WITH_SPRINTING} switch must forbid it
+     * too. Without this the recovery was classified as walking, {@code RELOADING_WITH_WALKING} / {@code INSPECT_WITH_WALKING}
+     * allowed it, and the sprint's wind-down was composed on top of the action pose for its whole duration.</p>
+     *
+     * @param locomotion the locomotion state, may be {@code null}
+     * @return whether that state plays any clip of the sprint sequence ({@code run_start}, {@code run} or {@code run_end})
+     */
+    private static boolean sprintSequence(LocomotionState locomotion) {
+        return sprinting(locomotion) || locomotion == LocomotionState.COMPLETE_RUNNING;
     }
 
     /**

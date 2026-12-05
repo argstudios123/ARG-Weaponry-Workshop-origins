@@ -5,6 +5,9 @@ import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundKey;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundSet;
 import com.arg_studios.arg_weaponry.weapon.blockdestruction.BlockDestructionConfig;
 import com.arg_studios.arg_weaponry.weapon.bulletholes.BulletHoleOverrides;
+import com.arg_studios.arg_weaponry.weapon.bullettrails.BulletTrailConfig;
+import com.arg_studios.arg_weaponry.weapon.dynamiccrosshair.DynamicCrosshairConfig;
+import com.arg_studios.arg_weaponry.weapon.fluidimpacts.FluidImpactConfig;
 import com.arg_studios.arg_weaponry.weapon.shotgun.ShotgunDamage;
 import com.arg_studios.arg_weaponry.weapon.reload.ReloadRules;
 import com.arg_studios.arg_weaponry.weapon.state.FireMode;
@@ -55,8 +58,36 @@ public record WeaponDefinition(
         JsonObject source,
         BulletHoleOverrides bulletHoles,
         BlockDestructionConfig blockDestruction,
-        ShotgunDamage shotgunDamage
+        ShotgunDamage shotgunDamage,
+        BulletTrailConfig bulletTrails,
+        FluidImpactConfig fluidImpacts,
+        DynamicCrosshairConfig dynamicCrosshair
 ) {
+
+    /**
+     * The form every definition used before {@code bullet_trails} existed.
+     */
+    public WeaponDefinition(ResourceId fileIdentity, ResourceId authoritativeId, String declaredWeaponId, String name,
+                            WeaponType type, ResourceId display, List<String> ammoToUse, double damage,
+                            AmmoCapacity ammoCapacity, List<FireMode> firingModes, int burstCount,
+                            boolean continuousBurst, double timeBetweenBursts, Integer rpm, Double aimZoom,
+                            Recoil recoil, String customHudUi, String alphaLayerTexture, Aiming aiming,
+                            List<String> reusableDefaultAnimations, List<GlowingPart> glowingWeaponParts,
+                            MuzzleFlash muzzleFlash, Map<String, ResourceId> sounds,
+                            Map<String, WeaponSoundSet> soundSets, Accuracy accuracy,
+                            SustainedRecoil sustainedFiringRecoil, List<AnimationSelection> idleAnimations,
+                            List<AnimationSelection> holsterAnimations, List<DrawSelection> drawAnimations,
+                            List<AnimationSelection> inspectAnimations, List<ReloadStep> reloadSequences,
+                            List<AnimationSelection> fireAnimations, Double range, Sway sway, JsonObject source,
+                            BulletHoleOverrides bulletHoles, BlockDestructionConfig blockDestruction,
+                            ShotgunDamage shotgunDamage) {
+        this(fileIdentity, authoritativeId, declaredWeaponId, name, type, display, ammoToUse, damage, ammoCapacity,
+                firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil, customHudUi,
+                alphaLayerTexture, aiming, reusableDefaultAnimations, glowingWeaponParts, muzzleFlash, sounds,
+                soundSets, accuracy, sustainedFiringRecoil, idleAnimations, holsterAnimations, drawAnimations,
+                inspectAnimations, reloadSequences, fireAnimations, range, sway, source, bulletHoles, blockDestruction,
+                shotgunDamage, null, null, null);
+    }
 
     /**
      * The form every definition used before {@code shotgun_damage} existed.
@@ -338,11 +369,31 @@ public record WeaponDefinition(
      * @param enabled                  whether the constraint runs at all
      * @param camera                   whether the {@code camera} bone is constrained as well
      * @param cameraConstraintModifier the camera retention override, or {@code NaN} when the bone-derived values are used
+     * @param allAdsOffsetModifier     how much of the weapon's global {@code all_ads_offset} clip contributes while aiming;
+     *                                 {@code 0} disables the global layer, {@code 1} is the authored offset in full, and
+     *                                 values above {@code 1} scale the authored translation further. Locally authored
+     *                                 {@code ads_offset} keyframes are never scaled by it
      */
-    public record AdsConstraint(boolean enabled, boolean camera, double cameraConstraintModifier) {
+    public record AdsConstraint(boolean enabled, boolean camera, double cameraConstraintModifier,
+                                double allAdsOffsetModifier) {
 
-        /** The neutral configuration: disabled, camera correction on, no override. */
-        public static final AdsConstraint DISABLED = new AdsConstraint(false, true, Double.NaN);
+        /** The default global ADS offset contribution, used when the weapon declares no modifier. */
+        public static final double DEFAULT_ALL_ADS_OFFSET_MODIFIER = 1.0D;
+
+        /** The neutral configuration: disabled, camera correction on, no override, full global offset. */
+        public static final AdsConstraint DISABLED = new AdsConstraint(false, true, Double.NaN,
+                DEFAULT_ALL_ADS_OFFSET_MODIFIER);
+
+        /**
+         * The three-component form used by every caller that has no reason to tune the global ADS offset.
+         *
+         * @param enabled                  whether the constraint runs at all
+         * @param camera                   whether the {@code camera} bone is constrained as well
+         * @param cameraConstraintModifier the camera retention override, or {@code NaN} for the bone-derived values
+         */
+        public AdsConstraint(boolean enabled, boolean camera, double cameraConstraintModifier) {
+            this(enabled, camera, cameraConstraintModifier, DEFAULT_ALL_ADS_OFFSET_MODIFIER);
+        }
 
         public AdsConstraint {
             if (Double.isFinite(cameraConstraintModifier)) {
@@ -350,6 +401,8 @@ public record WeaponDefinition(
             } else {
                 cameraConstraintModifier = Double.NaN;
             }
+            allAdsOffsetModifier = Double.isFinite(allAdsOffsetModifier)
+                    ? Math.max(0.0, allAdsOffsetModifier) : DEFAULT_ALL_ADS_OFFSET_MODIFIER;
         }
 
         /** @return whether the camera modifier was declared; otherwise the {@code ads_offset} bone is authoritative. */

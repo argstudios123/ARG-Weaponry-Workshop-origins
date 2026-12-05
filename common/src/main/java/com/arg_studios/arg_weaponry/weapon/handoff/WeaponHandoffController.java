@@ -162,9 +162,11 @@ public final class WeaponHandoffController {
                 // hide or draw - let vanilla switch instantly instead of playing a pointless holster/draw pair.
                 return false;
             }
-            if (env.actionOwnsPlayback()) {
-                // A reload, a shot or an inspection owns the weapon: remember the destination and try again once that clip
-                // has finished, instead of cutting it mid-animation.
+            if (env.actionOwnsPlayback() && !visuals.cancelAction()) {
+                // A shot still owns the weapon: remember the destination and try again once that clip has finished,
+                // instead of cutting it mid-animation. An inspection or a reload is different - it is cancelled instead
+                // (above), because the switch itself ends the ownership: the player asked for another item and must be able
+                // to use it at once, with the outgoing weapon playing its holster like any other switch.
                 pendingSlot = targetSlot;
                 return true;
             }
@@ -396,7 +398,13 @@ public final class WeaponHandoffController {
             startDraw(selected);
             return;
         }
-        if (visual.isPresent() && !visual.sameAs(selected) && !env.actionOwnsPlayback()) {
+        if (visual.isPresent() && !visual.sameAs(selected)) {
+            if (env.actionOwnsPlayback() && !visuals.cancelAction()) {
+                // A shot keeps its old rule: the switch waits for the clip. An inspection or a reload is cancelled here so
+                // an item change that never passed through requestSwitch - a drop, an inventory click, another mod, a
+                // command - ends the old action on this very tick instead of leaving it playing over the new item.
+                return;
+            }
             long nextGeneration = ++generation;
             double clipSeconds = Math.max(0.0, visuals.playHolster());
             HandoffSession started = new HandoffSession(nextGeneration, visual, env.selectedSlot(), false,

@@ -69,7 +69,27 @@ public final class AnimationSampler {
         if (animation == null) {
             throw new IllegalArgumentException("Cannot sample a missing animation");
         }
-        double time = AnimationTime.resolve(animation, requestedSeconds);
+        return sample(animation, requestedSeconds, AnimationTime.effectiveLoopMode(animation));
+    }
+
+    /**
+     * Evaluates an animation at a time, resolving that time with the mode the animation is <em>played</em> with.
+     *
+     * <p>Sampling is where a time becomes a pose, so it must agree with the clock that produced the time: a clip played once
+     * has to hold its final frame at its length, even when the data declares {@code loop}. Resolving with the clip's own
+     * property instead wrapped that final frame back to the first one.</p>
+     *
+     * @param animation        the animation to evaluate
+     * @param requestedSeconds the requested time in seconds
+     * @param mode             the mode the clip is being played with; {@code null} falls back to the animation's own setting
+     * @return the evaluated sample
+     * @throws IllegalArgumentException when the animation is missing or the time is not finite
+     */
+    public static SampledAnimation sample(BedrockAnimation animation, double requestedSeconds, LoopMode mode) {
+        if (animation == null) {
+            throw new IllegalArgumentException("Cannot sample a missing animation");
+        }
+        double time = AnimationTime.resolve(animation, requestedSeconds, mode);
 
         Map<String, SampledBone> bones = new LinkedHashMap<>();
         List<SamplingIssue> issues = new ArrayList<>();

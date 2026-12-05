@@ -33,12 +33,21 @@ class MovementLayerAirborneResponseTest {
     /** One client tick, the value the layer is advanced with in game. */
     private static final double TICK = 0.05;
 
+    /**
+     * The ticks the airborne hand-over cross-fade needs to finish.
+     *
+     * <p>The take-off fades in over {@link MovementLayer#AIRBORNE_TRANSITION_SECONDS} (the reference's longer airborne
+     * hand-over), so the authored motion is read once that fade has run; the assertions themselves are unchanged.</p>
+     */
+    private static final int AIRBORNE_FADE_TICKS =
+            (int) Math.ceil(MovementLayer.AIRBORNE_TRANSITION_SECONDS / TICK) + 1;
+
     @Test
     void aRisingJumpAppliesTheAuthoredVerticalOffset() {
         MovementLayer layer = jumpingLayer();
         feed(layer, new MovementState(1.0, 0.0, false), 16);
 
-        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 3);
+        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), AIRBORNE_FADE_TICKS);
 
         double risen = rootY(layer);
         assertTrue(risen > 0.5,
@@ -51,7 +60,7 @@ class MovementLayerAirborneResponseTest {
     void atTheApexTheWeaponSettlesBackOntoItsGait() {
         MovementLayer layer = jumpingLayer();
         feed(layer, new MovementState(1.0, 0.0, false), 16);
-        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), 3);
+        feed(layer, new MovementState(1.0, 0.0, false, true, LocomotionIntent.NONE, 0.42), AIRBORNE_FADE_TICKS);
         assertTrue(rootY(layer) > 0.5, "the take-off reaction is visible first");
 
         // The apex: off the ground, but no vertical movement. The authored hold must not keep the weapon lifted.

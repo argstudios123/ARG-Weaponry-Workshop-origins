@@ -1,6 +1,8 @@
 package com.arg_studios.arg_weaponry.client.animation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -20,6 +22,9 @@ import com.arg_studios.arg_weaponry.pack.PackMetadata;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.WeaponType;
+import com.arg_studios.arg_weaponry.weapon.animation.LocomotionState;
+import com.arg_studios.arg_weaponry.weapon.animation.AnimationBlendSettings;
+import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponAnimationCache;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
@@ -42,6 +47,13 @@ class WeaponViewControllerActionPriorityTest {
     private static final ResourceId DISPLAY = new ResourceId(NAMESPACE, "test/weapon");
     private static final WeaponViewController.Owner OWNER = new WeaponViewController.Owner(3, "testpack:test_weapon");
     private static final double TICK = 0.05;
+
+    /**
+     * The root a steady sprint renders: the authored run loop mixed with the directional walk, because
+     * {@code WALKING_WITH_SPRINTING} lets the walk contribute to the sprint pose.
+     */
+    private static final double SPRINT_ROOT = AnimationBlendSettings.WALKING_WITH_SPRINTING
+            ? 3.0 + (5.0 - 3.0) * MovementLayer.RUN_STATE_WALK_SHARE : 3.0;
 
     @TempDir
     Path root;
@@ -203,8 +215,12 @@ class WeaponViewControllerActionPriorityTest {
         for (int tick = 0; tick < 6; tick++) {
             inspecting.tick(pack, definition, 10, TICK, sprinting);
         }
-        assertEquals(2.0, rootY(inspecting), 1.0E-4,
-                "INSPECT_WITH_SPRINTING = false leaves the inspection alone while sprinting");
+        // INSPECT_WITH_SPRINTING = false keeps the *run* out of the inspection - no run, run_start or run_end pose is
+        // composed under it. A grounded inspection still shows the directional walk instead (the movement layer's
+        // inspectGroundedWalk override, 5.0 here), which is what keeps a sprinting player's movement readable while the
+        // clip plays and what makes a direction change under it continuous.
+        assertEquals(7.0, rootY(inspecting), 1.0E-4,
+                "INSPECT_WITH_SPRINTING = false suppresses the run; the directional walk is the inspection's movement");
 
         WeaponViewController reloading = activated();
         for (int tick = 0; tick < 20; tick++) {
@@ -248,6 +264,53 @@ class WeaponViewControllerActionPriorityTest {
 
         assertEquals(4.0, rootY(controller), 1.0E-4,
                 "once the inspection ends, the aim overlay is applied again - it was hidden, not forgotten");
+    }
+
+    // ---------------------------------------------------------------- aim interruption
+
+    @Test
+    void anInspectionEndsOnTheCallThatInterruptsItAndTheAimTakesThePoseOver() {
+        WeaponViewController controller = activated();
+        assertTrue(controller.playInspect(pack, definition, "anim.test.inspect", 4.0));
+        controller.tick(pack, definition, 10, TICK, MovementState.STILL, true);
+        assertEquals(2.0, rootY(controller), 1.0E-6,
+                "the inspection owns the pose and the aim overlay is suppressed under it");
+        assertTrue(controller.isInspectPlaying());
+
+        // Exactly what the aim input does on the tick the aim button goes down: the inspection is ended, not waited out.
+        controller.finishInspect(pack, definition);
+        assertFalse(controller.isInspectPlaying(),
+                "the clip stops on the interrupting call - the authored 4 s duration is never waited for");
+        assertNull(controller.inspectAnimation(), "and playback is handed back at the same instant");
+
+        // The aim overlay takes the pose over within its own short fade - far inside the inspection's remaining duration.
+        int framesStillInspecting = 0;
+        for (int tick = 0; tick < 4; tick++) {
+            controller.tick(pack, definition, 10, TICK, MovementState.STILL, true);
+            for (float frame : new float[]{0.0F, 0.5F, 0.999F}) {
+                if (Math.abs(rootY(controller, frame) - 2.0) < 1.0E-4) {
+                    framesStillInspecting++;
+                }
+            }
+        }
+        assertEquals(0, framesStillInspecting,
+                "no frame after the interruption is still the inspection pose - the aim owns the pose");
+        assertEquals(4.0, rootY(controller), 1.0E-4,
+                "the aim overlay is what is left on screen (its own authored offset)");
+    }
+
+    @Test
+    void interruptingAnInspectionLeavesTheReloadAlone() {
+        WeaponViewController controller = activated();
+        assertTrue(controller.playReload(pack, definition, "anim.test.reload", 2.0, 0.15));
+        controller.tick(pack, definition, 10, TICK, MovementState.STILL, true);
+        assertEquals(1.0, rootY(controller), 1.0E-6, "the reload owns the pose");
+
+        // The aim input only ever ends an *inspection*; a reload is not interrupted by aiming, so nothing changes here.
+        assertFalse(controller.isInspectPlaying(), "a reload is not an inspection");
+        assertTrue(controller.isReloadPlaying(), "and the reload keeps playing");
+        controller.tick(pack, definition, 10, TICK, MovementState.STILL, true);
+        assertEquals(1.0, rootY(controller), 1.0E-6, "the reload pose is untouched");
     }
 
     // ---------------------------------------------------------------- category permissions
@@ -309,14 +372,52 @@ class WeaponViewControllerActionPriorityTest {
     }
 
     @Test
+    void aReloadStartedDuringTheRunEndRecoveryNeverDisplaysARunningPose() {
+        WeaponViewController controller = activated();
+        MovementState sprinting = new MovementState(1.0, 0.0, true);
+        for (int tick = 0; tick < 20; tick++) {
+            controller.tick(pack, definition, 10, TICK, sprinting);
+        }
+        assertEquals(SPRINT_ROOT, rootY(controller), 1.0E-4, "the run owns the pose");
+
+        // The sprint is released: the run-end recovery (COMPLETE_RUNNING) owns the pose - exactly the window a reload can
+        // be started in, and the one where the recovery used to be classified as a *walking* pose and composed on top of the
+        // reload for its whole duration.
+        MovementState walked = new MovementState(1.0, 0.0, false);
+        controller.tick(pack, definition, 10, TICK, walked);
+        assertEquals(LocomotionState.COMPLETE_RUNNING, controller.locomotionTimeline().state(),
+                "the run-end recovery is playing");
+        assertEquals(SPRINT_ROOT, rootY(controller), 1.0E-4,
+                "and it is on screen (run_end is mixed with the directional walk the same way the loop is)");
+
+        assertTrue(controller.playReload(pack, definition, "anim.test.reload", 2.0, 0.15));
+        for (int tick = 0; tick < 8; tick++) {
+            controller.tick(pack, definition, 10, TICK, walked);
+            double value = rootY(controller);
+            if (tick < 4) {
+                // The reload's entry starts on the pose that is on screen - the recovery - so the weapon moves out of it
+                // instead of jumping, and its authored transition takes it down onto the reload pose. What matters is that
+                // the value never leaves the span between the two, and that the recovery is gone once the fade is over.
+                assertTrue(value >= 1.0 - 1.0E-4 && value <= SPRINT_ROOT + 1.0E-4,
+                        "the reload entry may only fade from the pose on screen into the reload (tick " + tick + ": " + value
+                                + ")");
+            } else {
+                assertEquals(1.0, value, 1.0E-4,
+                        "RELOADING_WITH_SPRINTING keeps every clip of the running sequence - run_end included - out of "
+                                + "the reload (tick " + tick + ")");
+            }
+        }
+    }
+
+    @Test
     void aDrawBlendsWithAllFourPermittedMovementStates() {
         assertEquals(1.0, drawRootY(MovementState.STILL, false), 1.0E-4, "draw + idle composes no gait");
         assertEquals(6.0, drawRootY(new MovementState(1.0, 0.0, false), false), 1.0E-4,
                 "DRAW_WITH_WALKING composes the walk under the draw");
         assertEquals(1.0, drawRootY(new MovementState(1.0, 0.0, true), false), 1.0E-4,
                 "DRAW_WITH_RUNNING = false leaves the run pose out of the draw");
-        assertEquals(7.0, drawRootY(MovementState.of(0.0, 0.0, false, true), false), 1.0E-4,
-                "DRAW_WITH_JUMPING composes the airborne pose under the draw");
+        assertEquals(1.0, drawRootY(MovementState.of(0.0, 0.0, false, true), false), 1.0E-4,
+                "DRAW_WITH_JUMPING = false leaves the airborne pose out of the draw: the draw owns the pose in the air");
     }
 
     @Test
@@ -324,8 +425,8 @@ class WeaponViewControllerActionPriorityTest {
         assertEquals(1.0, drawRootY(MovementState.STILL, true), 1.0E-4, "holster + idle composes no gait");
         assertEquals(6.0, drawRootY(new MovementState(1.0, 0.0, false), true), 1.0E-4,
                 "HOLSTER_WITH_WALKING composes the walk under the holster");
-        assertEquals(4.0, drawRootY(new MovementState(1.0, 0.0, true), true), 1.0E-4,
-                "HOLSTER_WITH_RUNNING composes the run under the holster");
+        assertEquals(1.0 + SPRINT_ROOT, drawRootY(new MovementState(1.0, 0.0, true), true), 1.0E-4,
+                "HOLSTER_WITH_RUNNING composes the sprint pose under the holster");
         assertEquals(7.0, drawRootY(MovementState.of(0.0, 0.0, false, true), true), 1.0E-4,
                 "HOLSTER_WITH_JUMPING composes the airborne pose under the holster");
     }
@@ -398,8 +499,12 @@ class WeaponViewControllerActionPriorityTest {
     }
 
     private double rootY(WeaponViewController controller) {
-        WeaponPose pose = controller.poseFor(pack, definition, 10, 0.0F);
-        return pose == null ? Double.NaN : pose.bone("base").position().y();
+        return rootY(controller, 0.0F);
+    }
+
+    private double rootY(WeaponViewController controller, float partialTick) {
+        WeaponPose pose = controller.poseFor(pack, definition, 10, partialTick);
+        return pose == null || pose.bone("base") == null ? Double.NaN : pose.bone("base").position().y();
     }
 
     private WeaponViewController activated() {

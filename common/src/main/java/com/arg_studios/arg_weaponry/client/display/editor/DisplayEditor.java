@@ -268,7 +268,9 @@ public final class DisplayEditor {
         if (model == null || texture == null) {
             return null;
         }
-        return new WeaponStaticRenderer.Target(weapon.item(), model, texture);
+        // The editor previews the authored display transform of a weapon, not a stack, so it shows the bare model.
+        return new WeaponStaticRenderer.Target(weapon.item(), model, texture,
+                com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY);
     }
 
     // --- import / export ---

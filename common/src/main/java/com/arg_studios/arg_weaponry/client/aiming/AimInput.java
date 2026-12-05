@@ -60,6 +60,17 @@ public final class AimInput {
         return suppressedUntilRelease;
     }
 
+    /**
+     * Drops the "aiming stays cancelled until the button is released" latch an inspection installed.
+     *
+     * <p>Called when the aim button interrupts the inspection: that press is a new, explicit aim request, so it must not be
+     * refused by the suppression the <em>previous</em> ticks of the inspection installed. An inspection that simply ends on
+     * its own does not call this, so aiming still cannot resume by itself while the button is held.</p>
+     */
+    public void clearInspectionSuppression() {
+        suppressedUntilRelease = false;
+    }
+
 
     public static boolean blocksSprint(boolean holdingAim, boolean latched) {
         return blocksSprint(holdingAim, latched, false);

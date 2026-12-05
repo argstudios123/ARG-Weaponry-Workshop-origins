@@ -114,15 +114,19 @@ public final class WeaponInspectService {
 
         WeaponInspectRuntime.StartResult start = WeaponInspectRuntime.start(session);
         if (start == WeaponInspectRuntime.StartResult.ALREADY_INSPECTING) {
-            player.setSprinting(false);
+            // A repeated request is refused, and nothing else is done: the player's own legs are not this action's business,
+            // so a held sprint keeps running (see the note on the accepted path below).
             return reply(player, hand, sequence, WeaponActionResult.INSPECT_IN_PROGRESS, null, 0, false, false);
         }
         if (start == WeaponInspectRuntime.StartResult.STALE_REQUEST) {
             return reply(player, hand, sequence, WeaponActionResult.STALE_REQUEST, null, 0, false, false);
         }
-        // Inspection is a two-handed animation: the server stops a running sprint as well, so a client that ignored the
-        // local guard cannot keep sprinting through it. The stop is repeated every server tick while the session lives.
-        player.setSprinting(false);
+        // The inspection owns both hands, never the player's legs. Stopping the sprint here would fight the client - which
+        // deliberately keeps a sprint alive through an inspection (see WeaponAiming#blocksSprint) - and the resulting
+        // sprint stop/restart made the locomotion state machine bounce between RUNNING, COMPLETE_RUNNING and WALKING for the
+        // whole clip, composing the run-end recovery under the inspection and re-priming the sprint the moment it ended.
+        // The locomotion layer suppresses the run on its own (INSPECT_WITH_SPRINTING), so the sprint speed and the input are
+        // kept and only the animation is governed.
 
         boolean aimingBlocked = definition.aiming() != null && definition.aiming().noAimingOnInspect();
         Constants.LOG.debug("[ARG] {} is inspecting '{}' in {} with '{}' for {} tick(s) (empty magazine: {}, aiming "
@@ -177,11 +181,8 @@ public final class WeaponInspectService {
                 cancel(session.playerId(), session.hand(), WeaponActionResult.INVALID_CONTEXT);
                 continue;
             }
-            if (player.isSprinting()) {
-                // The inspection owns both hands and a steady animation. This is the authoritative half of the client
-                // sprint guard: a sprint command that slips through is corrected on the next server tick.
-                player.setSprinting(false);
-            }
+            // The inspection owns both hands but not the player's legs: a sprint started before it is stopped once, by the
+            // request itself, so the run sequence plays its exit - and a sprint during the session is left alone.
             ItemStack stack = player.getItemInHand(session.hand());
             if (!(stack.getItem() instanceof WeaponItem) || !itemIdOf(stack).equals(session.itemId())
                     || slotOf(player, session.hand()) != session.slot()) {

@@ -50,13 +50,14 @@ final class MuzzleFlashState<K, O> {
      * One running flash.
      *
      * @param owner      the weapon that fired
+     * @param path       the slot path of the attachment whose bone carries the flash, or the empty string for the weapon
      * @param bone       the attachment bone chosen when the shot happened
      * @param startNanos when the animation starts, in nanoseconds on the caller's clock
      * @param seed       the random seed this shot drew
      * @param lifetimeSeconds how long this flash lives, in seconds: the authored {@code duration_ms}, or
      *                        {@link #DEFAULT_LIFETIME_SECONDS} when the configuration declares none
      */
-    record Flash<O>(O owner, String bone, long startNanos, int seed, double lifetimeSeconds) {
+    record Flash<O>(O owner, String path, String bone, long startNanos, int seed, double lifetimeSeconds) {
     }
 
     private final Map<K, List<Flash<O>>> byKey = new HashMap<>();
@@ -66,13 +67,14 @@ final class MuzzleFlashState<K, O> {
      *
      * @param key        the owner key
      * @param owner      the owner the flash belongs to
+     * @param path       the slot path of the attachment whose bone carries the flash, empty for the weapon
      * @param bone       the attachment bone
      * @param startNanos when the animation starts
      * @param seed            the seed this shot's sprite selection will use
      * @param lifetimeSeconds how long this flash lives, in seconds; a non-positive or non-finite value falls back to
      *                        {@link #DEFAULT_LIFETIME_SECONDS}
      */
-    synchronized void add(K key, O owner, String bone, long startNanos, int seed, double lifetimeSeconds) {
+    synchronized void add(K key, O owner, String path, String bone, long startNanos, int seed, double lifetimeSeconds) {
         List<Flash<O>> flashes = byKey.computeIfAbsent(key, ignored -> new ArrayList<>(2));
         purge(flashes, startNanos);
         if (flashes.size() >= MAX_PER_KEY) {
@@ -80,7 +82,7 @@ final class MuzzleFlashState<K, O> {
         }
         double lifetime = Double.isFinite(lifetimeSeconds) && lifetimeSeconds > 0.0D
                 ? lifetimeSeconds : DEFAULT_LIFETIME_SECONDS;
-        flashes.add(new Flash<>(owner, bone, startNanos, seed, lifetime));
+        flashes.add(new Flash<>(owner, path == null ? "" : path, bone, startNanos, seed, lifetime));
     }
 
     /**

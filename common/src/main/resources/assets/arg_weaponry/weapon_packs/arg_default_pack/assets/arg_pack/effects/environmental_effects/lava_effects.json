@@ -1,0 +1,46 @@
+{
+  "name": "lava_effects",
+  "enabled": true,
+  "surface_impact": {
+    "enabled": true,
+
+    "foam": {
+      "enabled": true,
+      "particle": "arg_pack:lava_foam",
+      "count": 1,
+      "spread": 0.0,
+      "velocity": 0.0,
+      "scale": 1.6,
+      "lifetime": 22,
+      "gravity": 0.0,
+      "friction": 1.0,
+      "animation": "first"
+    },
+    "splash": {
+      "enabled": true,
+      "particle": "arg_pack:lava_splash",
+      "count": 1,
+      "spread": 0.02,
+      "velocity": 0.0,
+      "scale": 2.7,
+      "lifetime": 16,
+      "gravity": 0.0,
+      "friction": 1.0,
+      "animation": "age"
+    },
+    "droplets": {
+      "enabled": true,
+      "particle": "arg_pack:lava_droplet",
+      "count": 8,
+      "spread": 0.20,
+      "velocity": 0.24,
+      "scale": 0.72,
+      "lifetime": 18,
+      "gravity": 0.075,
+      "friction": 0.985,
+      "animation": "random"
+    }
+  }
+}
+
+

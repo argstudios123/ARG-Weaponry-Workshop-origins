@@ -59,17 +59,88 @@ public final class AimZoom {
     }
 
     /**
-     * Converts a magnification factor into the field-of-view multiplier the camera applies at full aim.
+     * Converts a magnification factor into the field-of-view <em>ratio</em> {@code 1 / factor}.
      *
-     * <p>This is the single definition of the relationship between the two conventions: a factor of {@code 2.0}
-     * magnifies the image, which the camera expresses as {@code 0.5} of the base field of view. No caller multiplies or
-     * divides a field of view on its own.</p>
+     * <p>This is the plain reciprocal of the convention, kept because the zoom plumbing and its tests speak in it. It is
+     * <strong>not</strong> what the camera applies: dividing the field of view only approximates magnification, so the
+     * camera uses {@link #magnifiedFov(double, double)}, which divides the tangent of the half angle instead.</p>
      *
      * @param zoom the configured magnification factor; may be any value
      * @return {@code 1 / sanitise(zoom)}, always in {@code [1 / MAX_ZOOM, 1]}
      */
     public static double fovMultiplier(double zoom) {
         return 1.0 / sanitise(zoom);
+    }
+
+    /**
+     * Converts a magnification factor into the exact field of view the camera must use.
+     *
+     * <p>A magnification {@code m} narrows the <em>tangent</em> of the half angle, so
+     * {@code tan(fov / 2) = tan(baseFov / 2) / m}. Dividing the field of view itself (the ratio form above) is only an
+     * approximation: at 8x it produces a noticeably narrower view than an 8x optic really has, and it is the reason the
+     * magnification used to feel stronger at high levels. This method is the relation the camera now uses.</p>
+     *
+     * @param baseFovDegrees the field of view the game would use without the optic, in degrees
+     * @param magnification  the magnification factor; {@code 1} leaves the field of view untouched
+     * @return the magnified field of view in degrees, in {@code (0, baseFovDegrees]}
+     */
+    public static double magnifiedFov(double baseFovDegrees, double magnification) {
+        if (!Double.isFinite(baseFovDegrees) || baseFovDegrees <= 0.0D || baseFovDegrees >= 180.0D) {
+            // A degenerate base field of view is never made worse: the caller keeps what it had.
+            return baseFovDegrees;
+        }
+        double factor = sanitise(magnification);
+        if (factor <= 1.0D) {
+            return baseFovDegrees;
+        }
+        double halfAngle = Math.toRadians(baseFovDegrees) * 0.5D;
+        return Math.toDegrees(2.0D * Math.atan(Math.tan(halfAngle) / factor));
+    }
+
+    /**
+     * The inverse of {@link #magnifiedFov(double, double)}: how much a narrowed field of view magnifies.
+     *
+     * <p>Used by tests and diagnostics so the relation has one definition rather than two that can drift.</p>
+     *
+     * @param baseFovDegrees      the unmagnified field of view
+     * @param magnifiedFovDegrees the field of view in use
+     * @return the magnification factor; {@code 1} for equal fields of view
+     */
+    public static double magnificationFor(double baseFovDegrees, double magnifiedFovDegrees) {
+        if (!Double.isFinite(baseFovDegrees) || !Double.isFinite(magnifiedFovDegrees)
+                || baseFovDegrees <= 0.0D || magnifiedFovDegrees <= 0.0D || magnifiedFovDegrees >= baseFovDegrees) {
+            return 1.0D;
+        }
+        double baseHalf = Math.tan(Math.toRadians(baseFovDegrees) * 0.5D);
+        double zoomedHalf = Math.tan(Math.toRadians(magnifiedFovDegrees) * 0.5D);
+        return zoomedHalf <= 0.0D ? MAX_ZOOM : Math.min(MAX_ZOOM, baseHalf / zoomedHalf);
+    }
+
+    /**
+     * The magnification actually in effect part way through the aim transition.
+     *
+     * <p>Interpolating the <em>factor</em> geometrically ({@code m^progress}) makes the transition look uniform: every
+     * equal step of progress multiplies the apparent size by the same amount, which a linear interpolation of the factor
+     * does not. It is exact at both ends - {@code 1} at progress {@code 0} and the configured factor at progress {@code 1}
+     * - so 1x still leaves the field of view untouched and a full aim still reaches the authored level.</p>
+     *
+     * @param magnification the configured factor
+     * @param progress      the eased aim/zoom progress, {@code 0} for hip fire and {@code 1} for full aim
+     * @return a factor between {@code 1} and {@code sanitise(magnification)}
+     */
+    public static double interpolateMagnification(double magnification, float progress) {
+        double factor = sanitise(magnification);
+        if (factor <= 1.0D) {
+            return 1.0D;
+        }
+        float t = Float.isFinite(progress) ? Math.max(0.0F, Math.min(1.0F, progress)) : 0.0F;
+        if (t <= 0.0F) {
+            return 1.0D;
+        }
+        if (t >= 1.0F) {
+            return factor;
+        }
+        return Math.pow(factor, t);
     }
 
     /**
