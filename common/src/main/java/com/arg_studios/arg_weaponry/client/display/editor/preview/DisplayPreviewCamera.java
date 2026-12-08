@@ -43,11 +43,11 @@ public final class DisplayPreviewCamera {
     /** Scene units per GUI pixel at GUI scale 1. The screen divides by the current GUI scale. */
     public static final float PAN_SCENE_UNITS_PER_PIXEL = 1.0F / 20.0F;
 
-    /** How far the wheel can zoom out. */
-    public static final float MIN_ZOOM = 0.45F;
+    /** How far the wheel can zoom out (25%). */
+    public static final float MIN_ZOOM = 0.25F;
 
-    /** How far the wheel can zoom in. */
-    public static final float MAX_ZOOM = 3.2F;
+    /** How far the wheel can zoom in (800%). */
+    public static final float MAX_ZOOM = 8.0F;
 
     /**
      * One Blockbench display-slot camera, in blocks.
@@ -213,10 +213,15 @@ public final class DisplayPreviewCamera {
      * @param scrollY positive when scrolling up/zooming in
      */
     public void zoom(double scrollY) {
-        if (firstPerson || !Double.isFinite(scrollY) || scrollY == 0.0) {
+        if (!Double.isFinite(scrollY) || scrollY == 0.0) {
             return;
         }
         zoom = clamp(zoom * (float) Math.exp(scrollY * 0.18), MIN_ZOOM, MAX_ZOOM);
+    }
+
+    /** @return zoom as a percentage, 100 at the Blockbench default distance. */
+    public int zoomPercent() {
+        return Math.round(zoom * 100.0F);
     }
 
     /** Restores the Blockbench default view for the current context. */

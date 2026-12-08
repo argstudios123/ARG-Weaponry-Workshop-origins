@@ -73,6 +73,7 @@ public final class DisplayEditorLayout {
     private final Rect resetAll;
     private final Rect importJson;
     private final Rect exportJson;
+    private final Rect exportToPack;
     private final Rect done;
     private final Rect resetView;
     private final Rect status;
@@ -82,8 +83,8 @@ public final class DisplayEditorLayout {
     private DisplayEditorLayout(int screenWidth, int screenHeight, int chipCount, Rect panel, Rect preview,
                                 Rect header, Rect toolbar, List<Rect> toolbarButtons, Rect contentClip, Rect scrollbar,
                                 List<Rect> contextChips, List<Rect> fieldSliders, List<Rect> fieldBoxes, Rect syncButton,
-                                Rect resetContext, Rect resetAll, Rect importJson, Rect exportJson, Rect done,
-                                Rect resetView, Rect status, Rect hint, int contentBottom) {
+                                Rect resetContext, Rect resetAll, Rect importJson, Rect exportJson, Rect exportToPack,
+                                Rect done, Rect resetView, Rect status, Rect hint, int contentBottom) {
         this.screenWidth = screenWidth;
         this.screenHeight = screenHeight;
         this.chipCount = chipCount;
@@ -102,6 +103,7 @@ public final class DisplayEditorLayout {
         this.resetAll = resetAll;
         this.importJson = importJson;
         this.exportJson = exportJson;
+        this.exportToPack = exportToPack;
         this.done = done;
         this.resetView = resetView;
         this.status = status;
@@ -186,6 +188,8 @@ public final class DisplayEditorLayout {
         Rect importJson = new Rect(innerX, y, actionW, ACTION_H);
         Rect exportJson = new Rect(innerX + actionW + 6, y, actionW, ACTION_H);
         y += ACTION_H + 6;
+        Rect exportToPack = new Rect(innerX, y, innerW, ACTION_H);
+        y += ACTION_H + 6;
         Rect done = new Rect(innerX, y, innerW, ACTION_H);
         y += ACTION_H + 8;
         Rect status = new Rect(innerX, y, innerW, 14);
@@ -196,8 +200,8 @@ public final class DisplayEditorLayout {
         Rect resetView = new Rect(preview.right() - 78, preview.y() + 8, 70, 16);
         Rect hint = new Rect(preview.x() + 8, preview.bottom() - 16, preview.width() - 16, 12);
         return new DisplayEditorLayout(w, h, chips, panel, preview, header, toolbar, toolbarButtons, contentClip,
-                scrollbar, chipRects, sliders, boxes, sync, resetContext, resetAll, importJson, exportJson, done,
-                resetView, status, hint, contentBottom);
+                scrollbar, chipRects, sliders, boxes, sync, resetContext, resetAll, importJson, exportJson,
+                exportToPack, done, resetView, status, hint, contentBottom);
     }
 
     public Rect panel() {
@@ -262,6 +266,10 @@ public final class DisplayEditorLayout {
 
     public Rect exportJson() {
         return exportJson;
+    }
+
+    public Rect exportToPack() {
+        return exportToPack;
     }
 
     public Rect done() {

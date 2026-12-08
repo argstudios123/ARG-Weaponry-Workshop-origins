@@ -8,6 +8,7 @@ import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -101,15 +102,15 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     }
 
     /**
-     * Blockbench {@code loadFirstRight}: camera at (0, 24, 32.4) looking at (0, 24, 0) in 16-unit space,
-     * 70° first-person FOV. Orbit is not applied.
+     * First-person PIP camera: the eye stays at the origin (PIP already looks there). Translating by
+     * Blockbench's 2-block camera offset after a 70° pixel scale pushed the arm behind the near plane
+     * and left a black panel. The arm and item are placed in camera space by {@link DisplayPreviewArms}.
      */
     private static void applyFirstPersonCamera(PoseStack poseStack, DisplayPreviewState state) {
         int height = Math.max(1, state.y1() - state.y0());
         float halfFov = (float) Math.tan(Math.toRadians(35.0));
-        float scale = (height / 2.0F) / Math.max(0.1F, halfFov);
+        float scale = ((height / 2.0F) / Math.max(0.1F, halfFov)) * Math.max(0.15F, state.zoom());
         poseStack.scale(scale, scale, scale);
-        poseStack.translate(0.0F, -DisplayPreviewCamera.FIRST_PERSON.atY(), -DisplayPreviewCamera.FIRST_PERSON.fromZ());
     }
 
     /**
@@ -277,11 +278,14 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
 
         boolean head = "head".equals(context);
         boolean leftHand = "thirdperson_lefthand".equals(context);
+        poseHoldingArms(avatar, head, leftHand);
         if (head) {
             fillSubject(avatar.headItem, editor, context, false);
         } else if (leftHand) {
+            avatar.leftHandItemStack = editor.stack().copy();
             fillSubject(avatar.leftHandItemState, editor, context, true);
         } else {
+            avatar.rightHandItemStack = editor.stack().copy();
             fillSubject(avatar.rightHandItemState, editor, context, false);
         }
 
@@ -291,6 +295,26 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         poseStack.scale(1.6F, 1.6F, 1.6F);
         render(renderer, avatar, poseStack, collector);
         poseStack.popPose();
+    }
+
+    /**
+     * Local-player extract uses first-person arm poses (arms at the sides in the world pass). The
+     * third-person held-item layer then places the item at the hanging hand, which is the floating
+     * "beside the player" preview. Force vanilla's item-holding pose on the arm that should carry it.
+     */
+    private static void poseHoldingArms(AvatarRenderState avatar, boolean head, boolean leftHand) {
+        if (head) {
+            avatar.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+            avatar.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+            return;
+        }
+        if (leftHand) {
+            avatar.leftArmPose = HumanoidModel.ArmPose.ITEM;
+            avatar.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+        } else {
+            avatar.rightArmPose = HumanoidModel.ArmPose.ITEM;
+            avatar.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+        }
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

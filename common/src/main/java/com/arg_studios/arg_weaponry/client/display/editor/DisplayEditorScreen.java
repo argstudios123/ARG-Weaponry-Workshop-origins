@@ -4,6 +4,7 @@ import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentGuiSlider;
 import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentMouseInput;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.Rect;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewCamera;
+import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewGizmo;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewState;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.GuiGraphicsExtractorAccess;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,6 +13,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
@@ -44,6 +46,11 @@ public final class DisplayEditorScreen extends Screen {
     private boolean presetsOpen;
     private String tooltip = "";
     private DisplayEditor.ExportOutcome exportDialog;
+    private Path confirmPackExport;
+    private DisplayPreviewGizmo.Mode gizmoMode = DisplayPreviewGizmo.Mode.MOVE;
+    private DisplayPreviewGizmo.Axis gizmoAxis;
+    private double gizmoLastX;
+    private double gizmoLastY;
 
     private static final String[] TOOLBAR_TIPS = {"Copy", "Paste", "Create Preset", "Presets"};
     private static final Identifier[] TOOLBAR_ICONS = {
@@ -182,6 +189,8 @@ public final class DisplayEditorScreen extends Screen {
                 contains(vis(layout.importJson()), mouseX, mouseY), pressedAction == 2, editor.hasSubject());
         drawButton(graphics, vis(layout.exportJson()), "Export JSON", false,
                 contains(vis(layout.exportJson()), mouseX, mouseY), pressedAction == 3, editor.hasSubject());
+        drawButton(graphics, vis(layout.exportToPack()), "Export to Content Pack", false,
+                contains(vis(layout.exportToPack()), mouseX, mouseY), pressedAction == 6, editor.hasSubject());
         drawButton(graphics, vis(layout.done()), "Done", false, contains(vis(layout.done()), mouseX, mouseY),
                 pressedAction == 4, true);
         graphics.text(font, DisplayEditorTheme.trim(font, editor.status(), layout.status().width()),
@@ -196,7 +205,9 @@ public final class DisplayEditorScreen extends Screen {
         }
 
         drawPreview(graphics, mouseX, mouseY);
-        if (exportDialog != null) {
+        if (confirmPackExport != null) {
+            drawConfirmPackDialog(graphics, mouseX, mouseY);
+        } else if (exportDialog != null) {
             drawExportDialog(graphics, mouseX, mouseY);
         }
         super.extractRenderState(graphics, mouseX, mouseY, a);
@@ -240,6 +251,21 @@ public final class DisplayEditorScreen extends Screen {
         }
         drawButton(graphics, exportOkButton(), "OK", false, contains(exportOkButton(), mouseX, mouseY),
                 pressedAction == 40, true);
+    }
+
+    private void drawConfirmPackDialog(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        Rect dialog = exportDialogRect();
+        DisplayEditorTheme.fill(graphics, new Rect(0, 0, width, height), 0x88000000);
+        DisplayEditorTheme.fill(graphics, dialog, DisplayEditorTheme.PANEL);
+        graphics.fill(dialog.x(), dialog.y(), dialog.x() + 2, dialog.bottom(), DisplayEditorTheme.ACCENT);
+        graphics.text(font, "Overwrite content pack file?", dialog.x() + 12, dialog.y() + 10,
+                DisplayEditorTheme.TEXT, false);
+        graphics.text(font, DisplayEditorTheme.trim(font, confirmPackExport.toAbsolutePath().toString(),
+                dialog.width() - 24), dialog.x() + 12, dialog.y() + 28, DisplayEditorTheme.TEXT_MUTED, false);
+        drawButton(graphics, exportFolderButton(), "Cancel", false, contains(exportFolderButton(), mouseX, mouseY),
+                pressedAction == 43, true);
+        drawButton(graphics, exportOkButton(), "Confirm", false, contains(exportOkButton(), mouseX, mouseY),
+                pressedAction == 42, true);
     }
 
     private void drawHeader(GuiGraphicsExtractor graphics) {
@@ -394,21 +420,120 @@ public final class DisplayEditorScreen extends Screen {
                         previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(),
                         previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
                         previewCamera.firstPerson(), null));
-        if (!previewCamera.firstPerson()) {
-            drawButton(graphics, layout.resetView(), "Reset view", false,
-                    contains(layout.resetView(), mouseX, mouseY), pressedAction == 5, true);
-            DisplayEditorTheme.centered(graphics, font, "LMB pan  ·  RMB orbit  ·  wheel zoom", layout.hint(),
+        drawGizmoTools(graphics, mouseX, mouseY);
+        drawGizmo(graphics);
+        if (previewCamera.firstPerson()) {
+            drawCrosshair(graphics, preview);
+            DisplayEditorTheme.centered(graphics, font, "LMB gizmo  ·  wheel zoom  ·  orbit locked", layout.hint(),
                     DisplayEditorTheme.TEXT_FAINT);
         } else {
-            DisplayEditorTheme.centered(graphics, font, "First-person camera (orbit locked)", layout.hint(),
+            drawButton(graphics, layout.resetView(), "Reset view", false,
+                    contains(layout.resetView(), mouseX, mouseY), pressedAction == 5, true);
+            DisplayEditorTheme.centered(graphics, font, "LMB orbit  ·  RMB pan  ·  wheel zoom", layout.hint(),
                     DisplayEditorTheme.TEXT_FAINT);
         }
+        graphics.text(font, "Zoom " + previewCamera.zoomPercent() + "%", preview.x() + 8, preview.bottom() - 28,
+                DisplayEditorTheme.TEXT_MUTED, false);
+    }
+
+    private Rect gizmoMoveButton() {
+        Rect preview = layout.preview();
+        return new Rect(preview.x() + 8, preview.y() + 8, 18, 18);
+    }
+
+    private Rect gizmoRotateButton() {
+        Rect move = gizmoMoveButton();
+        return new Rect(move.right() + 4, move.y(), 18, 18);
+    }
+
+    private int gizmoOriginX() {
+        Rect preview = layout.preview();
+        return previewCamera.firstPerson() ? preview.x() + preview.width() * 3 / 4 : preview.centreX();
+    }
+
+    private int gizmoOriginY() {
+        Rect preview = layout.preview();
+        return previewCamera.firstPerson() ? preview.y() + preview.height() * 2 / 3
+                : preview.y() + preview.height() / 2;
+    }
+
+    private float[][] gizmoAxes() {
+        return new float[][] {
+                DisplayPreviewGizmo.screenAxis(previewCamera.yaw(), previewCamera.pitch(), DisplayPreviewGizmo.Axis.X,
+                        previewCamera.firstPerson()),
+                DisplayPreviewGizmo.screenAxis(previewCamera.yaw(), previewCamera.pitch(), DisplayPreviewGizmo.Axis.Y,
+                        previewCamera.firstPerson()),
+                DisplayPreviewGizmo.screenAxis(previewCamera.yaw(), previewCamera.pitch(), DisplayPreviewGizmo.Axis.Z,
+                        previewCamera.firstPerson())
+        };
+    }
+
+    private void drawGizmoTools(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        drawButton(graphics, gizmoMoveButton(), "M", gizmoMode == DisplayPreviewGizmo.Mode.MOVE,
+                contains(gizmoMoveButton(), mouseX, mouseY), false, true);
+        drawButton(graphics, gizmoRotateButton(), "R", gizmoMode == DisplayPreviewGizmo.Mode.ROTATE,
+                contains(gizmoRotateButton(), mouseX, mouseY), false, true);
+        if (contains(gizmoMoveButton(), mouseX, mouseY)) {
+            tooltip = "Move";
+        } else if (contains(gizmoRotateButton(), mouseX, mouseY)) {
+            tooltip = "Rotate";
+        }
+    }
+
+    private void drawGizmo(GuiGraphicsExtractor graphics) {
+        int ox = gizmoOriginX();
+        int oy = gizmoOriginY();
+        float[][] axes = gizmoAxes();
+        int[] colours = {0xFFE04040, 0xFF40E040, 0xFF4080FF};
+        for (int i = 0; i < 3; i++) {
+            int x1 = ox + Math.round(axes[i][0]);
+            int y1 = oy + Math.round(axes[i][1]);
+            int colour = gizmoAxis != null && gizmoAxis.ordinal() == i ? 0xFFFFFFFF : colours[i];
+            drawLine(graphics, ox, oy, x1, y1, colour);
+            if (gizmoMode == DisplayPreviewGizmo.Mode.MOVE) {
+                graphics.fill(x1 - 2, y1 - 2, x1 + 3, y1 + 3, colour);
+            } else {
+                graphics.fill(x1 - 3, y1 - 1, x1 + 4, y1 + 2, colour);
+            }
+        }
+        graphics.fill(ox - 2, oy - 2, ox + 3, oy + 3, 0xFFFFFFFF);
+    }
+
+    private static void drawLine(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1, int colour) {
+        int steps = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+        for (int i = 0; i <= steps; i++) {
+            int x = x0 + (x1 - x0) * i / steps;
+            int y = y0 + (y1 - y0) * i / steps;
+            graphics.fill(x, y, x + 1, y + 1, colour);
+        }
+    }
+
+    private void drawCrosshair(GuiGraphicsExtractor graphics, Rect preview) {
+        int cx = preview.centreX();
+        int cy = preview.y() + preview.height() / 2;
+        graphics.fill(cx - 6, cy, cx + 7, cy + 1, 0xFFB0B0B0);
+        graphics.fill(cx, cy - 6, cx + 1, cy + 7, 0xFFB0B0B0);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mouseX = (int) event.x();
         int mouseY = (int) event.y();
+        if (confirmPackExport != null) {
+            if (AttachmentMouseInput.isPrimary(event.button()) && contains(exportOkButton(), mouseX, mouseY)) {
+                pressedAction = 42;
+                exportDialog = DisplayPackExporter.write(editor, confirmPackExport,
+                        editor.values().document(editor.kind()).getAsJsonObject("display_views"));
+                confirmPackExport = null;
+                return true;
+            }
+            if (AttachmentMouseInput.isPrimary(event.button()) && contains(exportFolderButton(), mouseX, mouseY)) {
+                pressedAction = 43;
+                confirmPackExport = null;
+                return true;
+            }
+            return true;
+        }
         if (exportDialog != null) {
             if (AttachmentMouseInput.isPrimary(event.button()) && contains(exportOkButton(), mouseX, mouseY)) {
                 pressedAction = 40;
@@ -432,6 +557,24 @@ public final class DisplayEditorScreen extends Screen {
         }
         if (layout.preview().contains(mouseX, mouseY) && !contains(layout.resetView(), mouseX, mouseY)
                 && !contains(layout.hint(), mouseX, mouseY)) {
+            if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoMoveButton(), mouseX, mouseY)) {
+                gizmoMode = DisplayPreviewGizmo.Mode.MOVE;
+                return true;
+            }
+            if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoRotateButton(), mouseX, mouseY)) {
+                gizmoMode = DisplayPreviewGizmo.Mode.ROTATE;
+                return true;
+            }
+            if (AttachmentMouseInput.isPrimary(event.button()) && editor.hasSubject()) {
+                DisplayPreviewGizmo.Axis hit = DisplayPreviewGizmo.hit(mouseX, mouseY, gizmoOriginX(), gizmoOriginY(),
+                        gizmoAxes());
+                if (hit != null) {
+                    gizmoAxis = hit;
+                    gizmoLastX = event.x();
+                    gizmoLastY = event.y();
+                    return true;
+                }
+            }
             if (AttachmentMouseInput.isPrimary(event.button())
                     || event.button() == AttachmentMouseInput.SECONDARY_BUTTON) {
                 previewDragButton = event.button();
@@ -492,6 +635,15 @@ public final class DisplayEditorScreen extends Screen {
             exportDialog = editor.exportOutcome();
             return true;
         }
+        if (editor.hasSubject() && hitScrolled(layout.exportToPack(), mouseX, mouseY)) {
+            pressedAction = 6;
+            confirmPackExport = DisplayPackExporter.target(editor);
+            if (confirmPackExport == null) {
+                exportDialog = new DisplayEditor.ExportOutcome(false, null, "Export failed",
+                        "The content-pack display file could not be resolved.");
+            }
+            return true;
+        }
         if (hitScrolled(layout.done(), mouseX, mouseY)) {
             pressedAction = 4;
             onClose();
@@ -515,6 +667,12 @@ public final class DisplayEditorScreen extends Screen {
             scrollTo((int) event.y());
             return true;
         }
+        if (gizmoAxis != null && editor.hasSubject()) {
+            applyGizmoDrag((float) gizmoLastX, (float) gizmoLastY, (float) event.x(), (float) event.y());
+            gizmoLastX = event.x();
+            gizmoLastY = event.y();
+            return true;
+        }
         if (previewDragButton >= 0) {
             double movementX = event.x() - previewDragX;
             double movementY = event.y() - previewDragY;
@@ -524,9 +682,9 @@ public final class DisplayEditorScreen extends Screen {
                 return true;
             }
             if (previewDragButton == AttachmentMouseInput.PRIMARY_BUTTON) {
-                previewCamera.pan(movementX, movementY, minecraft.getWindow().getGuiScale());
-            } else {
                 previewCamera.orbit(movementX, movementY);
+            } else {
+                previewCamera.pan(movementX, movementY, minecraft.getWindow().getGuiScale());
             }
             return true;
         }
@@ -543,6 +701,7 @@ public final class DisplayEditorScreen extends Screen {
         sliderDrag = -1;
         pressedAction = -1;
         draggingScroll = false;
+        gizmoAxis = null;
         return super.mouseReleased(event);
     }
 
@@ -614,6 +773,26 @@ public final class DisplayEditorScreen extends Screen {
             return true;
         }
         return true;
+    }
+
+    private void applyGizmoDrag(float prevX, float prevY, float mouseX, float mouseY) {
+        if (gizmoAxis == null) {
+            return;
+        }
+        int field;
+        float delta;
+        if (gizmoMode == DisplayPreviewGizmo.Mode.MOVE) {
+            field = DisplayEditorValues.TRANSLATION + gizmoAxis.ordinal();
+            delta = DisplayPreviewGizmo.moveDelta(mouseX - prevX, mouseY - prevY,
+                    gizmoAxes()[gizmoAxis.ordinal()]);
+        } else {
+            field = DisplayEditorValues.ROTATION + gizmoAxis.ordinal();
+            delta = DisplayPreviewGizmo.rotateDelta(gizmoOriginX(), gizmoOriginY(), prevX, prevY, mouseX, mouseY);
+        }
+        int group = group(field);
+        float next = clamp(editor.value(field) + delta, MINIMUM[group], MAXIMUM[group]);
+        editor.set(field, next);
+        refreshFields();
     }
 
     private void applySlider(int field, double mouseX) {
