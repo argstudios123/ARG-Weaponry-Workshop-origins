@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.item.AttachmentItemIds;
+import com.arg_studios.arg_weaponry.item.AttachmentItem;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import org.junit.jupiter.api.Test;
 
@@ -63,5 +64,10 @@ class AttachmentItemIdTest {
 
         assertEquals(AttachmentItemIds.Decision.WRONG_NAMESPACE, AttachmentItemIds.decide(definition, false, true),
                 "a foreign id is reported as such even if something else already owns it");
+    }
+
+    @Test
+    void everyAttachmentItemIsUnstackable() {
+        assertEquals(1, AttachmentItem.DEFAULT_STACK_SIZE);
     }
 }

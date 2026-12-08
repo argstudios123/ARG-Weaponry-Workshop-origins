@@ -425,7 +425,7 @@ public final class AttachmentScreen extends Screen {
     }
 
     /**
-     * @return the player's owned attachment counts, or unrestricted in creative
+     * @return the player's owned attachment counts
      */
     private AttachmentInventoryCounts inventoryCounts() {
         if (minecraft == null || minecraft.player == null) {

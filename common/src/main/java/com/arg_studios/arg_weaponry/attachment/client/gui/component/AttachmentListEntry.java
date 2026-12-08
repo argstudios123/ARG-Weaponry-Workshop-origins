@@ -11,7 +11,7 @@ import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
  *
  * @param definition the attachment
  * @param installed  whether this is the attachment currently installed in the selected slot
- * @param locked     whether the weapon supports it but the player does not own one (and is not in creative)
+ * @param locked     whether the weapon supports it but the player does not own one
  * @param ownedCount how many of this attachment the player is carrying; {@code 0} when locked or uncounted
  * @param zoomLevels the number of magnification levels the attachment declares, or {@code 0} when it has no
  *                   {@code Aiming} feature; shown in the row so the player can tell the optics apart

@@ -13,9 +13,7 @@ import net.minecraft.world.item.ItemStack;
  * so two stacks of {@code arg_pack:dmr_scope} are interchangeable and the item id resolves straight back to the definition.</p>
  *
  * <h2>Stack size</h2>
- * <p>{@link #DEFAULT_STACK_SIZE} is 16 rather than ammunition's 64: an optic, a grip or a suppressor is a piece of equipment a
- * player carries a handful of, not a consumable counted by the hundred. The definition schema has no stack-size field, and
- * adding one for no demonstrated need would only let packs disagree.</p>
+ * <p>{@link #DEFAULT_STACK_SIZE} is 1: every attachment is a unique piece of equipment. Packs cannot override this.</p>
  *
  * <h2>Name</h2>
  * <p>{@code item.<namespace>.<path>}, translated by the content pack when it provides a line, otherwise the declared
@@ -23,13 +21,13 @@ import net.minecraft.world.item.ItemStack;
  *
  * <h2>Installing</h2>
  * <p>The item is a real registry entry. Installing happens through a server-authoritative slot-and-id request: the
- * server consumes exactly one of this item (unless the player is in creative), stores that stack - components
- * included - on the weapon, and returns it when the attachment is removed.</p>
+ * server consumes exactly one of this item in survival and creative, stores that stack - components included - on
+ * the weapon, and returns that same stack when the attachment is removed.</p>
  */
 public class AttachmentItem extends Item {
 
-    /** Stack size used by every attachment item. */
-    public static final int DEFAULT_STACK_SIZE = 16;
+    /** Stack size used by every attachment item: never stackable. */
+    public static final int DEFAULT_STACK_SIZE = 1;
 
     private final ContentPack pack;
     private final AttachmentDefinition definition;

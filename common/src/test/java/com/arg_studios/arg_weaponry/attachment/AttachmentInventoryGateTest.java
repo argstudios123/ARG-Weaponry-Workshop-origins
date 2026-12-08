@@ -60,10 +60,11 @@ class AttachmentInventoryGateTest {
     }
 
     @Test
-    void creativeUnlocksEverySupportedAttachment() {
-        AttachmentScreenModel model = model(AttachmentTree.EMPTY, AttachmentInventoryCounts.UNRESTRICTED);
+    void anEmptyInventoryLocksEverySupportedAttachment() {
+        AttachmentScreenModel model = model(AttachmentTree.EMPTY, AttachmentInventoryCounts.EMPTY);
         for (AttachmentListEntry entry : model.candidatesFor("scope")) {
-            assertFalse(entry.locked(), entry.name() + " is unlocked in creative");
+            assertTrue(entry.locked(), entry.name() + " is locked without an inventory item");
+            assertFalse(entry.canApply());
         }
     }
 

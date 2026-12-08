@@ -83,7 +83,7 @@ public final class AttachmentScreenModel {
      * @param tree       the weapon's installed attachments
      * @param hostLookup the host description of any slot path
      * @param limits     the limits to evaluate against
-     * @param owned      what the player is carrying; {@link AttachmentInventoryCounts#UNRESTRICTED} in creative
+     * @param owned      what the player is carrying
      * @return the model
      */
     public static AttachmentScreenModel build(AttachmentRegistry registry, AttachmentTree tree,

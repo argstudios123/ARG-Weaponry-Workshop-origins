@@ -34,22 +34,11 @@ public final class AttachmentItemTransfer {
 
     /**
      * @param player a player, may be {@code null}
-     * @return whether installing must not consume an item
-     */
-    public static boolean isCreative(Player player) {
-        return player != null && player.hasInfiniteMaterials();
-    }
-
-    /**
-     * @param player a player, may be {@code null}
      * @return owned counts of every attachment item they are carrying
      */
     public static AttachmentInventoryCounts countsOf(Player player) {
         if (player == null) {
             return AttachmentInventoryCounts.EMPTY;
-        }
-        if (isCreative(player)) {
-            return AttachmentInventoryCounts.UNRESTRICTED;
         }
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (int slot : searchableSlots()) {
@@ -108,29 +97,11 @@ public final class AttachmentItemTransfer {
     }
 
     /**
-     * A copy of one matching inventory item, or a default stack of that attachment, without consuming anything.
-     *
-     * @param player       the player
-     * @param attachmentId the attachment id
-     * @return a stack of count 1, or empty when the attachment has no registered item
-     */
-    public static ItemStack copyOneOrCreate(Player player, String attachmentId) {
-        if (player != null && attachmentId != null) {
-            Inventory inventory = player.getInventory();
-            for (int slot : searchableSlots()) {
-                ItemStack stack = inventory.getItem(slot);
-                if (matches(stack, attachmentId)) {
-                    ItemStack copy = stack.copy();
-                    copy.setCount(1);
-                    return copy;
-                }
-            }
-        }
-        return createDefault(attachmentId);
-    }
-
-    /**
      * Puts an item back into the inventory, or drops it at the player's feet when there is no room.
+     *
+     * <p>Placement is a direct empty-slot write. {@link Inventory#add(ItemStack)} is never used: in creative,
+     * {@code hasInfiniteMaterials()} can swallow a stack that did not actually land, so a remove would fail to return
+     * the item that came off the weapon.</p>
      *
      * @param player the player
      * @param stack  the item, may be empty
@@ -140,10 +111,19 @@ public final class AttachmentItemTransfer {
             return;
         }
         ItemStack remaining = stack.copy();
-        if (!player.getInventory().add(remaining) && !remaining.isEmpty()) {
-            player.drop(remaining, false, Prediction.SERVER_ONLY);
+        Inventory inventory = player.getInventory();
+        for (int slot : searchableSlots()) {
+            if (inventory.getItem(slot).isEmpty()) {
+                inventory.setItem(slot, remaining);
+                inventory.setChanged();
+                if (player.containerMenu != null) {
+                    player.containerMenu.broadcastChanges();
+                }
+                return;
+            }
         }
-        player.getInventory().setChanged();
+        player.drop(remaining, false, Prediction.SERVER_ONLY);
+        inventory.setChanged();
         if (player.containerMenu != null) {
             player.containerMenu.broadcastChanges();
         }
@@ -159,13 +139,13 @@ public final class AttachmentItemTransfer {
     }
 
     /**
-     * The stored items of a subtree, synthesising a default stack for any install that was never given a real item
-     * (weapon defaults).
+     * The stored items of a subtree. Only stacks that were previously consumed onto the weapon are returned; a missing
+     * store entry does not invent an item.
      *
      * @param weapon the weapon stack
      * @param tree   the current tree
      * @param path   the slot path being removed
-     * @return one item per installation in the subtree
+     * @return one item per stored installation in the subtree
      */
     public static List<ItemStack> itemsOfSubtree(ItemStack weapon, AttachmentTree tree, String path) {
         List<ItemStack> items = new ArrayList<>();
@@ -175,9 +155,6 @@ public final class AttachmentItemTransfer {
         AttachmentItemStore store = AttachmentStorage.items(weapon);
         for (AttachmentInstall install : tree.subtree(path)) {
             ItemStack stored = store.at(install.path());
-            if (stored.isEmpty()) {
-                stored = createDefault(install.attachmentId().asString());
-            }
             if (!stored.isEmpty()) {
                 items.add(stored);
             }

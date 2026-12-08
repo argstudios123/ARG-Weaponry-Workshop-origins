@@ -59,14 +59,14 @@ public final class AttachmentService {
     /**
      * @param player   the requesting player
      * @param sequence the request sequence
-     * @return the cached verdict of that sequence when it was already processed, or {@code null}
+     * @return the cached verdict when this packet must not mutate anything, or {@code null} to process it
      */
-    public static AttachmentVerdict replayed(ServerPlayer player, int sequence) {
+    public static AttachmentVerdict ignored(ServerPlayer player, int sequence) {
         if (player == null || sequence < 1) {
-            return null;
+            return AttachmentVerdict.NOT_A_WEAPON;
         }
         SequenceGate gate = SEQUENCES.get(player.getUUID());
-        return gate == null ? null : gate.replay(sequence);
+        return gate == null ? null : gate.ignore(sequence);
     }
 
     /**
@@ -116,11 +116,10 @@ public final class AttachmentService {
         }
         AttachmentInstall existing = tree.installAt(path);
         String existingId = existing == null ? "" : existing.attachmentId().asString();
-        boolean creative = AttachmentItemTransfer.isCreative(player);
         int owned = AttachmentItemTransfer.countOf(player, candidate.idString());
         List<AttachmentItemMath.Token> subtree = tokensOf(stack, tree, path);
         AttachmentItemMath.Decision decision = AttachmentItemMath.install(result.verdict(), candidate.idString(), "",
-                existingId, subtree, owned, creative);
+                existingId, subtree, owned);
         if (!decision.accepted()) {
             return decision.verdict();
         }
@@ -130,11 +129,8 @@ public final class AttachmentService {
 
         ItemStack consumed = ItemStack.EMPTY;
         if (decision.consumes()) {
-            consumed = creative
-                    ? AttachmentItemTransfer.copyOneOrCreate(player, candidate.idString())
-                    : AttachmentItemTransfer.takeOne(player, candidate.idString());
+            consumed = AttachmentItemTransfer.takeOne(player, candidate.idString());
             if (consumed.isEmpty()) {
-                // The count said the item was there; a concurrent change emptied the slot. Change nothing.
                 return AttachmentVerdict.NOT_IN_INVENTORY;
             }
         }
@@ -152,8 +148,8 @@ public final class AttachmentService {
         if (player.containerMenu != null) {
             player.containerMenu.broadcastChanges();
         }
-        Constants.LOG.debug("[ARG] {} {} '{}' at '{}' (creative={})", player.getName().getString(),
-                decision.kind().name().toLowerCase(), candidate.idString(), slotPath, creative);
+        Constants.LOG.debug("[ARG] {} {} '{}' at '{}'", player.getName().getString(),
+                decision.kind().name().toLowerCase(), candidate.idString(), slotPath);
         return AttachmentVerdict.ACCEPTED;
     }
 
@@ -319,11 +315,10 @@ public final class AttachmentService {
      *
      * <p>Installations that stay at the same path with the same id are left alone - their stored item is kept, nothing
      * is consumed. Everything else is a remove-then-install, refused as a whole if any newly required item is missing
-     * (creative skips the consume).</p>
+     * refused as a whole if any newly required item is missing.</p>
      */
     private static AttachmentVerdict applyTreeWithItems(ServerPlayer player, ItemStack stack, AttachmentTree target) {
         AttachmentTree current = AttachmentStorage.tree(stack);
-        boolean creative = AttachmentItemTransfer.isCreative(player);
         Map<String, Integer> needed = new LinkedHashMap<>();
         for (AttachmentInstall install : target.installs()) {
             AttachmentInstall existing = current.installAt(install.path());
@@ -332,11 +327,9 @@ public final class AttachmentService {
             }
             needed.merge(install.attachmentId().asString(), 1, Integer::sum);
         }
-        if (!creative) {
-            for (Map.Entry<String, Integer> entry : needed.entrySet()) {
-                if (AttachmentItemTransfer.countOf(player, entry.getKey()) < entry.getValue()) {
-                    return AttachmentVerdict.NOT_IN_INVENTORY;
-                }
+        for (Map.Entry<String, Integer> entry : needed.entrySet()) {
+            if (AttachmentItemTransfer.countOf(player, entry.getKey()) < entry.getValue()) {
+                return AttachmentVerdict.NOT_IN_INVENTORY;
             }
         }
 
@@ -347,9 +340,6 @@ public final class AttachmentService {
                 continue;
             }
             ItemStack stored = AttachmentStorage.items(stack).at(install.path());
-            if (stored.isEmpty()) {
-                stored = AttachmentItemTransfer.createDefault(install.attachmentId().asString());
-            }
             if (!stored.isEmpty()) {
                 returned.add(stored);
             }
@@ -359,9 +349,7 @@ public final class AttachmentService {
         List<ItemStack> consumed = new ArrayList<>();
         for (Map.Entry<String, Integer> entry : needed.entrySet()) {
             for (int index = 0; index < entry.getValue(); index++) {
-                ItemStack taken = creative
-                        ? AttachmentItemTransfer.copyOneOrCreate(player, entry.getKey())
-                        : AttachmentItemTransfer.takeOne(player, entry.getKey());
+                ItemStack taken = AttachmentItemTransfer.takeOne(player, entry.getKey());
                 if (taken.isEmpty()) {
                     for (ItemStack giveBack : consumed) {
                         AttachmentItemTransfer.giveOrDrop(player, giveBack);
@@ -425,8 +413,10 @@ public final class AttachmentService {
         if (tree == null || path == null || path.isEmpty()) {
             return tokens;
         }
-        for (AttachmentInstall install : tree.subtree(path)) {
-            tokens.add(AttachmentItemMath.Token.of(install.attachmentId().asString()));
+        for (ItemStack stored : AttachmentItemTransfer.itemsOfSubtree(stack, tree, path)) {
+            if (stored.getItem() instanceof com.arg_studios.arg_weaponry.item.AttachmentItem item) {
+                tokens.add(AttachmentItemMath.Token.of(item.attachmentId()));
+            }
         }
         return tokens;
     }
@@ -435,14 +425,20 @@ public final class AttachmentService {
 
         private int lastSequence;
         private AttachmentVerdict lastVerdict = AttachmentVerdict.NOT_A_WEAPON;
+        private long lastNanos;
 
-        synchronized AttachmentVerdict replay(int sequence) {
-            return sequence == lastSequence && lastSequence != 0 ? lastVerdict : null;
+        synchronized AttachmentVerdict ignore(int sequence) {
+            if (AttachmentRequestGate.isStale(lastSequence, sequence)
+                    || AttachmentRequestGate.inCooldown(lastNanos, System.nanoTime())) {
+                return lastSequence == 0 ? null : lastVerdict;
+            }
+            return null;
         }
 
         synchronized AttachmentVerdict remember(int sequence, AttachmentVerdict verdict) {
             lastSequence = sequence;
             lastVerdict = verdict;
+            lastNanos = System.nanoTime();
             return verdict;
         }
     }

@@ -80,7 +80,7 @@ public enum AttachmentVerdict {
     MOUNT_CONNECTOR_OCCUPIED("that connector mounts this attachment on its host, so it cannot carry another attachment"),
 
     /**
-     * The weapon supports the attachment, but the player is not carrying one and is not in creative mode.
+     * The weapon supports the attachment, but the player is not carrying one.
      *
      * <p>Appended, never inserted: {@link #networkId()} is {@code ordinal() + 1}, so a new constant has to sit at the
      * end or every later verdict on the wire would shift.</p>
