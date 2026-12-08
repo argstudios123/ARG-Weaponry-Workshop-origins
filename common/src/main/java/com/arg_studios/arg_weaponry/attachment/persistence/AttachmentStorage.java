@@ -91,4 +91,33 @@ public final class AttachmentStorage {
     public static boolean hasAttachments(ItemStack stack) {
         return !state(stack).isEmpty();
     }
+
+    /**
+     * @param stack a stack, may be {@code null}
+     * @return the stored attachment items, or an empty store
+     */
+    public static AttachmentItemStore items(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return AttachmentItemStore.empty();
+        }
+        AttachmentItemStore stored = stack.get(AttachmentComponents.ATTACHMENT_ITEMS);
+        return stored == null ? AttachmentItemStore.empty() : stored;
+    }
+
+    /**
+     * Stores the attachment items on a stack.
+     *
+     * @param stack a stack, may be {@code null}
+     * @param items the items to store, may be {@code null} (then the component is removed)
+     */
+    public static void setItems(ItemStack stack, AttachmentItemStore items) {
+        if (stack == null || stack.isEmpty()) {
+            return;
+        }
+        if (items == null || items.isEmpty()) {
+            stack.remove(AttachmentComponents.ATTACHMENT_ITEMS);
+            return;
+        }
+        stack.set(AttachmentComponents.ATTACHMENT_ITEMS, items);
+    }
 }

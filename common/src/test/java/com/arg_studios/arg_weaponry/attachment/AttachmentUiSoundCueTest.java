@@ -19,22 +19,24 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * The attachment screen's audio contract: six declared cues, a file for each, a real Ogg stream behind each file, and a hover
- * tick that fires on entry rather than every frame.
+ * The attachment screen's audio contract: nine declared cues, a file for each, a real Ogg stream behind each file, a
+ * {@code sounds.json} entry for each, and hover ticks that fire on entry rather than every frame.
  */
 class AttachmentUiSoundCueTest {
 
     private static final String SOUND_ROOT = "assets/arg_weaponry/sounds/";
 
     @Test
-    void sixDistinctCuesAreDeclared() {
-        assertEquals(6, AttachmentUiSoundCues.ALL.size());
-        assertEquals(6, new HashSet<>(AttachmentUiSoundCues.ALL).size(), "cue ids are unique");
+    void nineDistinctCuesAreDeclared() {
+        assertEquals(9, AttachmentUiSoundCues.ALL.size());
+        assertEquals(9, new HashSet<>(AttachmentUiSoundCues.ALL).size(), "cue ids are unique");
         for (String cue : AttachmentUiSoundCues.ALL) {
             assertTrue(cue.startsWith("ui.attachment_"), "the cues live in the screen's own namespace: " + cue);
         }
-        assertNotNull(AttachmentUiSoundCues.HOVER);
-        assertEquals(AttachmentUiSoundCues.HOVER, AttachmentUiSoundCues.cueFor(Action.HOVER));
+        assertEquals(AttachmentUiSoundCues.OPEN, AttachmentUiSoundCues.cueFor(Action.OPEN));
+        assertEquals(AttachmentUiSoundCues.CLOSE, AttachmentUiSoundCues.cueFor(Action.CLOSE));
+        assertEquals(AttachmentUiSoundCues.SLOT_HOVER, AttachmentUiSoundCues.cueFor(Action.SLOT_HOVER));
+        assertEquals(AttachmentUiSoundCues.CARD_HOVER, AttachmentUiSoundCues.cueFor(Action.CARD_HOVER));
         assertEquals(AttachmentUiSoundCues.SELECT, AttachmentUiSoundCues.cueFor(Action.SELECT));
         assertEquals(AttachmentUiSoundCues.APPLY, AttachmentUiSoundCues.cueFor(Action.APPLY));
         assertEquals(AttachmentUiSoundCues.REMOVE, AttachmentUiSoundCues.cueFor(Action.REMOVE));
@@ -80,8 +82,9 @@ class AttachmentUiSoundCueTest {
 
         assertFalse(gate.enter(""), "nothing hovered is silent");
         assertTrue(gate.enter("slot:scope"), "entering an element plays");
-        assertFalse(gate.enter("slot:scope"), "staying on it is silent, frame after frame");
-        assertFalse(gate.enter("slot:scope"));
+        assertTrue(gate.enter("slot:muzzle"), "a different card is a new element, even of the same kind");
+        assertFalse(gate.enter("slot:muzzle"), "staying on it is silent, frame after frame");
+        assertFalse(gate.enter("slot:muzzle"));
         assertTrue(gate.enter("attachment:arg_pack:dmr_scope"), "moving to another element plays again");
         assertFalse(gate.enter(""), "leaving everything is silent");
         assertTrue(gate.enter("attachment:arg_pack:dmr_scope"), "coming back plays again");
@@ -102,8 +105,10 @@ class AttachmentUiSoundCueTest {
 
     @Test
     void theResourcePathFollowsTheCueId() {
-        assertEquals("ui/attachment_hover", AttachmentUiSoundCues.resourcePath(AttachmentUiSoundCues.HOVER));
+        assertEquals("ui/attachment_slot_hover",
+                AttachmentUiSoundCues.resourcePath(AttachmentUiSoundCues.SLOT_HOVER));
         assertEquals("ui/attachment_preset", AttachmentUiSoundCues.resourcePath("UI.Attachment_Preset "));
-        assertEquals("ui/attachment_hover", AttachmentUiSoundCues.resourcePath(null), "a null cue is the safe default");
+        assertEquals("ui/attachment_slot_hover", AttachmentUiSoundCues.resourcePath(null),
+                "a null cue is the safe default");
     }
 }

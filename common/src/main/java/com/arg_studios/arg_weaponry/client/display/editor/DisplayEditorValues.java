@@ -26,24 +26,15 @@ import java.util.Map;
  */
 public final class DisplayEditorValues {
 
-    /** The six editable display contexts, in the order the editor shows them. */
-    public static final List<String> CONTEXTS = List.of(
-            "thirdperson_righthand",
-            "thirdperson_lefthand",
-            "ground",
-            "fixed",
-            "head",
-            "on_shelf");
-
     /**
-     * Legacy/stored contexts that are no longer editable but must survive an import/export round trip.
-     * The inventory/hotbar look is the 2D item texture, so {@code gui} has no 3D transform in this
-     * editor; existing documents that still contain it are retained verbatim.
+     * The editable display contexts, in the order the editor shows them.
+     *
+     * <p>First-person and GUI sit with the world contexts so a pack can author every vanilla
+     * {@code ItemDisplayContext} the display files already accept.</p>
      */
-    public static final List<String> STORED_CONTEXTS = List.of("gui");
-
-    /** Every context stored in the display document, in the legacy document order. */
-    public static final List<String> ALL_CONTEXTS = List.of(
+    public static final List<String> CONTEXTS = List.of(
+            "firstperson_righthand",
+            "firstperson_lefthand",
             "thirdperson_righthand",
             "thirdperson_lefthand",
             "gui",
@@ -52,6 +43,17 @@ public final class DisplayEditorValues {
             "head",
             "on_shelf");
 
+    /**
+     * Contexts that are stored in the document but have no chip of their own.
+     *
+     * <p>Empty: every context the files support is editable. Kept as a named list so older tests and
+     * import/export code that walked it still compile.</p>
+     */
+    public static final List<String> STORED_CONTEXTS = List.of();
+
+    /** Every context stored in the display document, in a stable export order. */
+    public static final List<String> ALL_CONTEXTS = CONTEXTS;
+
     /** Number of editable numbers per context: three vectors of three. */
     public static final int FIELD_COUNT = 9;
 
@@ -59,6 +61,45 @@ public final class DisplayEditorValues {
     public static final int TRANSLATION = 0;
     public static final int ROTATION = 3;
     public static final int SCALE = 6;
+
+    /**
+     * @param context a serialized context name
+     * @return the short chip label the editor shows
+     */
+    public static String chipLabel(String context) {
+        if (context == null) {
+            return "";
+        }
+        return switch (context) {
+            case "firstperson_righthand" -> "1st Right";
+            case "firstperson_lefthand" -> "1st Left";
+            case "thirdperson_righthand" -> "3rd Right";
+            case "thirdperson_lefthand" -> "3rd Left";
+            case "gui" -> "GUI";
+            case "ground" -> "Ground";
+            case "fixed" -> "Fixed";
+            case "head" -> "Head";
+            case "on_shelf" -> "Shelf";
+            default -> context;
+        };
+    }
+
+    /**
+     * @param context a serialized context name
+     * @return the section heading for that family of contexts
+     */
+    public static String groupHeading(String context) {
+        if (context == null) {
+            return "";
+        }
+        if (context.startsWith("firstperson")) {
+            return "First person";
+        }
+        if (context.startsWith("thirdperson")) {
+            return "Third person";
+        }
+        return "World";
+    }
 
     private final Map<String, float[]> values = new LinkedHashMap<>();
 
@@ -142,15 +183,27 @@ public final class DisplayEditorValues {
      * Copies a parsed display configuration into the editor. Omitted properties arrive as their neutral value, which the
      * document builder omits again on export.
      *
-     * @param display the selected weapon's display, may be {@code null}
+     * @param display the selected item's display, may be {@code null}
      */
     public void load(WeaponDisplay display) {
+        loadTransforms(display == null ? null : display::transform);
+    }
+
+    /**
+     * Copies per-context transforms into the editor from any display document the loaders already understand.
+     *
+     * @param lookup a context-name to transform lookup, may be {@code null}
+     */
+    public void loadTransforms(java.util.function.Function<String, DisplayTransform> lookup) {
         resetAll();
-        if (display == null) {
+        if (lookup == null) {
             return;
         }
         for (String context : ALL_CONTEXTS) {
-            DisplayTransform transform = display.transform(context);
+            DisplayTransform transform = lookup.apply(context);
+            if (transform == null) {
+                continue;
+            }
             float[] target = values.get(context);
             target[0] = transform.translation().x();
             target[1] = transform.translation().y();

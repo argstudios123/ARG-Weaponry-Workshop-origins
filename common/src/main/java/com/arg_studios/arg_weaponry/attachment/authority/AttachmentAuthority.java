@@ -154,6 +154,47 @@ public final class AttachmentAuthority {
     }
 
     /**
+     * Installs an attachment, replacing whatever already occupies the slot (and everything nested on it).
+     *
+     * <p>{@link #install} refuses a different occupant with {@link AttachmentVerdict#SLOT_OCCUPIED}. The customization
+     * screen treats that as a swap: one request returns the old subtree and consumes the new item. Replacing is still
+     * the same authority - the occupant is cleared first, then {@link #install} runs on the resulting tree - so a swap
+     * cannot smuggle in an attachment the empty slot would have refused.</p>
+     *
+     * @param tree            the current tree
+     * @param candidate       the attachment to install
+     * @param hostPolicy      the policy of the host
+     * @param hostSlots       the slot names the host offers
+     * @param attachmentSlots the slot names the attachment's own model exposes
+     * @param slotPath        the slot path to install on
+     * @param limits          the limits to enforce
+     * @return the verdict and the resulting tree
+     */
+    public static Result installReplacing(AttachmentTree tree, AttachmentDefinition candidate,
+                                          AttachmentCompatibilityPolicy hostPolicy, List<String> hostSlots,
+                                          List<String> attachmentSlots, String slotPath, AttachmentLimits limits) {
+        AttachmentTree effectiveTree = tree == null ? AttachmentTree.EMPTY : tree;
+        if (candidate == null) {
+            return new Result(AttachmentVerdict.UNKNOWN_ATTACHMENT, effectiveTree);
+        }
+        String path;
+        try {
+            path = String.join(AttachmentInstall.SEPARATOR, AttachmentInstall.parsePath(slotPath));
+        } catch (IllegalArgumentException e) {
+            return new Result(AttachmentVerdict.CONNECTOR_NOT_FOUND, effectiveTree);
+        }
+        if (path.isEmpty()) {
+            return new Result(AttachmentVerdict.CONNECTOR_NOT_FOUND, effectiveTree);
+        }
+        AttachmentInstall existing = effectiveTree.installAt(path);
+        if (existing != null && existing.attachmentId().equals(candidate.id())) {
+            return new Result(AttachmentVerdict.ACCEPTED, effectiveTree);
+        }
+        AttachmentTree working = existing == null ? effectiveTree : effectiveTree.without(path);
+        return install(working, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits);
+    }
+
+    /**
      * Removes one attachment and everything installed on it.
      *
      * @param tree     the current tree

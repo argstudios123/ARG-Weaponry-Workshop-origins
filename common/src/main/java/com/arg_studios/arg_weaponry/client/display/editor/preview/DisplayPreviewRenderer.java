@@ -1,8 +1,8 @@
 package com.arg_studios.arg_weaponry.client.display.editor.preview;
 
-import com.arg_studios.arg_weaponry.client.display.DisplayTransform;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor;
+import com.arg_studios.arg_weaponry.client.render.AttachmentStaticRenderer;
 import com.arg_studios.arg_weaponry.client.render.WeaponStaticRenderer;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -112,8 +112,17 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
             case "ground" -> submitGround(poseStack, collector, editor);
             case "fixed" -> submitFrame(poseStack, collector, editor);
             case "on_shelf" -> submitShelf(poseStack, collector, editor);
-            default -> submitWeapon(poseStack, collector, editor, context, new Matrix4f());
+            case "gui" -> submitGui(poseStack, collector, editor);
+            default -> submitSubject(poseStack, collector, editor, context, new Matrix4f());
         }
+    }
+
+    /** Inventory/GUI reference: a dark card behind the item, using the gui display transform. */
+    private void submitGui(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
+        submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
+                new Matrix4f().translate(0.0F, 0.0F, -0.18F).scale(0.95F, 0.95F, 0.06F));
+        submitSubject(poseStack, collector, editor, "gui",
+                new Matrix4f().translate(0.0F, 0.0F, 0.08F).scale(0.85F, 0.85F, 0.85F));
     }
 
     // --- contexts ---
@@ -125,7 +134,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                 submitBlock(Items.STONE, poseStack, collector, x - 0.5F, -0.5F, z - 0.5F);
             }
         }
-        submitWeapon(poseStack, collector, editor, "ground", new Matrix4f().translate(0.0F, 0.05F, 0.0F));
+        submitSubject(poseStack, collector, editor, "ground", new Matrix4f().translate(0.0F, 0.05F, 0.0F));
     }
 
     /** Fixed reference: a vanilla item-frame-style border and backing around the weapon. */
@@ -142,7 +151,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                 new Matrix4f().translate(-0.44F, 0.0F, -0.01F).scale(0.1F, 0.9F, 0.1F));
         submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
                 new Matrix4f().translate(0.44F, 0.0F, -0.01F).scale(0.1F, 0.9F, 0.1F));
-        submitWeapon(poseStack, collector, editor, "fixed",
+        submitSubject(poseStack, collector, editor, "fixed",
                 new Matrix4f().translate(0.0F, 0.0F, 0.08F).scale(0.5F, 0.5F, 0.5F));
     }
 
@@ -152,7 +161,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                 new Matrix4f().translate(0.0F, 0.15F, -1.0F).rotateY((float) Math.PI).scale(0.8F, 0.8F, 0.8F));
         // Keep the weapon in front of the shelf's back panel and above its lower lip. The shelf is
         // deliberately behind the authored transform so it cannot occlude the weapon.
-        submitWeapon(poseStack, collector, editor, "on_shelf",
+        submitSubject(poseStack, collector, editor, "on_shelf",
                 new Matrix4f().translate(0.0F, 0.05F, 0.8F).scale(0.75F, 0.75F, 0.75F));
     }
 
@@ -168,13 +177,13 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     private void submitMannequin(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor, String context) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        if (player == null || editor.previewTarget() == null) {
-            submitWeapon(poseStack, collector, editor, context, new Matrix4f());
+        if (player == null || !editor.hasSubject()) {
+            submitSubject(poseStack, collector, editor, context, new Matrix4f());
             return;
         }
         EntityRenderer<?, ?> renderer = minecraft.getEntityRenderDispatcher().getRenderer(player);
         if (renderer == null) {
-            submitWeapon(poseStack, collector, editor, context, new Matrix4f());
+            submitSubject(poseStack, collector, editor, context, new Matrix4f());
             return;
         }
         AvatarRenderState avatar;
@@ -183,7 +192,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
             extract(renderer, player, avatar);
         } catch (RuntimeException exception) {
             // A modded player renderer with a different state type must not break the preview.
-            submitWeapon(poseStack, collector, editor, context, new Matrix4f());
+            submitSubject(poseStack, collector, editor, context, new Matrix4f());
             return;
         }
         avatar.nameTag = null;
@@ -197,11 +206,11 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         boolean head = "head".equals(context);
         boolean leftHand = "thirdperson_lefthand".equals(context);
         if (head) {
-            fillWeapon(avatar.headItem, editor, context, false);
+            fillSubject(avatar.headItem, editor, context, false);
         } else if (leftHand) {
-            fillWeapon(avatar.leftHandItemState, editor, context, true);
+            fillSubject(avatar.leftHandItemState, editor, context, true);
         } else {
-            fillWeapon(avatar.rightHandItemState, editor, context, false);
+            fillSubject(avatar.rightHandItemState, editor, context, false);
         }
 
         poseStack.pushPose();
@@ -238,42 +247,65 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
      * @param context  the serialized context
      * @param leftHand whether the left hand is used
      */
-    private static void fillWeapon(ItemStackRenderState target, DisplayEditor editor, String context,
-                                   boolean leftHand) {
+    private static void fillSubject(ItemStackRenderState target, DisplayEditor editor, String context,
+                                    boolean leftHand) {
         target.clear();
-        WeaponStaticRenderer.Target weapon = editor.previewTarget();
-        if (weapon == null) {
-            return;
-        }
         ItemStackRenderState.LayerRenderState layer = target.newLayer();
-        layer.setupSpecialModel(WeaponStaticRenderer.INSTANCE, weapon);
-        // Cancel vanilla's model-cube centring exactly like the world item model does, then apply the authored transform.
         layer.setItemTransform(leftHand ? LEFT_HAND_CENTRING : RIGHT_HAND_CENTRING);
         layer.setLocalTransform(StaticWeaponPlacement.localTransform(editor.liveTransform(context), leftHand));
-        layer.setExtents(WeaponStaticRenderer.extents(weapon.model()));
+        if (!bindPreviewLayer(layer, editor)) {
+            target.clear();
+        }
     }
 
     /**
-     * Draws the weapon alone, at an optional anchor, with the context's live transform.
-     *
-     * @param poseStack the scene pose stack
-     * @param collector the submit collector
-     * @param editor    the editor
-     * @param context   the serialized context
-     * @param anchor    the placement applied before the context transform
+     * Draws the held ARG item alone, at an optional anchor, with the context's live transform.
      */
-    private static void submitWeapon(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
-                                     String context, Matrix4f anchor) {
-        WeaponStaticRenderer.Target target = editor.previewTarget();
-        if (target == null) {
-            return;
-        }
+    private static void submitSubject(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
+                                      String context, Matrix4f anchor) {
         poseStack.pushPose();
         poseStack.mulPose(anchor);
-        poseStack.mulPose(StaticWeaponPlacement.localTransform(editor.liveTransform(context),
-                "thirdperson_lefthand".equals(context)));
-        WeaponStaticRenderer.INSTANCE.submit(target, poseStack, collector, LIGHT, OverlayTexture.NO_OVERLAY, false, 0);
+        boolean leftHand = context != null && context.endsWith("_lefthand");
+        poseStack.mulPose(StaticWeaponPlacement.localTransform(editor.liveTransform(context), leftHand));
+        if (!submitPreviewModel(poseStack, collector, editor)) {
+            ItemStack stack = editor.stack();
+            if (!stack.isEmpty()) {
+                submitItem(stack, ItemDisplayContext.NONE, poseStack, collector);
+            }
+        }
         poseStack.popPose();
+    }
+
+    private static boolean bindPreviewLayer(ItemStackRenderState.LayerRenderState layer, DisplayEditor editor) {
+        WeaponStaticRenderer.Target weapon = editor.previewWeaponTarget();
+        if (weapon != null) {
+            layer.setupSpecialModel(WeaponStaticRenderer.INSTANCE, weapon);
+            layer.setExtents(WeaponStaticRenderer.extents(weapon.model()));
+            return true;
+        }
+        AttachmentStaticRenderer.Target attachment = editor.previewAttachmentTarget();
+        if (attachment != null) {
+            layer.setupSpecialModel(AttachmentStaticRenderer.INSTANCE, attachment);
+            layer.setExtents(WeaponStaticRenderer.extents(attachment.model()));
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean submitPreviewModel(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
+        WeaponStaticRenderer.Target weapon = editor.previewWeaponTarget();
+        if (weapon != null) {
+            WeaponStaticRenderer.INSTANCE.submit(weapon, poseStack, collector, LIGHT, OverlayTexture.NO_OVERLAY,
+                    false, 0);
+            return true;
+        }
+        AttachmentStaticRenderer.Target attachment = editor.previewAttachmentTarget();
+        if (attachment != null) {
+            AttachmentStaticRenderer.INSTANCE.submit(attachment, poseStack, collector, LIGHT,
+                    OverlayTexture.NO_OVERLAY, false, 0);
+            return true;
+        }
+        return false;
     }
 
     private static void submitBlock(net.minecraft.world.item.Item item, PoseStack poseStack,

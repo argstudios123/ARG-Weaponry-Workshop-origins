@@ -11,14 +11,14 @@
   "advanced_features": [
     {
       "feature_type": "muzzles",
-      "suppressor": false, // Only use this if you are want your muzzle to be a suppressor
-      "show_muzzle_flash" : true, //Use this if you want to show muzzle flashes right now it is disabled
-      "use_suppressor_sound" : false,
+      "suppressor": true, // Only use this if you are want your muzzle to be a suppressor
+      "show_muzzle_flash" : false, //Use this if you want to show muzzle flashes right now it is disabled
+      "use_suppressor_sound" : true,
       "tracers" : {
         "visible" : true
       },
       // this will override the base weapon muzzle flash bone when the muzzle attachment is installed
-      "use_muzzle_flash_bone" : "muzzle_flash",
+      "use_muzzle_flash_bone" : "muzzle_flash"
 
       //only use this if you also want multiple muzzleflash bones to be overriden aswell
 //      "bones": [

@@ -13,7 +13,10 @@ import java.util.Locale;
  *
  * <h2>Resource layout</h2>
  * <pre>
- * assets/arg_weaponry/sounds/ui/attachment_hover.ogg    -&gt; "ui.attachment_hover"
+ * assets/arg_weaponry/sounds/ui/attachment_open.ogg         -&gt; "ui.attachment_open"
+ * assets/arg_weaponry/sounds/ui/attachment_close.ogg        -&gt; "ui.attachment_close"
+ * assets/arg_weaponry/sounds/ui/attachment_slot_hover.ogg   -&gt; "ui.attachment_slot_hover"
+ * assets/arg_weaponry/sounds/ui/attachment_card_hover.ogg   -&gt; "ui.attachment_card_hover"
  * assets/arg_weaponry/sounds/ui/attachment_select.ogg   -&gt; "ui.attachment_select"
  * assets/arg_weaponry/sounds/ui/attachment_apply.ogg    -&gt; "ui.attachment_apply"
  * assets/arg_weaponry/sounds/ui/attachment_remove.ogg   -&gt; "ui.attachment_remove"
@@ -23,8 +26,17 @@ import java.util.Locale;
  */
 public final class AttachmentUiSoundCues {
 
-    /** Entering a new interactive element. */
-    public static final String HOVER = "ui.attachment_hover";
+    /** The screen finished opening. */
+    public static final String OPEN = "ui.attachment_open";
+
+    /** The screen started closing. */
+    public static final String CLOSE = "ui.attachment_close";
+
+    /** Entering an attachment-slot card. */
+    public static final String SLOT_HOVER = "ui.attachment_slot_hover";
+
+    /** Entering an attachment card in the configuration column. */
+    public static final String CARD_HOVER = "ui.attachment_card_hover";
 
     /** Highlighting a different slot, row, attachment or preset. */
     public static final String SELECT = "ui.attachment_select";
@@ -43,13 +55,22 @@ public final class AttachmentUiSoundCues {
 
     /** Every cue this screen declares, in the order they are documented. */
     public static final java.util.List<String> ALL =
-            java.util.List.of(HOVER, SELECT, APPLY, REMOVE, BACK, PRESET);
+            java.util.List.of(OPEN, CLOSE, SLOT_HOVER, CARD_HOVER, SELECT, APPLY, REMOVE, BACK, PRESET);
 
     /** One thing the player did on the screen. */
     public enum Action {
 
-        /** Moved onto another interactive element. */
-        HOVER,
+        /** The screen opened. */
+        OPEN,
+
+        /** The screen closed. */
+        CLOSE,
+
+        /** Moved onto an attachment-slot card. */
+        SLOT_HOVER,
+
+        /** Moved onto an attachment card. */
+        CARD_HOVER,
 
         /** Changed the highlighted slot, row, attachment or preset. */
         SELECT,
@@ -79,7 +100,10 @@ public final class AttachmentUiSoundCues {
             return null;
         }
         return switch (action) {
-            case HOVER -> HOVER;
+            case OPEN -> OPEN;
+            case CLOSE -> CLOSE;
+            case SLOT_HOVER -> SLOT_HOVER;
+            case CARD_HOVER -> CARD_HOVER;
             case SELECT -> SELECT;
             case APPLY -> APPLY;
             case REMOVE -> REMOVE;
@@ -93,7 +117,7 @@ public final class AttachmentUiSoundCues {
      * @return the resource path below {@code sounds/}, without the extension
      */
     public static String resourcePath(String cue) {
-        String path = cue == null ? HOVER : cue.trim().toLowerCase(Locale.ROOT);
+        String path = cue == null ? SLOT_HOVER : cue.trim().toLowerCase(Locale.ROOT);
         return path.replace('.', '/');
     }
 

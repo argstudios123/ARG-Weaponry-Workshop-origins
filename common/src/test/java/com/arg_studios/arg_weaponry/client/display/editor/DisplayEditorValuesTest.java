@@ -125,15 +125,25 @@ class DisplayEditorValuesTest {
     }
 
     @Test
-    void guiIsStoredForBackwardCompatibilityButIsNoLongerEditable() {
+    void guiAndFirstPersonAreEditableAndRoundTrip() {
         DisplayEditorValues values = new DisplayEditorValues();
-        assertFalse(DisplayEditorValues.CONTEXTS.contains("gui"), "the GUI context has no editor controls");
-        assertTrue(DisplayEditorValues.STORED_CONTEXTS.contains("gui"));
+        assertTrue(DisplayEditorValues.CONTEXTS.contains("gui"));
+        assertTrue(DisplayEditorValues.CONTEXTS.contains("firstperson_righthand"));
+        assertTrue(DisplayEditorValues.CONTEXTS.contains("firstperson_lefthand"));
         assertTrue(values.loadJson(EXAMPLE));
-        assertEquals(-71.25F, values.get("gui", DisplayEditorValues.ROTATION + 1), 1.0E-6F,
-                "the legacy GUI entry is loaded");
-        assertTrue(values.document().getAsJsonObject("display_views").has("gui"),
-                "an imported GUI entry survives export unchanged");
+        assertEquals(-71.25F, values.get("gui", DisplayEditorValues.ROTATION + 1), 1.0E-6F);
+        assertTrue(values.document().getAsJsonObject("display_views").has("gui"));
+        values.set("firstperson_righthand", DisplayEditorValues.TRANSLATION + 1, 1.5F);
+        assertTrue(values.document().getAsJsonObject("display_views").has("firstperson_righthand"));
+    }
+
+    @Test
+    void chipLabelsCoverEveryEditableContext() {
+        for (String context : DisplayEditorValues.CONTEXTS) {
+            String label = DisplayEditorValues.chipLabel(context);
+            assertFalse(label.isBlank(), context);
+            assertTrue(label.length() <= 12, context + " -> " + label);
+        }
     }
 
     @Test

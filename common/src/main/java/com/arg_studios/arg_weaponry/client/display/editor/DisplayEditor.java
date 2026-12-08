@@ -1,46 +1,45 @@
 package com.arg_studios.arg_weaponry.client.display.editor;
 
+import com.arg_studios.arg_weaponry.client.display.AmmunitionDisplay;
 import com.arg_studios.arg_weaponry.client.display.DisplayTransform;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
 import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreview;
+import com.arg_studios.arg_weaponry.client.render.AmmunitionDisplayCache;
+import com.arg_studios.arg_weaponry.client.render.AttachmentStaticRenderer;
 import com.arg_studios.arg_weaponry.client.render.WeaponDisplayCache;
 import com.arg_studios.arg_weaponry.client.render.WeaponModelCache;
 import com.arg_studios.arg_weaponry.client.render.WeaponStaticRenderer;
 import com.arg_studios.arg_weaponry.client.render.WeaponTextureCache;
+import com.arg_studios.arg_weaponry.item.AmmunitionItem;
+import com.arg_studios.arg_weaponry.item.AttachmentItem;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
+import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.platform.Services;
-import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
 import java.nio.file.Path;
 
 /**
- * Client state of the in-game weapon display editor.
+ * Client state of the in-game ARG display editor.
  *
- * <p>It edits the weapon the player is <strong>holding in the main hand</strong> - there is no weapon picker, so an edit can
- * never be applied to a weapon that is not in the player's hand. The selected weapon is re-resolved every client tick; if the
- * held stack changes, the editor reloads that weapon's authored values, and if no supported weapon is held the editor shows a
- * message and refuses edits, imports and exports.</p>
- *
- * <h2>Preview</h2>
- * <p>Third-person contexts are previewed by the real world renderer: the camera is switched to third person, the editor's
- * first-person preview pass stands down, and the actual player model is drawn holding the weapon through
- * {@code WeaponStaticItemModel}. While the editor is open, that item model uses {@link #liveTransform(String)} for the edited
- * weapon, so the real hand attachment and player model show the live values. Every other context keeps the camera-space item
- * preview drawn by {@link com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewRenderer}.</p>
+ * <p>It edits the ARG item the player is holding in the main hand: a weapon, an attachment or an ammunition item.
+ * The selected item is re-resolved every client tick; if the held stack changes, the editor reloads that item's
+ * authored {@code display_views}, and if no supported item is held the editor shows a message and refuses edits.</p>
  *
  * <h2>Access</h2>
  * <p>It opens only while the existing server-authorized development gate allows it
- * ({@link RecoilPreview#isAuthorizedForConfig()}): on a multiplayer server that is the server's own permission-level check
- * (OP, level 2), and in singleplayer the integrated-server host. There is no client-side op guess and no second bypass.</p>
+ * ({@link RecoilPreview#isAuthorizedForConfig()}): on a multiplayer server that is the server's own permission-level
+ * check (OP, level 2), and in singleplayer the integrated-server host.</p>
  */
 public final class DisplayEditor {
 
@@ -52,8 +51,12 @@ public final class DisplayEditor {
     public static final float PREVIEW_Z = -3.4F;
 
     private final DisplayEditorValues values = new DisplayEditorValues();
-    private RecoilPreview.Weapon weapon;
-    private String weaponItemId = "";
+    private DisplayEditorKind kind;
+    private Item item;
+    private ItemStack stack = ItemStack.EMPTY;
+    private String itemId = "";
+    private String identifier = "";
+    private String label = "";
     private int contextIndex = 0;
     private boolean active;
     private boolean syncScale;
@@ -70,7 +73,7 @@ public final class DisplayEditor {
     // --- lifecycle ---
 
     /**
-     * Opens the editor when the server-authorized development gate allows it and a supported weapon is held.
+     * Opens the editor when the server-authorized development gate allows it and a supported ARG item is held.
      *
      * @return {@code true} when the screen was opened
      */
@@ -82,10 +85,10 @@ public final class DisplayEditor {
         }
         if (!RecoilPreview.instance().isAuthorizedForConfig()) {
             RecoilPreview.instance().requestAuthorizationCheckIfUnknown();
-            message("Weapon display editor requires server authorization (OP, permission level 2)");
+            message("Display editor requires server authorization (OP, permission level 2)");
             return false;
         }
-        if (!refreshHeldWeapon(true)) {
+        if (!refreshHeldItem(true)) {
             return false;
         }
         active = true;
@@ -96,8 +99,7 @@ public final class DisplayEditor {
     /** Drops the editor state; safe to call repeatedly. */
     public void deactivate() {
         active = false;
-        weapon = null;
-        weaponItemId = "";
+        clearSubject();
     }
 
     /** @return whether the editor currently owns the preview. */
@@ -107,7 +109,7 @@ public final class DisplayEditor {
     }
 
     /**
-     * Re-checks the server authorization and the held weapon once per client tick.
+     * Re-checks the server authorization and the held item once per client tick.
      *
      * @param minecraft the client
      */
@@ -119,23 +121,53 @@ public final class DisplayEditor {
             deactivate();
             if (minecraft.gui.screen() instanceof DisplayEditorScreen) {
                 minecraft.gui.setScreen(null);
-                message("Weapon display editor closed: server authorization is no longer valid");
+                message("Display editor closed: server authorization is no longer valid");
             }
             return;
         }
-        refreshHeldWeapon(false);
+        refreshHeldItem(false);
     }
 
-    // --- the held weapon ---
+    // --- the held item ---
 
-    /** @return the weapon currently held in the main hand, or {@code null}. */
-    public RecoilPreview.Weapon weapon() {
-        return weapon;
+    /** @return whether a supported ARG weapon, attachment or ammunition item is held. */
+    public boolean hasSubject() {
+        return kind != null && item != null;
     }
 
-    /** @return whether a supported weapon is held; editing, import and export require it. */
+    /** @return whether the held item is a weapon. Kept for older call sites. */
     public boolean hasWeapon() {
-        return weapon != null;
+        return hasSubject() && kind == DisplayEditorKind.WEAPON;
+    }
+
+    /** @return the kind of held item, or {@code null}. */
+    public DisplayEditorKind kind() {
+        return kind;
+    }
+
+    /** @return the held item's registry id. */
+    public String itemId() {
+        return itemId;
+    }
+
+    /** @return the held item's content identifier (weapon/attachment/ammo id). */
+    public String identifier() {
+        return identifier;
+    }
+
+    /** @return a short label for the header. */
+    public String label() {
+        return label;
+    }
+
+    /** @return the held item, or {@code null}. */
+    public Item item() {
+        return item;
+    }
+
+    /** @return the held stack, never {@code null}. */
+    public ItemStack stack() {
+        return stack == null ? ItemStack.EMPTY : stack;
     }
 
     /** @return the edited context name. */
@@ -149,8 +181,7 @@ public final class DisplayEditor {
     }
 
     /**
-     * @param index the context to edit; third-person contexts switch the camera to third person so the real player model is
-     *              visible, every other context returns to the camera-space item preview
+     * @param index the context to edit
      */
     public void selectContext(int index) {
         if (index >= 0 && index < DisplayEditorValues.CONTEXTS.size()) {
@@ -178,7 +209,7 @@ public final class DisplayEditor {
      * @param value the new value
      */
     public void set(int field, float value) {
-        if (!hasWeapon()) {
+        if (!hasSubject()) {
             return;
         }
         values.set(context(), field, value, syncScale);
@@ -192,7 +223,7 @@ public final class DisplayEditor {
     /** Flips the scale lock and, when enabling it, makes the axes uniform at once. */
     public void toggleSyncScale() {
         syncScale = !syncScale;
-        if (syncScale && hasWeapon()) {
+        if (syncScale && hasSubject()) {
             float x = value(DisplayEditorValues.SCALE);
             values.set(context(), DisplayEditorValues.SCALE, x, true);
         }
@@ -201,7 +232,7 @@ public final class DisplayEditor {
 
     /** Restores the edited context to its neutral values. */
     public void resetContext() {
-        if (!hasWeapon()) {
+        if (!hasSubject()) {
             return;
         }
         values.reset(context());
@@ -210,7 +241,7 @@ public final class DisplayEditor {
 
     /** Restores every context to its neutral values. */
     public void resetAll() {
-        if (!hasWeapon()) {
+        if (!hasSubject()) {
             return;
         }
         values.resetAll();
@@ -220,21 +251,21 @@ public final class DisplayEditor {
     /** @return the preview's local transform: exactly the authored display transform of the edited context. */
     public Matrix4f localTransform() {
         String context = context();
-        boolean leftHand = "thirdperson_lefthand".equals(context);
+        boolean leftHand = context != null && context.endsWith("_lefthand");
         DisplayTransform transform = values.transform(context);
         return StaticWeaponPlacement.localTransform(transform, leftHand);
     }
 
     /**
-     * @param item an item being rendered
-     * @return whether this item is the weapon the editor is currently editing
+     * @param held an item being rendered
+     * @return whether this item is the one the editor is currently editing
      */
-    public boolean isEditing(WeaponItem item) {
-        return isActive() && item != null && weapon != null && weapon.item() == item;
+    public boolean isEditing(Item held) {
+        return isActive() && held != null && item == held;
     }
 
     /**
-     * The live transform the world renderer must use for the edited weapon while the editor is open.
+     * The live transform the preview (and any world renderer that asks) must use while the editor is open.
      *
      * @param contextName the serialized display context being rendered
      * @return the editor's current values for that context
@@ -248,15 +279,15 @@ public final class DisplayEditor {
         return status;
     }
 
-    // --- preview target ---
+    // --- preview targets ---
 
     /**
-     * Resolves the camera-space preview target through the same caches the world renderer uses.
+     * Resolves the camera-space weapon preview through the same caches the world renderer uses.
      *
-     * @return the target, or {@code null} when the held weapon cannot be drawn
+     * @return the target, or {@code null} when the held item is not a drawable weapon
      */
-    public WeaponStaticRenderer.Target previewTarget() {
-        if (weapon == null) {
+    public WeaponStaticRenderer.Target previewWeaponTarget() {
+        if (kind != DisplayEditorKind.WEAPON || !(item instanceof WeaponItem weapon)) {
             return null;
         }
         WeaponDisplay display = WeaponDisplayCache.instance().get(weapon.pack(), weapon.definition()).orElse(null);
@@ -268,19 +299,46 @@ public final class DisplayEditor {
         if (model == null || texture == null) {
             return null;
         }
-        // The editor previews the authored display transform of a weapon, not a stack, so it shows the bare model.
-        return new WeaponStaticRenderer.Target(weapon.item(), model, texture,
+        return new WeaponStaticRenderer.Target(weapon, model, texture,
                 com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY);
+    }
+
+    /**
+     * @return the standalone attachment preview, or {@code null}
+     */
+    public AttachmentStaticRenderer.Target previewAttachmentTarget() {
+        if (kind != DisplayEditorKind.ATTACHMENT || !(item instanceof AttachmentItem attachment)) {
+            return null;
+        }
+        ResourceId displayId = attachment.definition().displayDocument();
+        WeaponDisplay display = displayId == null ? null
+                : WeaponDisplayCache.instance().get(attachment.pack(), displayId).orElse(null);
+        if (display == null || !display.isRenderable()) {
+            return null;
+        }
+        WeaponModel model = WeaponModelCache.instance().get(attachment.pack(), display.model());
+        Identifier texture = WeaponTextureCache.instance().get(attachment.pack(), display.texture());
+        if (model == null || texture == null) {
+            return null;
+        }
+        return new AttachmentStaticRenderer.Target(attachment, model, texture);
+    }
+
+    /**
+     * @return a weapon preview target when the held item is a weapon, otherwise {@code null}
+     */
+    public WeaponStaticRenderer.Target previewTarget() {
+        return previewWeaponTarget();
     }
 
     // --- import / export ---
 
     /** @return the export target shown in the panel. */
     public String exportPathLabel() {
-        if (weapon == null) {
-            return "no weapon held";
+        if (!hasSubject()) {
+            return "no supported item held";
         }
-        Path file = DisplayDataExporter.pathFor(Path.of("."), weapon.identifier());
+        Path file = DisplayDataExporter.pathFor(Path.of("."), identifier);
         return DisplayDataExporter.DIRECTORY + "/" + file.getFileName();
     }
 
@@ -290,12 +348,12 @@ public final class DisplayEditor {
      * @return {@code true} when the file was written
      */
     public boolean exportSelected() {
-        if (weapon == null) {
-            status = "Export disabled: hold a supported weapon";
+        if (!hasSubject()) {
+            status = "Export disabled: hold a supported ARG item";
             return false;
         }
         String written = DisplayDataExporter.write(Services.GAME_DIRECTORY.getGameDirectory(),
-                weapon.identifier(), values.document());
+                identifier, values.document());
         if (written == null) {
             status = "Export failed (see log)";
             return false;
@@ -306,16 +364,16 @@ public final class DisplayEditor {
     }
 
     /**
-     * Loads the held weapon's exported document, falling back to the clipboard when no file exists.
+     * Loads the held item's exported document, falling back to the clipboard when no file exists.
      *
      * @return {@code true} when a document was imported
      */
     public boolean importJson() {
-        if (weapon == null) {
-            status = "Import disabled: hold a supported weapon";
+        if (!hasSubject()) {
+            status = "Import disabled: hold a supported ARG item";
             return false;
         }
-        String text = DisplayDataExporter.read(Services.GAME_DIRECTORY.getGameDirectory(), weapon.identifier());
+        String text = DisplayDataExporter.read(Services.GAME_DIRECTORY.getGameDirectory(), identifier);
         if (text == null) {
             text = Minecraft.getInstance().keyboardHandler.getClipboard();
         }
@@ -330,54 +388,108 @@ public final class DisplayEditor {
     // --- helpers ---
 
     /**
-     * Re-resolves the main-hand weapon and reloads its values when it changed.
+     * Re-resolves the main-hand item and reloads its values when it changed.
      *
-     * @param announceMissing whether to send a chat message when no supported weapon is held
-     * @return whether a supported weapon is held
+     * @param announceMissing whether to send a chat message when no supported item is held
+     * @return whether a supported item is held
      */
-    private boolean refreshHeldWeapon(boolean announceMissing) {
-        RecoilPreview.Weapon held = resolveHeldWeapon();
-        String itemId = held == null ? "" : held.itemId();
-        boolean changed = weapon == null ? held != null : held == null || !weaponItemId.equals(itemId);
-        weapon = held;
-        weaponItemId = itemId;
-        if (changed) {
-            if (held == null) {
+    private boolean refreshHeldItem(boolean announceMissing) {
+        Held held = resolveHeld();
+        String nextId = held == null ? "" : held.itemId;
+        boolean changed = item == null ? held != null : held == null || !itemId.equals(nextId);
+        if (held == null) {
+            clearSubject();
+            if (changed) {
                 values.resetAll();
-                status = "Hold a supported weapon: editing and export are disabled";
-            } else {
-                loadSelected();
+                status = "Hold a supported ARG weapon, attachment or ammo item";
+            } else if (status.isBlank()) {
+                status = "Hold a supported ARG weapon, attachment or ammo item";
             }
-        } else if (held == null && status.isBlank()) {
-            status = "Hold a supported weapon: editing and export are disabled";
+            if (announceMissing) {
+                message("Hold a supported ARG weapon, attachment or ammo item to edit its display");
+            }
+            return false;
         }
-        if (held == null && announceMissing) {
-            message("Hold a supported ARG weapon to edit its display");
+        kind = held.kind;
+        item = held.item;
+        stack = held.stack;
+        itemId = held.itemId;
+        identifier = held.identifier;
+        label = held.label;
+        if (changed) {
+            loadSelected();
         }
-        return held != null;
+        return true;
     }
 
     private void loadSelected() {
-        WeaponDisplay display = weapon == null ? null
-                : WeaponDisplayCache.instance().get(weapon.pack(), weapon.definition()).orElse(null);
-        values.load(display);
-        status = weapon == null ? "No weapon" : "Editing " + weapon.label();
+        if (!hasSubject()) {
+            status = "No item";
+            return;
+        }
+        if (kind == DisplayEditorKind.AMMO && item instanceof AmmunitionItem ammo) {
+            AmmunitionDisplay display = AmmunitionDisplayCache.instance()
+                    .get(ammo.pack(), ammo.definition()).orElse(null);
+            values.loadTransforms(display == null ? null : display::transform);
+        } else if (kind == DisplayEditorKind.ATTACHMENT && item instanceof AttachmentItem attachment) {
+            ResourceId displayId = attachment.definition().displayDocument();
+            WeaponDisplay display = displayId == null ? null
+                    : WeaponDisplayCache.instance().get(attachment.pack(), displayId).orElse(null);
+            values.load(display);
+        } else if (item instanceof WeaponItem weapon) {
+            WeaponDisplay display = WeaponDisplayCache.instance().get(weapon.pack(), weapon.definition()).orElse(null);
+            values.load(display);
+        } else {
+            values.resetAll();
+        }
+        status = "Editing " + kind.label() + "  " + identifier;
     }
 
-    private static RecoilPreview.Weapon resolveHeldWeapon() {
+    private void clearSubject() {
+        kind = null;
+        item = null;
+        stack = ItemStack.EMPTY;
+        itemId = "";
+        identifier = "";
+        label = "";
+    }
+
+    private static Held resolveHeld() {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return null;
         }
         ItemStack held = player.getMainHandItem();
-        if (!(held.getItem() instanceof WeaponItem item) || item.definition() == null) {
-            return null;
+        Item raw = held.getItem();
+        if (raw instanceof WeaponItem weapon && weapon.definition() != null) {
+            String id = weapon.definition().authoritativeId() != null
+                    ? weapon.definition().authoritativeId().asString()
+                    : String.valueOf(BuiltInRegistries.ITEM.getKey(weapon));
+            String name = weapon.definition().name();
+            return new Held(DisplayEditorKind.WEAPON, weapon.pack(), weapon, held, registryId(weapon), id,
+                    readable(name, id));
         }
-        WeaponDefinition definition = item.definition();
-        String identifier = definition.authoritativeId() != null
-                ? definition.authoritativeId().asString()
-                : String.valueOf(BuiltInRegistries.ITEM.getKey(item));
-        return new RecoilPreview.Weapon(item, item.pack(), definition, held, identifier);
+        if (raw instanceof AttachmentItem attachment && attachment.definition() != null) {
+            String id = attachment.attachmentId();
+            String name = attachment.definition().name();
+            return new Held(DisplayEditorKind.ATTACHMENT, attachment.pack(), attachment, held, registryId(attachment),
+                    id, readable(name, id));
+        }
+        if (raw instanceof AmmunitionItem ammo && ammo.definition() != null) {
+            ResourceId ammoId = ammo.definition().ammoId();
+            String id = ammoId == null ? registryId(ammo) : ammoId.asString();
+            return new Held(DisplayEditorKind.AMMO, ammo.pack(), ammo, held, registryId(ammo), id,
+                    readable(ammo.ammoName(), id));
+        }
+        return null;
+    }
+
+    private static String registryId(Item item) {
+        return String.valueOf(BuiltInRegistries.ITEM.getKey(item));
+    }
+
+    private static String readable(String name, String id) {
+        return name == null || name.isBlank() ? id : name;
     }
 
     private void message(String text) {
@@ -386,5 +498,9 @@ public final class DisplayEditor {
         if (player != null) {
             player.sendSystemMessage(Component.literal("[ARG] " + text));
         }
+    }
+
+    private record Held(DisplayEditorKind kind, ContentPack pack, Item item, ItemStack stack, String itemId,
+                        String identifier, String label) {
     }
 }

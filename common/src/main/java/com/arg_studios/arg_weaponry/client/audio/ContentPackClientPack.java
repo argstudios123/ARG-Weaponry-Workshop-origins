@@ -13,6 +13,7 @@ import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
 import com.arg_studios.arg_weaponry.client.display.WeaponDisplayLoader;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.item.AmmunitionRegistration;
+import com.arg_studios.arg_weaponry.item.AttachmentItemRegistration;
 import com.arg_studios.arg_weaponry.item.ContentPackLanguage;
 import com.arg_studios.arg_weaponry.item.WeaponRegistration;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
@@ -214,6 +215,18 @@ public final class ContentPackClientPack extends PathPackResources {
             }
             ContentPackLanguage.addItemName(fallbacks, ammunition.itemId().getNamespace(),
                     ammunition.itemId().getPath(), ammunition.definition().ammoName());
+        }
+        for (AttachmentItemRegistration.RegisteredAttachment attachment
+                : AttachmentItemRegistration.registeredAttachments()) {
+            if (attachment.pack() == null || !attachment.pack().id().equals(pack.id())) {
+                continue;
+            }
+            Identifier itemId = attachment.itemId();
+            if (itemId == null) {
+                continue;
+            }
+            ContentPackLanguage.addItemName(fallbacks, itemId.getNamespace(), itemId.getPath(),
+                    attachment.definition().name());
         }
         return fallbacks;
     }
@@ -474,7 +487,7 @@ public final class ContentPackClientPack extends PathPackResources {
     }
 
     /**
-     * Reads the slot texture every weapon of this pack declares.
+     * Reads the slot texture every weapon and attachment of this pack declares.
      *
      * <p>Built once from the pack's own weapon registry through the established display loader, so the mapping comes from
      * the same parser the renderer uses and no path is hard-coded here. A weapon whose declared PNG is not in the pack is
@@ -505,13 +518,43 @@ public final class ContentPackClientPack extends PathPackResources {
                 }
                 map.put(weaponId.asString(), slot);
             }
+            for (AttachmentItemRegistration.RegisteredAttachment registered
+                    : AttachmentItemRegistration.registeredAttachments()) {
+                if (registered.pack() == null || !registered.pack().id().equals(pack.id())) {
+                    continue;
+                }
+                Identifier itemId = registered.itemId();
+                if (itemId == null || !pack.providesNamespace(itemId.getNamespace())) {
+                    continue;
+                }
+                ResourceId displayId = registered.definition().displayDocument();
+                if (displayId == null) {
+                    continue;
+                }
+                Optional<WeaponDisplay> display = WeaponDisplayLoader.load(pack, displayId, displayId.asString(),
+                        new ValidationReport());
+                if (display.isEmpty() || display.get().slot() == null) {
+                    continue;
+                }
+                String slot = display.get().slot().asString();
+                if (!textureExists(slot)) {
+                    Constants.LOG.warn("[ARG] The attachment '{}' declares the slot texture '{}' but no file exists at "
+                                    + "{}; it keeps the placeholder icon instead of a missing texture",
+                            registered.definition().idString(), slot,
+                            texturePath(slot) == null ? "(not a valid resource identifier)"
+                                    : root.relativize(texturePath(slot)));
+                    continue;
+                }
+                map.put(itemId.getNamespace() + ":" + itemId.getPath(), slot);
+            }
         } catch (RuntimeException e) {
-            Constants.LOG.warn("[ARG] The slot textures of pack '{}' could not be resolved ({}); those weapons keep "
-                    + "the placeholder icon", pack.id(), e.getMessage());
+            Constants.LOG.warn("[ARG] The slot textures of pack '{}' could not be resolved ({}); those weapons and "
+                    + "attachments keep the placeholder icon", pack.id(), e.getMessage());
         }
         slotTexturesByItemPath = map;
         if (!map.isEmpty()) {
-            Constants.LOG.info("[ARG] Pack '{}' provides {} weapon slot texture(s)", pack.id(), map.size());
+            Constants.LOG.info("[ARG] Pack '{}' provides {} slot texture(s) for weapons and attachments", pack.id(),
+                    map.size());
         }
         return map;
     }

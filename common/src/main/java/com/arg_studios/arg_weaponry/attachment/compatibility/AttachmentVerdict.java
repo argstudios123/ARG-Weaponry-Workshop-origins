@@ -77,7 +77,15 @@ public enum AttachmentVerdict {
      * stays available. The rule is identity based - slot names, never categories - so a creator's custom categories need
      * no code at all.</p>
      */
-    MOUNT_CONNECTOR_OCCUPIED("that connector mounts this attachment on its host, so it cannot carry another attachment");
+    MOUNT_CONNECTOR_OCCUPIED("that connector mounts this attachment on its host, so it cannot carry another attachment"),
+
+    /**
+     * The weapon supports the attachment, but the player is not carrying one and is not in creative mode.
+     *
+     * <p>Appended, never inserted: {@link #networkId()} is {@code ordinal() + 1}, so a new constant has to sit at the
+     * end or every later verdict on the wire would shift.</p>
+     */
+    NOT_IN_INVENTORY("the attachment is not in the inventory");
 
     private final String description;
 

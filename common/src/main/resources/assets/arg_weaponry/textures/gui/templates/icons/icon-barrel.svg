@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="256"
+     viewBox="0 0 256 256">
+  <title>Icon - barrel</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Icon 256" data-frame="0,0,256,256"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Silhouette" data-artboard="Icon 256">
+      <path id="barrel-tube-1-1" data-name="Barrel tube" d="M 31 116 L 225 116 C 232.18 116 238 121.82 238 129 L 238 129 C 238 136.18 232.18 142 225 142 L 31 142 C 23.82 142 18 136.18 18 129 L 18 129 C 18 121.82 23.82 116 31 116 Z" fill="#e8e2f4"/>
+      <path id="gas-block-1-2" data-name="Gas block" d="M 155 84 L 187 84 C 191.971 84 196 88.029 196 93 L 196 107 C 196 111.971 191.971 116 187 116 L 155 116 C 150.029 116 146 111.971 146 107 L 146 93 C 146 88.029 150.029 84 155 84 Z" fill="#e8e2f4"/>
+      <path id="muzzle-tip-1-3" data-name="Muzzle tip" d="M 223 106 L 231 106 C 235.971 106 240 110.029 240 115 L 240 143 C 240 147.971 235.971 152 231 152 L 223 152 C 218.029 152 214 147.971 214 143 L 214 115 C 214 110.029 218.029 106 223 106 Z" fill="#e8e2f4"/>
+      <path id="bore-1-4" data-name="Bore" d="M 230 118 L 230 118 C 233.314 118 236 120.686 236 124 L 236 134 C 236 137.314 233.314 140 230 140 L 230 140 C 226.686 140 224 137.314 224 134 L 224 124 C 224 120.686 226.686 118 230 118 Z" fill="#968dac"/>
+    </g>
+  </g>
+</svg>

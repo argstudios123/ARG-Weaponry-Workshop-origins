@@ -1,0 +1,309 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Keycaps",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Keycap 128x64",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 128.0,
+          "y1": 64.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Keycap fill",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Wash",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.172549,
+                        "g": 0.101961,
+                        "b": 0.266667
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            14.0,
+                            4
+                          ],
+                          "in": [
+                            8.477152502,
+                            4
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            114.0,
+                            4
+                          ],
+                          "out": [
+                            119.522847498,
+                            4
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            124.0,
+                            14
+                          ],
+                          "in": [
+                            124.0,
+                            8.477152502
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            124.0,
+                            50
+                          ],
+                          "out": [
+                            124.0,
+                            55.522847498
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            114.0,
+                            60
+                          ],
+                          "in": [
+                            119.522847498,
+                            60
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            14.0,
+                            60
+                          ],
+                          "out": [
+                            8.477152502,
+                            60
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            4.0,
+                            50
+                          ],
+                          "in": [
+                            4.0,
+                            55.522847498
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            4.0,
+                            14
+                          ],
+                          "out": [
+                            4.0,
+                            8.477152502
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "name": "Keycap frame",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 1
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 3,
+              "name": "Frame",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 4.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            14.0,
+                            6
+                          ],
+                          "in": [
+                            9.5817220016,
+                            6
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            114.0,
+                            6
+                          ],
+                          "out": [
+                            118.4182779984,
+                            6
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            122.0,
+                            14
+                          ],
+                          "in": [
+                            122.0,
+                            9.5817220016
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            122.0,
+                            50
+                          ],
+                          "out": [
+                            122.0,
+                            54.4182779984
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            114.0,
+                            58
+                          ],
+                          "in": [
+                            118.4182779984,
+                            58
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            14.0,
+                            58
+                          ],
+                          "out": [
+                            9.5817220016,
+                            58
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            6.0,
+                            50
+                          ],
+                          "in": [
+                            6.0,
+                            54.4182779984
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            6.0,
+                            14
+                          ],
+                          "out": [
+                            6.0,
+                            9.5817220016
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,565 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "ARG wordmark",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Logo 415x160",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 415.0,
+          "y1": 160.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Wordmark",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "A left stroke",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 30.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            56.0,
+                            22
+                          ]
+                        },
+                        {
+                          "p": [
+                            10.0,
+                            138
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 3,
+              "name": "A right stroke",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 30.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            56.0,
+                            22
+                          ]
+                        },
+                        {
+                          "p": [
+                            102.0,
+                            138
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "A crossbar",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 22.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            30.0,
+                            102
+                          ]
+                        },
+                        {
+                          "p": [
+                            84.0,
+                            102
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 5,
+              "name": "R stem",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 27.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            126.0,
+                            22
+                          ]
+                        },
+                        {
+                          "p": [
+                            126.0,
+                            138
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 6,
+              "name": "R bowl",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 27.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            126.0,
+                            22
+                          ],
+                          "out": [
+                            147.0,
+                            18
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            198.0,
+                            53
+                          ],
+                          "in": [
+                            198.0,
+                            31
+                          ],
+                          "out": [
+                            198.0,
+                            75
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            126.0,
+                            88
+                          ],
+                          "in": [
+                            147.0,
+                            88
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "R leg",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 24.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            170.0,
+                            74
+                          ]
+                        },
+                        {
+                          "p": [
+                            202.0,
+                            138
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 8,
+              "name": "G ring",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 27.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            311.6,
+                            118.2
+                          ],
+                          "out": [
+                            316.0,
+                            60
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            273.0,
+                            18
+                          ],
+                          "in": [
+                            300.0,
+                            22
+                          ],
+                          "out": [
+                            246.0,
+                            22
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            234.0,
+                            142
+                          ],
+                          "in": [
+                            230.0,
+                            60
+                          ],
+                          "out": [
+                            238.0,
+                            142
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            315.0,
+                            130
+                          ],
+                          "in": [
+                            300.0,
+                            142
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 9,
+              "name": "G bar",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 24.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            276.0,
+                            80
+                          ]
+                        },
+                        {
+                          "p": [
+                            320.0,
+                            80
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 10,
+              "name": "G drop",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.839216,
+                        "g": 0.611765,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 24.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            320.0,
+                            48
+                          ]
+                        },
+                        {
+                          "p": [
+                            320.0,
+                            80
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

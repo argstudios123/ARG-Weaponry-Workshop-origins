@@ -5,6 +5,8 @@ import com.arg_studios.arg_weaponry.attachment.authority.AttachmentAuthority;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentHost;
 import com.arg_studios.arg_weaponry.attachment.connector.AttachmentConnectors;
 import com.arg_studios.arg_weaponry.attachment.connector.HostModelResolution;
+import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemMath;
+import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemTransfer;
 import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPreset;
 import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPresetStorage;
 import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPresetValidator;
@@ -23,7 +25,12 @@ import com.arg_studios.arg_weaponry.platform.Services;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The authoritative attachment action.
@@ -40,7 +47,37 @@ import java.util.List;
  */
 public final class AttachmentService {
 
+    /**
+     * Last processed request sequence per player, so a duplicated packet (retry, lag) cannot consume or return an
+     * item twice. The cached verdict is replayed; nothing is mutated.
+     */
+    private static final ConcurrentHashMap<UUID, SequenceGate> SEQUENCES = new ConcurrentHashMap<>();
+
     private AttachmentService() {
+    }
+
+    /**
+     * @param player   the requesting player
+     * @param sequence the request sequence
+     * @return the cached verdict of that sequence when it was already processed, or {@code null}
+     */
+    public static AttachmentVerdict replayed(ServerPlayer player, int sequence) {
+        if (player == null || sequence < 1) {
+            return null;
+        }
+        SequenceGate gate = SEQUENCES.get(player.getUUID());
+        return gate == null ? null : gate.replay(sequence);
+    }
+
+    /**
+     * Forgets a disconnected or changing player's sequence gate.
+     *
+     * @param playerId the player, may be {@code null}
+     */
+    public static void forget(UUID playerId) {
+        if (playerId != null) {
+            SEQUENCES.remove(playerId);
+        }
     }
 
     /**
@@ -64,15 +101,60 @@ public final class AttachmentService {
         AttachmentTree tree = AttachmentStorage.tree(stack);
         AttachmentHost host = AttachmentHosts.resolve(AttachmentRepository.registry(), tree,
                 AttachmentHosts.hostPathOf(slotPath), item.pack(), item.definition());
-        AttachmentAuthority.Result result = AttachmentAuthority.install(tree, candidate, host.policy(), host.slots(),
-                AttachmentConnectors.slots(AttachmentRepository.registry(), candidate), slotPath,
+        AttachmentAuthority.Result result = AttachmentAuthority.installReplacing(tree, candidate, host.policy(),
+                host.slots(), AttachmentConnectors.slots(AttachmentRepository.registry(), candidate), slotPath,
                 AttachmentLimits.current());
-        if (result.accepted()) {
-            AttachmentStorage.setTree(stack, result.tree());
-            Constants.LOG.debug("[ARG] {} installed '{}' at '{}'", player.getName().getString(),
-                    candidate.idString(), slotPath);
+        if (!result.accepted()) {
+            return result.verdict();
         }
-        return result.verdict();
+
+        String path;
+        try {
+            path = String.join(AttachmentInstall.SEPARATOR, AttachmentInstall.parsePath(slotPath));
+        } catch (IllegalArgumentException e) {
+            return AttachmentVerdict.CONNECTOR_NOT_FOUND;
+        }
+        AttachmentInstall existing = tree.installAt(path);
+        String existingId = existing == null ? "" : existing.attachmentId().asString();
+        boolean creative = AttachmentItemTransfer.isCreative(player);
+        int owned = AttachmentItemTransfer.countOf(player, candidate.idString());
+        List<AttachmentItemMath.Token> subtree = tokensOf(stack, tree, path);
+        AttachmentItemMath.Decision decision = AttachmentItemMath.install(result.verdict(), candidate.idString(), "",
+                existingId, subtree, owned, creative);
+        if (!decision.accepted()) {
+            return decision.verdict();
+        }
+        if (decision.kind() == AttachmentItemMath.Kind.NONE) {
+            return AttachmentVerdict.ACCEPTED;
+        }
+
+        ItemStack consumed = ItemStack.EMPTY;
+        if (decision.consumes()) {
+            consumed = creative
+                    ? AttachmentItemTransfer.copyOneOrCreate(player, candidate.idString())
+                    : AttachmentItemTransfer.takeOne(player, candidate.idString());
+            if (consumed.isEmpty()) {
+                // The count said the item was there; a concurrent change emptied the slot. Change nothing.
+                return AttachmentVerdict.NOT_IN_INVENTORY;
+            }
+        }
+
+        List<ItemStack> returned = AttachmentItemTransfer.itemsOfSubtree(stack, tree, path);
+        AttachmentItemTransfer.clearSubtree(stack, path);
+        AttachmentStorage.setTree(stack, result.tree());
+        if (!consumed.isEmpty()) {
+            AttachmentItemTransfer.store(stack, path, consumed);
+        }
+        for (ItemStack giveBack : returned) {
+            AttachmentItemTransfer.giveOrDrop(player, giveBack);
+        }
+        player.getInventory().setChanged();
+        if (player.containerMenu != null) {
+            player.containerMenu.broadcastChanges();
+        }
+        Constants.LOG.debug("[ARG] {} {} '{}' at '{}' (creative={})", player.getName().getString(),
+                decision.kind().name().toLowerCase(), candidate.idString(), slotPath, creative);
+        return AttachmentVerdict.ACCEPTED;
     }
 
     /**
@@ -117,14 +199,24 @@ public final class AttachmentService {
         }
         int before = tree.size();
         AttachmentAuthority.Result result = AttachmentAuthority.remove(tree, path);
-        if (result.accepted()) {
-            AttachmentStorage.setTree(stack, result.tree());
-            boolean known = AttachmentRepository.registry().find(installed.attachmentId()).isPresent();
-            Constants.LOG.debug("[ARG] {} removed '{}' from '{}' ({} installation(s) cleared, {} left; its definition"
-                            + " {})", player.getName().getString(), installed.attachmentId(), path,
-                    before - result.tree().size(), result.tree().size(),
-                    known ? "still loads" : "no longer loads, so the stale install is cleared");
+        if (!result.accepted()) {
+            return result.verdict();
         }
+        List<ItemStack> returned = AttachmentItemTransfer.itemsOfSubtree(stack, tree, path);
+        AttachmentItemTransfer.clearSubtree(stack, path);
+        AttachmentStorage.setTree(stack, result.tree());
+        for (ItemStack giveBack : returned) {
+            AttachmentItemTransfer.giveOrDrop(player, giveBack);
+        }
+        player.getInventory().setChanged();
+        if (player.containerMenu != null) {
+            player.containerMenu.broadcastChanges();
+        }
+        boolean known = AttachmentRepository.registry().find(installed.attachmentId()).isPresent();
+        Constants.LOG.debug("[ARG] {} removed '{}' from '{}' ({} installation(s) cleared, {} left; its definition"
+                        + " {})", player.getName().getString(), installed.attachmentId(), path,
+                before - result.tree().size(), result.tree().size(),
+                known ? "still loads" : "no longer loads, so the stale install is cleared");
         return result.verdict();
     }
 
@@ -213,10 +305,146 @@ public final class AttachmentService {
                     application.failedAttachment());
             return application.verdict();
         }
-        AttachmentStorage.setTree(stack, application.tree());
+        AttachmentVerdict items = applyTreeWithItems(player, stack, application.tree());
+        if (!items.isAccepted()) {
+            return items;
+        }
         Constants.LOG.debug("[ARG] {} loaded the preset '{}' with {} attachment(s)", player.getName().getString(), name,
                 application.tree().size());
         return AttachmentVerdict.ACCEPTED;
+    }
+
+    /**
+     * Replaces the weapon's tree with {@code target}, consuming newly required items and returning items that leave.
+     *
+     * <p>Installations that stay at the same path with the same id are left alone - their stored item is kept, nothing
+     * is consumed. Everything else is a remove-then-install, refused as a whole if any newly required item is missing
+     * (creative skips the consume).</p>
+     */
+    private static AttachmentVerdict applyTreeWithItems(ServerPlayer player, ItemStack stack, AttachmentTree target) {
+        AttachmentTree current = AttachmentStorage.tree(stack);
+        boolean creative = AttachmentItemTransfer.isCreative(player);
+        Map<String, Integer> needed = new LinkedHashMap<>();
+        for (AttachmentInstall install : target.installs()) {
+            AttachmentInstall existing = current.installAt(install.path());
+            if (existing != null && existing.attachmentId().equals(install.attachmentId())) {
+                continue;
+            }
+            needed.merge(install.attachmentId().asString(), 1, Integer::sum);
+        }
+        if (!creative) {
+            for (Map.Entry<String, Integer> entry : needed.entrySet()) {
+                if (AttachmentItemTransfer.countOf(player, entry.getKey()) < entry.getValue()) {
+                    return AttachmentVerdict.NOT_IN_INVENTORY;
+                }
+            }
+        }
+
+        List<ItemStack> returned = new ArrayList<>();
+        for (AttachmentInstall install : current.installs()) {
+            AttachmentInstall keep = target.installAt(install.path());
+            if (keep != null && keep.attachmentId().equals(install.attachmentId())) {
+                continue;
+            }
+            ItemStack stored = AttachmentStorage.items(stack).at(install.path());
+            if (stored.isEmpty()) {
+                stored = AttachmentItemTransfer.createDefault(install.attachmentId().asString());
+            }
+            if (!stored.isEmpty()) {
+                returned.add(stored);
+            }
+            AttachmentItemTransfer.clearSubtree(stack, install.path());
+        }
+
+        List<ItemStack> consumed = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : needed.entrySet()) {
+            for (int index = 0; index < entry.getValue(); index++) {
+                ItemStack taken = creative
+                        ? AttachmentItemTransfer.copyOneOrCreate(player, entry.getKey())
+                        : AttachmentItemTransfer.takeOne(player, entry.getKey());
+                if (taken.isEmpty()) {
+                    for (ItemStack giveBack : consumed) {
+                        AttachmentItemTransfer.giveOrDrop(player, giveBack);
+                    }
+                    return AttachmentVerdict.NOT_IN_INVENTORY;
+                }
+                consumed.add(taken);
+            }
+        }
+
+        AttachmentStorage.setTree(stack, target);
+        for (AttachmentInstall install : target.installs()) {
+            AttachmentInstall existing = current.installAt(install.path());
+            if (existing != null && existing.attachmentId().equals(install.attachmentId())) {
+                continue;
+            }
+            ItemStack taken = takeMatching(consumed, install.attachmentId().asString());
+            if (!taken.isEmpty()) {
+                AttachmentItemTransfer.store(stack, install.path(), taken);
+            }
+        }
+        for (ItemStack giveBack : returned) {
+            AttachmentItemTransfer.giveOrDrop(player, giveBack);
+        }
+        player.getInventory().setChanged();
+        if (player.containerMenu != null) {
+            player.containerMenu.broadcastChanges();
+        }
+        return AttachmentVerdict.ACCEPTED;
+    }
+
+    private static ItemStack takeMatching(List<ItemStack> consumed, String attachmentId) {
+        for (int index = 0; index < consumed.size(); index++) {
+            ItemStack stack = consumed.get(index);
+            if (stack.getItem() instanceof com.arg_studios.arg_weaponry.item.AttachmentItem item
+                    && item.attachmentId().equals(attachmentId)) {
+                return consumed.remove(index);
+            }
+        }
+        return consumed.isEmpty() ? ItemStack.EMPTY : consumed.remove(0);
+    }
+
+    /**
+     * Records that this sequence has been processed, so a retry of the same packet is a no-op.
+     *
+     * @param player   the player
+     * @param sequence the request sequence
+     * @param verdict  the verdict that was produced
+     * @return {@code verdict}
+     */
+    public static AttachmentVerdict remember(ServerPlayer player, int sequence, AttachmentVerdict verdict) {
+        if (player == null || sequence < 1 || verdict == null) {
+            return verdict;
+        }
+        SEQUENCES.computeIfAbsent(player.getUUID(), ignored -> new SequenceGate()).remember(sequence, verdict);
+        return verdict;
+    }
+
+    private static List<AttachmentItemMath.Token> tokensOf(ItemStack stack, AttachmentTree tree, String path) {
+        List<AttachmentItemMath.Token> tokens = new ArrayList<>();
+        if (tree == null || path == null || path.isEmpty()) {
+            return tokens;
+        }
+        for (AttachmentInstall install : tree.subtree(path)) {
+            tokens.add(AttachmentItemMath.Token.of(install.attachmentId().asString()));
+        }
+        return tokens;
+    }
+
+    private static final class SequenceGate {
+
+        private int lastSequence;
+        private AttachmentVerdict lastVerdict = AttachmentVerdict.NOT_A_WEAPON;
+
+        synchronized AttachmentVerdict replay(int sequence) {
+            return sequence == lastSequence && lastSequence != 0 ? lastVerdict : null;
+        }
+
+        synchronized AttachmentVerdict remember(int sequence, AttachmentVerdict verdict) {
+            lastSequence = sequence;
+            lastVerdict = verdict;
+            return verdict;
+        }
     }
 
     /**

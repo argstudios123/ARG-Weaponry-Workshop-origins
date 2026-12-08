@@ -1,0 +1,464 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Preview frame",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Frame 256",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 256.0,
+          "y1": 256.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Well",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Preview well",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.054902,
+                        "g": 0.047059,
+                        "b": 0.078431
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            4.0,
+                            4
+                          ]
+                        },
+                        {
+                          "p": [
+                            252.0,
+                            4
+                          ]
+                        },
+                        {
+                          "p": [
+                            252.0,
+                            252
+                          ]
+                        },
+                        {
+                          "p": [
+                            4.0,
+                            252
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.8392
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "name": "Inset line",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 1
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 3,
+              "name": "Inner hairline",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.54902,
+                        "g": 0.345098,
+                        "b": 0.847059
+                      }
+                    },
+                    "width": 2.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            8.0,
+                            8
+                          ]
+                        },
+                        {
+                          "p": [
+                            248.0,
+                            8
+                          ]
+                        },
+                        {
+                          "p": [
+                            248.0,
+                            248
+                          ]
+                        },
+                        {
+                          "p": [
+                            8.0,
+                            248
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.4314
+            }
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "name": "Brackets",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 2
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 4,
+              "name": "Corner brackets",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.807843,
+                        "g": 0.588235,
+                        "b": 1.0
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            12.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            64.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            64.0,
+                            16
+                          ]
+                        },
+                        {
+                          "p": [
+                            12.0,
+                            16
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            12.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            16.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            16.0,
+                            64
+                          ]
+                        },
+                        {
+                          "p": [
+                            12.0,
+                            64
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            192.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            16
+                          ]
+                        },
+                        {
+                          "p": [
+                            192.0,
+                            16
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            240.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            64
+                          ]
+                        },
+                        {
+                          "p": [
+                            240.0,
+                            64
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            12.0,
+                            240
+                          ]
+                        },
+                        {
+                          "p": [
+                            64.0,
+                            240
+                          ]
+                        },
+                        {
+                          "p": [
+                            64.0,
+                            244
+                          ]
+                        },
+                        {
+                          "p": [
+                            12.0,
+                            244
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            12.0,
+                            192
+                          ]
+                        },
+                        {
+                          "p": [
+                            16.0,
+                            192
+                          ]
+                        },
+                        {
+                          "p": [
+                            16.0,
+                            244
+                          ]
+                        },
+                        {
+                          "p": [
+                            12.0,
+                            244
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            192.0,
+                            240
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            240
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            244
+                          ]
+                        },
+                        {
+                          "p": [
+                            192.0,
+                            244
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            240.0,
+                            192
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            192
+                          ]
+                        },
+                        {
+                          "p": [
+                            244.0,
+                            244
+                          ]
+                        },
+                        {
+                          "p": [
+                            240.0,
+                            244
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.9412
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

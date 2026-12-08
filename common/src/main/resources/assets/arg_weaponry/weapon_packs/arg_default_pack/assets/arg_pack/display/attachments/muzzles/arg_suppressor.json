@@ -1,8 +1,7 @@
 {
-  // The suppressor's own geometry and atlas. It is drawn at the weapon's 'am_muzzle' connector, aligned by this model's
-  // own 'ac_muzzle' connector, so no display view is involved in fitting it.
   "model" : "arg_pack:attachments/muzzle/arg_suppressor",
   "texture" : "arg_pack:attachments/muzzle/arg_suppressor",
+  "slot": "arg_pack:gui/attachments/slots/arg_suppressor",
   "display_views": {
     "thirdperson_righthand": {
       "translation": [

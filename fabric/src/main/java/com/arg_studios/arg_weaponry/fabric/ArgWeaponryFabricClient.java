@@ -174,6 +174,9 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
             // listener is also the moment edited effect JSON is picked up. New particle identifiers still need a restart.
             com.arg_studios.arg_weaponry.ArgWeaponry.reloadEnvironmentalEffects();
             com.arg_studios.arg_weaponry.client.effects.EnvironmentalEffectClient.onResourceReload();
+            // The attachment interface's bundled face lives in a glyph atlas texture, and a reload replaces every texture:
+            // drop it so the next frame rebuilds it against the new texture manager.
+            com.arg_studios.arg_weaponry.attachment.client.gui.font.AttachmentFonts.invalidate();
         }
     }
 

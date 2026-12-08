@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="128" height="64"
+     viewBox="0 0 128 64">
+  <title>Category badge</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Category 128x64" data-frame="0,0,128,64"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Badge fill" data-artboard="Category 128x64">
+      <path id="wash-1-1" data-name="Wash" d="M 20 6 L 108 6 L 122 20 L 122 44 L 108 58 L 20 58 L 6 44 L 6 20 Z" fill="#282036" fill-opacity="0.7843"/>
+    </g>
+    <g id="layer-1-2" data-layer="Badge frame" data-artboard="Category 128x64">
+      <path id="frame-1-1" data-name="Frame" d="M 20 6 L 108 6 L 122 20 L 122 44 L 108 58 L 20 58 L 6 44 L 6 20 Z" fill="none" stroke="#b078f4" stroke-width="2.000" stroke-opacity="0.5490"/>
+    </g>
+  </g>
+</svg>

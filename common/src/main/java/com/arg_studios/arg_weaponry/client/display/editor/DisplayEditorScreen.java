@@ -1,140 +1,79 @@
 package com.arg_studios.arg_weaponry.client.display.editor;
 
+import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentGuiRenderer;
+import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentGuiSlider;
+import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentMouseInput;
+import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentScreenTheme;
+import com.arg_studios.arg_weaponry.attachment.client.gui.layout.Rect;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewCamera;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewState;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.GuiGraphicsExtractorAccess;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+import java.util.Locale;
+
 /**
- * The in-game weapon display editor.
+ * The in-game ARG display editor.
  *
- * <p>Controls on the left, live interactive preview on the right. Every change writes straight into {@link DisplayEditor}, which
- * the preview renderer reads on the next frame, so sliders, text fields and context switches update the weapon immediately.
- * The six editable contexts are the item contexts; first-person and GUI are deliberately absent (the inventory uses the 2D
- * item texture).</p>
+ * <p>Controls on the left, live interactive preview on the right. Every change writes straight into
+ * {@link DisplayEditor}, which the preview renderer reads on the next frame. The chrome matches the
+ * Attachments screen: dark translucent panels, thin purple frames, modern sliders and buttons.</p>
  *
- * <p>The preview camera supports left-drag orbit, right-drag pan and wheel zoom. It is scene-only and never changes the world
- * camera. Import reads this weapon's exported document (falling back to the clipboard); export writes
- * {@code arg_weapon_data/arg_display_data/<weapon>.json} and also copies the text to the clipboard. A legacy {@code gui}
- * entry is retained when a document is imported and exported, but it has no editor controls.</p>
+ * <p>Preview camera: left-drag pans, right-drag orbits, wheel zooms. A Reset view chip restores the
+ * default camera. The gameplay HUD and first-person held item are hidden while this screen is open
+ * and restored the moment it is gone.</p>
  */
 public final class DisplayEditorScreen extends Screen {
 
-    private static final int TEXT = 0xFFE8E8E8;
-    private static final int TEXT_DIM = 0xFF9A9A9A;
-    private static final int TEXT_ACTIVE = 0xFF66D96B;
-    private static final int PANEL_BACKGROUND = 0xC8101010;
-    private static final int PANEL_BORDER = 0xFF6A6A6A;
-
-    private static final int PANEL_X = 6;
-    private static final int PANEL_Y = 6;
-    private static final int PANEL_W = 268;
-    private static final int ROW_H = 16;
-    private static final int SLIDER_W = 120;
-    private static final int BOX_W = 46;
-    private static final int CONTEXT_BUTTON_W = 130;
-    private static final int CONTEXT_BUTTON_H = 14;
-    private static final int CONTEXT_TOP = PANEL_Y + 44;
-    private static final int CONTEXT_ROWS = (DisplayEditorValues.CONTEXTS.size() + 1) / 2;
-    private static final int FIELD_TOP = CONTEXT_TOP + CONTEXT_ROWS * (CONTEXT_BUTTON_H + 2) + 4;
-
-    /** Per-group bounds: translation, rotation, scale. */
     private static final float[] MINIMUM = {-80.0F, -180.0F, 0.0F};
     private static final float[] MAXIMUM = {80.0F, 180.0F, 4.0F};
+    private static final String[] GROUP_TITLES = {"TRANSLATION", "ROTATION", "SCALE"};
 
     private final DisplayEditor editor = DisplayEditor.instance();
-    private final FieldSlider[] sliders = new FieldSlider[DisplayEditorValues.FIELD_COUNT];
     private final EditBox[] boxes = new EditBox[DisplayEditorValues.FIELD_COUNT];
     private final DisplayPreviewCamera previewCamera = new DisplayPreviewCamera();
-    private Button[] contextButtons;
-    private Button scaleSyncButton;
-    private final java.util.List<Button> actionButtons = new java.util.ArrayList<>();
-    private String lastWeaponKey = "";
+    private DisplayEditorLayout layout;
     private boolean syncing;
     private int previewDragButton = -1;
     private double previewDragX;
     private double previewDragY;
+    private int sliderDrag = -1;
+    private int pressedAction = -1;
+    private String lastItemKey = "";
 
     public DisplayEditorScreen() {
-        super(Component.literal("ARG Weapon Display Editor"));
+        super(Component.literal("ARG Display Editor"));
     }
 
     @Override
     protected void init() {
-        java.util.Arrays.fill(sliders, null);
+        layout = DisplayEditorLayout.of(width, height);
         java.util.Arrays.fill(boxes, null);
-        actionButtons.clear();
-        contextButtons = new Button[DisplayEditorValues.CONTEXTS.size()];
-        int contextTop = CONTEXT_TOP;
-        for (int index = 0; index < DisplayEditorValues.CONTEXTS.size(); index++) {
-            int column = index % 2;
-            int row = index / 2;
-            int x = PANEL_X + 6 + column * (CONTEXT_BUTTON_W + 4);
-            int y = contextTop + row * (CONTEXT_BUTTON_H + 2);
-            int context = index;
-            contextButtons[index] = addRenderableWidget(Button.builder(contextLabel(index),
-                            button -> selectContext(context))
-                    .bounds(x, y, CONTEXT_BUTTON_W, CONTEXT_BUTTON_H).build());
-        }
-
-        // Suppress responders while the widgets are being constructed. The scale-lock flag persists
-        // on the shared editor, so a reopened screen would otherwise reach refreshScaleSiblings()
-        // before boxes[] is fully populated - the confirmed reopen crash.
         syncing = true;
         try {
             for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
+                Rect box = layout.fieldBoxes().get(field);
+                EditBox edit = new EditBox(font, box.x() + 2, box.y() + 1, box.width() - 4, box.height() - 2,
+                        Component.literal(fieldLabel(field)));
+                edit.setBordered(false);
+                edit.setTextColor(AttachmentScreenTheme.TEXT);
+                edit.setTextColorUneditable(AttachmentScreenTheme.TEXT_MUTED);
+                edit.setMaxLength(10);
                 int slot = field;
-                int y = FIELD_TOP + slot * ROW_H;
-                sliders[slot] = addRenderableWidget(new FieldSlider(PANEL_X + 26, y, SLIDER_W, 16, slot));
-                EditBox box = new EditBox(font, PANEL_X + 152, y, BOX_W, 16, Component.literal(fieldLabel(slot)));
-                boxes[slot] = addRenderableWidget(box);
-                box.setResponder(value -> onBoxChanged(slot, value));
-                box.setValue(format(editor.value(slot)));
+                edit.setResponder(value -> onBoxChanged(slot, value));
+                edit.setValue(format(editor.value(slot)));
+                boxes[slot] = addRenderableWidget(edit);
             }
         } finally {
             syncing = false;
         }
-
-        // Small scale lock beside the scale rows: S X, S Y and S Z move together while it is on.
-        scaleSyncButton = addRenderableWidget(Button.builder(scaleSyncLabel(), button -> {
-            editor.toggleSyncScale();
-            button.setMessage(scaleSyncLabel());
-            refreshFields();
-        }).bounds(PANEL_X + 200, FIELD_TOP + DisplayEditorValues.SCALE * ROW_H, 64, 16).build());
-
-        int buttonTop = FIELD_TOP + DisplayEditorValues.FIELD_COUNT * ROW_H + 20;
-        actionButtons.add(addRenderableWidget(Button.builder(Component.literal("Reset context"), button -> {
-            editor.resetContext();
-            refreshFields();
-        }).bounds(PANEL_X + 6, buttonTop, 126, 18).build()));
-        actionButtons.add(addRenderableWidget(Button.builder(Component.literal("Reset all"), button -> {
-            editor.resetAll();
-            refreshFields();
-        }).bounds(PANEL_X + 136, buttonTop, 126, 18).build()));
-        actionButtons.add(addRenderableWidget(Button.builder(Component.literal("Import JSON"), button -> {
-            editor.importJson();
-            refreshFields();
-        }).bounds(PANEL_X + 6, buttonTop + 21, 126, 18).build()));
-        actionButtons.add(addRenderableWidget(Button.builder(Component.literal("Export JSON"),
-                        button -> editor.exportSelected())
-                .bounds(PANEL_X + 136, buttonTop + 21, 126, 18).build()));
-        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-                .bounds(PANEL_X + 6, buttonTop + 42, 256, 18).build());
-        refreshContextButtons();
         refreshFields();
         applyEnabledState();
-    }
-
-    private void selectContext(int index) {
-        editor.selectContext(index);
-        refreshContextButtons();
-        refreshFields();
     }
 
     private void onBoxChanged(int field, String text) {
@@ -150,18 +89,12 @@ public final class DisplayEditorScreen extends Screen {
         editor.set(field, value);
         syncing = true;
         try {
-            sliders[field].syncFromValue();
             refreshScaleSiblings(field);
         } finally {
             syncing = false;
         }
     }
 
-    /**
-     * Rewrites the other two scale widgets when the scale lock is on, so all three always show the same value.
-     *
-     * @param field the field that was just edited
-     */
     private void refreshScaleSiblings(int field) {
         if (!editor.syncScale() || field < DisplayEditorValues.SCALE) {
             return;
@@ -169,159 +102,319 @@ public final class DisplayEditorScreen extends Screen {
         for (int index = DisplayEditorValues.SCALE; index < DisplayEditorValues.FIELD_COUNT; index++) {
             if (index != field && boxes[index] != null) {
                 boxes[index].setValue(format(editor.value(index)));
-                if (sliders[index] != null) sliders[index].syncFromValue();
             }
         }
     }
 
-    /** Rewrites every field and slider from the editor state. */
     private void refreshFields() {
         syncing = true;
         try {
             for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
-                boxes[field].setValue(format(editor.value(field)));
-                sliders[field].syncFromValue();
+                if (boxes[field] != null) {
+                    boxes[field].setValue(format(editor.value(field)));
+                }
             }
         } finally {
             syncing = false;
         }
-        if (scaleSyncButton != null) {
-            scaleSyncButton.setMessage(scaleSyncLabel());
-        }
         applyEnabledState();
     }
 
-    private Component scaleSyncLabel() {
-        return Component.literal("Sync XYZ: " + (editor.syncScale() ? "ON" : "OFF"));
-    }
-
-    /** Enables editing only while a supported weapon is held; the held weapon is the only edit target. */
     private void applyEnabledState() {
-        boolean enabled = editor.hasWeapon();
-        for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
-            if (sliders[field] != null) {
-                sliders[field].active = enabled;
-            }
-            if (boxes[field] != null) {
-                boxes[field].setEditable(enabled);
+        boolean enabled = editor.hasSubject();
+        for (EditBox box : boxes) {
+            if (box != null) {
+                box.setEditable(enabled);
             }
         }
-        if (scaleSyncButton != null) {
-            scaleSyncButton.active = enabled;
-        }
-        for (Button button : actionButtons) {
-            button.active = enabled;
-        }
-    }
-
-    private void refreshContextButtons() {
-        if (contextButtons == null) {
-            return;
-        }
-        for (int index = 0; index < contextButtons.length; index++) {
-            contextButtons[index].setMessage(contextLabel(index));
-        }
-    }
-
-    private Component contextLabel(int index) {
-        String name = DisplayEditorValues.CONTEXTS.get(index);
-        return Component.literal((index == editor.contextIndex() ? "> " : "") + name);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        int panelHeight = FIELD_TOP + DisplayEditorValues.FIELD_COUNT * ROW_H + 88;
-        graphics.fill(PANEL_X, PANEL_Y, PANEL_X + PANEL_W, PANEL_Y + panelHeight, PANEL_BACKGROUND);
-        graphics.outline(PANEL_X, PANEL_Y, PANEL_W, panelHeight, PANEL_BORDER);
-        graphics.text(font, getTitle().getString(), PANEL_X + 6, PANEL_Y + 6, TEXT);
-        String weapon = editor.hasWeapon()
-                ? "held: " + editor.weapon().label()
-                : "Hold a supported weapon (editing disabled)";
-        graphics.text(font, fit(weapon, PANEL_W - 12), PANEL_X + 6, PANEL_Y + 19,
-                editor.hasWeapon() ? TEXT_DIM : 0xFFFFAA55);
-        graphics.text(font, "context " + editor.context(), PANEL_X + 6, PANEL_Y + 32, TEXT_ACTIVE);
+        layout = DisplayEditorLayout.of(width, height);
+        AttachmentGuiRenderer.setFade(1.0F);
+        AttachmentGuiRenderer.setElementFade(1.0F);
+        AttachmentScreenTheme.setFade(1.0F);
+        AttachmentScreenTheme.setCanvasScale(1.0F);
 
-        for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
-            graphics.text(font, fieldLabel(field), PANEL_X + 6, FIELD_TOP + field * ROW_H + 4, TEXT_DIM);
-        }
-        int statusY = FIELD_TOP + DisplayEditorValues.FIELD_COUNT * ROW_H + 78;
-        graphics.text(font, fit(editor.status(), PANEL_W - 12), PANEL_X + 6, statusY, TEXT_DIM);
-        graphics.text(font, "Preview: LMB orbit · RMB pan · wheel zoom", PANEL_X + 6, statusY - 11, TEXT_DIM);
-        int[] preview = previewBounds();
-        graphics.fill(preview[0], preview[2], preview[1], preview[3], 0x40000000);
-        graphics.outline(preview[0], preview[2], preview[1] - preview[0], preview[3] - preview[2], PANEL_BORDER);
-        ((GuiGraphicsExtractorAccess) graphics).argWeaponry$guiRenderState()
-                .addPicturesInPictureState(new DisplayPreviewState(preview[0], preview[1], preview[2], preview[3],
-                        20.0F, previewCamera.yaw(), previewCamera.pitch(), previewCamera.zoom(),
-                        previewCamera.panX(), previewCamera.panY(), null));
+        drawPanel(graphics, mouseX, mouseY);
+        drawPreview(graphics, mouseX, mouseY);
         super.extractRenderState(graphics, mouseX, mouseY, a);
+    }
+
+    private void drawPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        Rect panel = layout.panel();
+        AttachmentGuiRenderer.roundedRect(graphics, panel.x(), panel.y(), panel.width(), panel.height(), 6,
+                0xE6100E18, 0xE6B06CF0);
+        drawHeader(graphics);
+        drawSectionHeading(graphics, layout.contextHeading(), "CONTEXT");
+        drawContextChips(graphics, mouseX, mouseY);
+        for (int group = 0; group < 3; group++) {
+            drawSectionHeading(graphics, layout.groupHeading(group), GROUP_TITLES[group]);
+            for (int axis = 0; axis < 3; axis++) {
+                drawFieldRow(graphics, group * 3 + axis, mouseX, mouseY);
+            }
+        }
+        drawChip(graphics, layout.syncButton(), "Sync XYZ: " + (editor.syncScale() ? "ON" : "OFF"),
+                editor.syncScale(), contains(layout.syncButton(), mouseX, mouseY), pressedAction == 10,
+                editor.hasSubject());
+        drawChip(graphics, layout.resetContext(), "Reset context", false,
+                contains(layout.resetContext(), mouseX, mouseY), pressedAction == 0, editor.hasSubject());
+        drawChip(graphics, layout.resetAll(), "Reset all", false,
+                contains(layout.resetAll(), mouseX, mouseY), pressedAction == 1, editor.hasSubject());
+        drawChip(graphics, layout.importJson(), "Import JSON", false,
+                contains(layout.importJson(), mouseX, mouseY), pressedAction == 2, editor.hasSubject());
+        drawChip(graphics, layout.exportJson(), "Export JSON", false,
+                contains(layout.exportJson(), mouseX, mouseY), pressedAction == 3, editor.hasSubject());
+        drawChip(graphics, layout.done(), "Done", false, contains(layout.done(), mouseX, mouseY),
+                pressedAction == 4, true);
+        graphics.text(font, fit(editor.status(), layout.status().width()), layout.status().x(),
+                layout.status().y(), AttachmentScreenTheme.TEXT_MUTED);
+        graphics.text(font, "LMB pan  ·  RMB orbit  ·  wheel zoom", layout.hint().x(), layout.hint().y(),
+                AttachmentScreenTheme.TEXT_MUTED);
+    }
+
+    private void drawHeader(GuiGraphicsExtractor graphics) {
+        Rect header = layout.header();
+        graphics.text(font, "ARG DISPLAY EDITOR", header.x(), header.y() + 2, AttachmentScreenTheme.TEXT);
+        String line;
+        int colour;
+        if (editor.hasSubject()) {
+            String kind = editor.kind() == null ? "Item" : editor.kind().label();
+            line = kind + "  ·  " + editor.identifier();
+            colour = AttachmentScreenTheme.TEXT_ACCENT;
+        } else {
+            line = "Hold a supported ARG weapon, attachment or ammo";
+            colour = AttachmentScreenTheme.WARNING;
+        }
+        graphics.text(font, fit(line, header.width()), header.x(), header.y() + 16, colour);
+        graphics.fill(header.x(), header.bottom() - 1, header.right(), header.bottom(), 0x88C08CF8);
+    }
+
+    private void drawSectionHeading(GuiGraphicsExtractor graphics, Rect rect, String title) {
+        graphics.text(font, title, rect.x(), rect.y() + 2, AttachmentScreenTheme.TEXT_SECONDARY);
+    }
+
+    private void drawContextChips(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        List<String> contexts = DisplayEditorValues.CONTEXTS;
+        List<Rect> chips = layout.contextChips();
+        for (int index = 0; index < chips.size() && index < contexts.size(); index++) {
+            boolean selected = index == editor.contextIndex();
+            boolean hovered = contains(chips.get(index), mouseX, mouseY);
+            drawChip(graphics, chips.get(index), DisplayEditorValues.chipLabel(contexts.get(index)), selected,
+                    hovered, pressedAction == 20 + index, true);
+        }
+    }
+
+    private void drawFieldRow(GuiGraphicsExtractor graphics, int field, int mouseX, int mouseY) {
+        Rect label = layout.fieldLabel(field);
+        Rect sliderRect = layout.fieldSliders().get(field);
+        Rect box = layout.fieldBoxes().get(field);
+        graphics.text(font, fieldLabel(field), label.x(), label.y() + 4, AttachmentScreenTheme.TEXT_MUTED);
+        AttachmentGuiSlider slider = sliderOf(field, sliderRect);
+        drawSlider(graphics, slider, contains(sliderRect, mouseX, mouseY) || sliderDrag == field);
+        AttachmentGuiRenderer.roundedRect(graphics, box.x(), box.y(), box.width(), box.height(), 3,
+                0xCC120F1C, 0x88B06CF0);
+    }
+
+    private AttachmentGuiSlider sliderOf(int field, Rect track) {
+        int group = group(field);
+        return AttachmentGuiSlider.of(track, MINIMUM[group], MAXIMUM[group], 0.01F, editor.value(field));
+    }
+
+    private void drawSlider(GuiGraphicsExtractor graphics, AttachmentGuiSlider slider, boolean active) {
+        Rect track = slider.track();
+        int midY = track.y() + track.height() / 2;
+        int railH = 3;
+        int railY = midY - railH / 2;
+        graphics.fill(track.x(), railY, track.right(), railY + railH, 0x44201830);
+        int knob = slider.knobX();
+        if (knob > track.x()) {
+            graphics.fill(track.x(), railY, knob, railY + railH, AttachmentScreenTheme.ACCENT);
+        }
+        int radius = 4;
+        AttachmentGuiRenderer.roundedRect(graphics, knob - radius, midY - radius, radius * 2, radius * 2, radius,
+                active ? 0xFFE6CBFF : 0xFFD9ADFF, 0xFFB06CF0);
+    }
+
+    private void drawChip(GuiGraphicsExtractor graphics, Rect rect, String label, boolean selected, boolean hovered,
+                          boolean pressed, boolean enabled) {
+        int fill;
+        int border;
+        int text;
+        if (!enabled) {
+            fill = 0x9912101C;
+            border = 0x66584A70;
+            text = AttachmentScreenTheme.TEXT_MUTED;
+        } else if (pressed) {
+            fill = 0xF2322850;
+            border = 0xFFE6CBFF;
+            text = AttachmentScreenTheme.TEXT;
+        } else if (selected) {
+            fill = 0xF2322460;
+            border = AttachmentScreenTheme.ACCENT;
+            text = AttachmentScreenTheme.TEXT;
+        } else if (hovered) {
+            fill = 0xF2241C38;
+            border = 0xFFE6CBFF;
+            text = AttachmentScreenTheme.TEXT;
+        } else {
+            fill = 0xE612101C;
+            border = 0x88B06CF0;
+            text = AttachmentScreenTheme.TEXT_SECONDARY;
+        }
+        AttachmentGuiRenderer.roundedRect(graphics, rect.x(), rect.y(), rect.width(), rect.height(), 4, fill, border);
+        String shown = fit(label, rect.width() - 8);
+        int textX = rect.x() + Math.max(4, (rect.width() - font.width(shown)) / 2);
+        int textY = rect.y() + Math.max(1, (rect.height() - 8) / 2);
+        graphics.text(font, shown, textX, textY, text);
+    }
+
+    private void drawPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        Rect preview = layout.preview();
+        AttachmentGuiRenderer.roundedRect(graphics, preview.x(), preview.y(), preview.width(), preview.height(), 6,
+                0x66100E18, 0x88B06CF0);
+        ((GuiGraphicsExtractorAccess) graphics).argWeaponry$guiRenderState()
+                .addPicturesInPictureState(new DisplayPreviewState(preview.x() + 2, preview.right() - 2,
+                        preview.y() + 2, preview.bottom() - 2, 20.0F, previewCamera.yaw(), previewCamera.pitch(),
+                        previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(), null));
+        boolean hovered = contains(layout.resetView(), mouseX, mouseY);
+        drawChip(graphics, layout.resetView(), "Reset view", false, hovered, pressedAction == 5, true);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if ((event.button() == 0 || event.button() == 1) && isInPreview(event.x(), event.y())) {
-            previewDragButton = event.button();
-            previewDragX = event.x();
-            previewDragY = event.y();
+        int mouseX = (int) event.x();
+        int mouseY = (int) event.y();
+        if (layout.preview().contains(mouseX, mouseY) && !contains(layout.resetView(), mouseX, mouseY)) {
+            if (AttachmentMouseInput.isPrimary(event.button())
+                    || event.button() == AttachmentMouseInput.SECONDARY_BUTTON) {
+                previewDragButton = event.button();
+                previewDragX = event.x();
+                previewDragY = event.y();
+                return true;
+            }
+        }
+        if (!AttachmentMouseInput.isPrimary(event.button())) {
+            return super.mouseClicked(event, doubleClick);
+        }
+        if (contains(layout.resetView(), mouseX, mouseY)) {
+            pressedAction = 5;
+            previewCamera.reset();
             return true;
+        }
+        List<Rect> chips = layout.contextChips();
+        for (int index = 0; index < chips.size(); index++) {
+            if (contains(chips.get(index), mouseX, mouseY)) {
+                pressedAction = 20 + index;
+                editor.selectContext(index);
+                refreshFields();
+                return true;
+            }
+        }
+        if (editor.hasSubject() && contains(layout.syncButton(), mouseX, mouseY)) {
+            pressedAction = 10;
+            editor.toggleSyncScale();
+            refreshFields();
+            return true;
+        }
+        if (editor.hasSubject() && contains(layout.resetContext(), mouseX, mouseY)) {
+            pressedAction = 0;
+            editor.resetContext();
+            refreshFields();
+            return true;
+        }
+        if (editor.hasSubject() && contains(layout.resetAll(), mouseX, mouseY)) {
+            pressedAction = 1;
+            editor.resetAll();
+            refreshFields();
+            return true;
+        }
+        if (editor.hasSubject() && contains(layout.importJson(), mouseX, mouseY)) {
+            pressedAction = 2;
+            editor.importJson();
+            refreshFields();
+            return true;
+        }
+        if (editor.hasSubject() && contains(layout.exportJson(), mouseX, mouseY)) {
+            pressedAction = 3;
+            editor.exportSelected();
+            return true;
+        }
+        if (contains(layout.done(), mouseX, mouseY)) {
+            pressedAction = 4;
+            onClose();
+            return true;
+        }
+        if (editor.hasSubject()) {
+            for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
+                if (contains(layout.fieldSliders().get(field), mouseX, mouseY)) {
+                    sliderDrag = field;
+                    applySlider(field, event.x());
+                    return true;
+                }
+            }
         }
         return super.mouseClicked(event, doubleClick);
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (previewDragButton < 0) {
-            return super.mouseDragged(event, dx, dy);
+        if (previewDragButton >= 0) {
+            double movementX = event.x() - previewDragX;
+            double movementY = event.y() - previewDragY;
+            previewDragX = event.x();
+            previewDragY = event.y();
+            if (previewDragButton == AttachmentMouseInput.PRIMARY_BUTTON) {
+                previewCamera.pan(movementX, movementY, minecraft.getWindow().getGuiScale());
+            } else {
+                previewCamera.orbit(movementX, movementY);
+            }
+            return true;
         }
-        double movementX = event.x() - previewDragX;
-        double movementY = event.y() - previewDragY;
-        previewDragX = event.x();
-        previewDragY = event.y();
-        if (previewDragButton == 1) {
-            previewCamera.pan(movementX, movementY, minecraft.getWindow().getGuiScale());
-        } else {
-            previewCamera.orbit(movementX, movementY);
+        if (sliderDrag >= 0 && editor.hasSubject()) {
+            applySlider(sliderDrag, event.x());
+            return true;
         }
-        return true;
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (previewDragButton >= 0) {
-            previewDragButton = -1;
-            return true;
-        }
+        previewDragButton = -1;
+        sliderDrag = -1;
+        pressedAction = -1;
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-        if (isInPreview(x, y)) {
+        if (layout != null && layout.preview().contains((int) x, (int) y)) {
             previewCamera.zoom(scrollY);
             return true;
         }
         return super.mouseScrolled(x, y, scrollX, scrollY);
     }
 
-    private int[] previewBounds() {
-        int x0 = PANEL_X + PANEL_W + 8;
-        int y0 = PANEL_Y;
-        int x1 = Math.max(x0 + 32, width - 8);
-        int y1 = Math.max(y0 + 32, height - 8);
-        return new int[] {x0, x1, y0, y1};
-    }
-
-    private boolean isInPreview(double x, double y) {
-        int[] bounds = previewBounds();
-        return x >= bounds[0] && x <= bounds[1] && y >= bounds[2] && y <= bounds[3];
+    private void applySlider(int field, double mouseX) {
+        Rect track = layout.fieldSliders().get(field);
+        float next = sliderOf(field, track).valueAt(mouseX);
+        editor.set(field, next);
+        syncing = true;
+        try {
+            boxes[field].setValue(format(next));
+            refreshScaleSiblings(field);
+        } finally {
+            syncing = false;
+        }
     }
 
     @Override
     public void tick() {
         editor.tick(minecraft);
-        String key = editor.hasWeapon() ? editor.weapon().itemId() : "";
-        if (!key.equals(lastWeaponKey)) {
-            lastWeaponKey = key;
+        String key = editor.hasSubject() ? editor.itemId() : "";
+        if (!key.equals(lastItemKey)) {
+            lastItemKey = key;
             refreshFields();
         }
         super.tick();
@@ -329,7 +422,7 @@ public final class DisplayEditorScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        // No blur and no menu tint: the live preview needs the normal world behind the panel. Only this screen is affected.
+        // No blur and no menu tint: the live preview needs the world behind the panel.
     }
 
     @Override
@@ -343,7 +436,9 @@ public final class DisplayEditorScreen extends Screen {
         super.onClose();
     }
 
-    // --- helpers ---
+    private static boolean contains(Rect rect, int x, int y) {
+        return rect != null && rect.contains(x, y);
+    }
 
     private String fit(String text, int width) {
         String value = text == null ? "" : text;
@@ -374,7 +469,7 @@ public final class DisplayEditorScreen extends Screen {
     }
 
     private static String format(float value) {
-        return String.format(java.util.Locale.ROOT, "%.2f", value);
+        return String.format(Locale.ROOT, "%.2f", value);
     }
 
     private static Float parse(String text) {
@@ -391,54 +486,5 @@ public final class DisplayEditorScreen extends Screen {
 
     private static float clamp(float value, float minimum, float maximum) {
         return Math.max(minimum, Math.min(maximum, value));
-    }
-
-    private static double normalise(int field, float value) {
-        int group = group(field);
-        return (value - MINIMUM[group]) / (MAXIMUM[group] - MINIMUM[group]);
-    }
-
-    private static float denormalise(int field, double value) {
-        int group = group(field);
-        float raw = (float) (MINIMUM[group] + value * (MAXIMUM[group] - MINIMUM[group]));
-        return Math.round(raw * 100.0F) / 100.0F;
-    }
-
-    /** One slider for one field, kept in sync with the text box and the editor state. */
-    private final class FieldSlider extends AbstractSliderButton {
-
-        private final int field;
-
-        private FieldSlider(int x, int y, int width, int height, int field) {
-            super(x, y, width, height, Component.literal(fieldLabel(field)), normalise(field, editor.value(field)));
-            this.field = field;
-            updateMessage();
-        }
-
-        @Override
-        protected void updateMessage() {
-            setMessage(Component.literal(fieldLabel(field) + " " + format(denormalise(field, value))));
-        }
-
-        @Override
-        protected void applyValue() {
-            if (syncing) {
-                return;
-            }
-            float next = denormalise(field, value);
-            editor.set(field, next);
-            syncing = true;
-            try {
-                boxes[field].setValue(format(next));
-                refreshScaleSiblings(field);
-            } finally {
-                syncing = false;
-            }
-        }
-
-        private void syncFromValue() {
-            setValue(normalise(field, editor.value(field)));
-            updateMessage();
-        }
     }
 }

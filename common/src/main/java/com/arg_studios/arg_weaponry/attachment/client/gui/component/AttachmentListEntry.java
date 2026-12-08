@@ -11,22 +11,42 @@ import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
  *
  * @param definition the attachment
  * @param installed  whether this is the attachment currently installed in the selected slot
+ * @param locked     whether the weapon supports it but the player does not own one (and is not in creative)
+ * @param ownedCount how many of this attachment the player is carrying; {@code 0} when locked or uncounted
  * @param zoomLevels the number of magnification levels the attachment declares, or {@code 0} when it has no
  *                   {@code Aiming} feature; shown in the row so the player can tell the optics apart
  */
-public record AttachmentListEntry(AttachmentDefinition definition, boolean installed, int zoomLevels) {
+public record AttachmentListEntry(AttachmentDefinition definition, boolean installed, boolean locked, int ownedCount,
+                                  int zoomLevels) {
 
     /**
      * @param definition the attachment
      * @param installed  whether it is the installed one
-     * @return the row
+     * @return the row, unlocked, with no owned count
      */
     public static AttachmentListEntry of(AttachmentDefinition definition, boolean installed) {
+        return of(definition, installed, false, 0);
+    }
+
+    /**
+     * @param definition the attachment
+     * @param installed  whether it is the installed one
+     * @param locked     whether it is shown but cannot be applied
+     * @param ownedCount how many the player is carrying
+     * @return the row
+     */
+    public static AttachmentListEntry of(AttachmentDefinition definition, boolean installed, boolean locked,
+                                         int ownedCount) {
         if (definition == null) {
             throw new IllegalArgumentException("A list entry needs a definition");
         }
         int levels = definition.aiming() == null ? 0 : definition.aiming().levelCount();
-        return new AttachmentListEntry(definition, installed, levels);
+        return new AttachmentListEntry(definition, installed, locked, Math.max(0, ownedCount), levels);
+    }
+
+    /** @return whether the player may apply this attachment. */
+    public boolean canApply() {
+        return !locked && !installed;
     }
 
     /** @return the attachment's display name. */

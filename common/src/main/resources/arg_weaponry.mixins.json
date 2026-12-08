@@ -26,6 +26,7 @@
     "client.LocalPlayerSprintAimMixin",
     "client.MinecraftAttackMixin",
     "client.GuiGraphicsExtractorMixin",
+    "client.AttachmentGlyphRenderStateMixin",
     "client.GlyphRenderStateMixin",
     "client.GlyphStitcherMixin",
     "client.ModelManagerMixin",

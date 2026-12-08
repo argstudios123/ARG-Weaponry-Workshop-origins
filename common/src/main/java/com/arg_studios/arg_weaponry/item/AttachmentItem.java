@@ -22,9 +22,9 @@ import net.minecraft.world.item.ItemStack;
  * attachment name, humanised - never a raw key, and never a crash when the translation is missing.</p>
  *
  * <h2>Installing</h2>
- * <p>The item is a real registry entry and the GUI's authority is unchanged: installing still happens through the
- * server-authoritative slot-and-id request, and the item is <em>not</em> consumed. See the implementation report for why that
- * is the chosen interaction today.</p>
+ * <p>The item is a real registry entry. Installing happens through a server-authoritative slot-and-id request: the
+ * server consumes exactly one of this item (unless the player is in creative), stores that stack - components
+ * included - on the weapon, and returns it when the attachment is removed.</p>
  */
 public class AttachmentItem extends Item {
 

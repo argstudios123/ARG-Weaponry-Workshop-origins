@@ -339,6 +339,7 @@ public final class WeaponRenderer {
         // decisions have to be reportable again.
         WeaponItemModels.clearLog();
         WeaponStaticItemModel.clearLog();
+        com.arg_studios.arg_weaponry.client.model.AttachmentItemModels.invalidate();
         AmmunitionDisplayCache.instance().clear();
         // The weapon HUD reads its documents, textures and fonts from the same packs, so a reload has to re-read them too.
         com.arg_studios.arg_weaponry.client.hud.WeaponHudRenderer.invalidate();

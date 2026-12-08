@@ -69,6 +69,8 @@ public final class WeaponClientTick {
         WeaponFireKey.handleReleased();
         // Development-only: inert unless -Darg_weaponry.grip_verify=true.
         com.arg_studios.arg_weaponry.client.dev.GripVerifyHarness.tick(minecraft);
+        // Development-only: inert unless -Darg_weaponry.attachment_capture=<directory>.
+        com.arg_studios.arg_weaponry.client.dev.AttachmentUiCaptureHarness.tick(minecraft);
     }
 
 

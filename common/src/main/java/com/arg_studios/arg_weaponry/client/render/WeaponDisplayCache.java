@@ -5,6 +5,7 @@ import com.arg_studios.arg_weaponry.client.display.WeaponDisplayLoader;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.pack.ContentPackResources;
+import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 
 import java.util.HashMap;
@@ -49,11 +50,25 @@ public final class WeaponDisplayCache {
      * @return the configuration, or {@code null} when it is missing or unusable
      */
     public synchronized Optional<WeaponDisplay> get(ContentPack pack, WeaponDefinition definition) {
-        if (pack == null || definition == null || definition.display() == null) {
+        if (pack == null || definition == null) {
+            return Optional.empty();
+        }
+        return get(pack, definition.display());
+    }
+
+    /**
+     * Returns a display document by its resource id, parsing it on first use.
+     *
+     * @param pack      the owning content pack
+     * @param displayId the display resource, for example an attachment's {@code display} reference
+     * @return the configuration, or empty when it is missing or unusable
+     */
+    public synchronized Optional<WeaponDisplay> get(ContentPack pack, ResourceId displayId) {
+        if (pack == null || displayId == null) {
             return Optional.empty();
         }
 
-        String key = pack.id() + "|" + definition.display().asString();
+        String key = pack.id() + "|" + displayId.asString();
         Entry entry = entries.get(key);
         if (entry == ABSENT) {
             return Optional.empty();
@@ -62,19 +77,17 @@ public final class WeaponDisplayCache {
             return Optional.ofNullable(entry.display);
         }
 
-        Optional<ContentPackResources.Resolved> resolved = ContentPackResources.find(pack, definition.display(),
+        Optional<ContentPackResources.Resolved> resolved = ContentPackResources.find(pack, displayId,
                 WeaponDisplayLoader.DISPLAY_DIRECTORY, ContentPackResources.JSON_SUFFIXES);
         ValidationReport report = new ValidationReport();
         if (resolved.isEmpty()) {
-            // The loader owns the display diagnostics, so let it report the missing resource before the miss is
-            // remembered; that keeps the explanation available exactly once instead of on every frame.
-            WeaponDisplayLoader.load(pack, definition, report);
+            WeaponDisplayLoader.load(pack, displayId, displayId.asString(), report);
             report.logAll();
             entries.put(key, ABSENT);
             return Optional.empty();
         }
 
-        WeaponDisplay display = WeaponDisplayLoader.load(pack, definition, report).orElse(null);
+        WeaponDisplay display = WeaponDisplayLoader.load(pack, displayId, displayId.asString(), report).orElse(null);
         report.logAll();
         entries.put(key, new Entry(resolved.get(), display));
         return Optional.ofNullable(display);

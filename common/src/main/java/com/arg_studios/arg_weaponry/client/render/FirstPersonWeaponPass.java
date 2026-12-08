@@ -61,6 +61,10 @@ public final class FirstPersonWeaponPass {
         if (RecoilPreviewRenderer.render(playerState, cameraState, collector)) {
             return;
         }
+        if (com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor.instance().isActive()) {
+            // The display editor owns the screen: the first-person held item would sit on top of the preview.
+            return;
+        }
         // The hand selection is what keeps F1, the "hide hand" paths and the off-hand swap behaving the
         // way vanilla does; without it there would be no statement about which hands to draw at all.
         FirstPersonHandsAndItemsRenderState.HandRenderSelection selection = hands.handRenderSelection;

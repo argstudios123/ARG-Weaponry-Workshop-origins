@@ -1,6 +1,7 @@
 {
   "model" : "arg_pack:attachments/underbarrel/skeleton_grip",
   "texture" : "arg_pack:attachments/underbarrel/skeleton_grip",
+  "slot": "arg_pack:gui/attachments/slots/skeleton_grip",
   "display_views": {
     "thirdperson_righthand": {
       "translation": [
