@@ -43,6 +43,7 @@ public final class DisplayEditorScreen extends Screen {
     private boolean draggingScroll;
     private boolean presetsOpen;
     private String tooltip = "";
+    private DisplayEditor.ExportOutcome exportDialog;
 
     private static final String[] TOOLBAR_TIPS = {"Copy", "Paste", "Create Preset", "Presets"};
     private static final Identifier[] TOOLBAR_ICONS = {
@@ -195,7 +196,50 @@ public final class DisplayEditorScreen extends Screen {
         }
 
         drawPreview(graphics, mouseX, mouseY);
+        if (exportDialog != null) {
+            drawExportDialog(graphics, mouseX, mouseY);
+        }
         super.extractRenderState(graphics, mouseX, mouseY, a);
+    }
+
+    private Rect exportDialogRect() {
+        int dialogW = 300;
+        int dialogH = 92;
+        return new Rect((width - dialogW) / 2, (height - dialogH) / 2, dialogW, dialogH);
+    }
+
+    private Rect exportOkButton() {
+        Rect dialog = exportDialogRect();
+        boolean folder = exportDialog != null && exportDialog.success() && exportDialog.file() != null;
+        int buttonW = folder ? 90 : 80;
+        int x = folder ? dialog.x() + dialog.width() - 16 - buttonW : dialog.centreX() - buttonW / 2;
+        return new Rect(x, dialog.bottom() - 26, buttonW, 18);
+    }
+
+    private Rect exportFolderButton() {
+        Rect dialog = exportDialogRect();
+        return new Rect(dialog.x() + 16, dialog.bottom() - 26, 100, 18);
+    }
+
+    private void drawExportDialog(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        Rect dialog = exportDialogRect();
+        DisplayEditorTheme.fill(graphics, new Rect(0, 0, width, height), 0x88000000);
+        DisplayEditorTheme.fill(graphics, dialog, DisplayEditorTheme.PANEL);
+        graphics.fill(dialog.x(), dialog.y(), dialog.x() + 2, dialog.bottom(), DisplayEditorTheme.ACCENT);
+        int colour = exportDialog.success() ? DisplayEditorTheme.SUCCESS : DisplayEditorTheme.WARNING;
+        graphics.text(font, exportDialog.title(), dialog.x() + 12, dialog.y() + 10, colour, false);
+        int y = dialog.y() + 26;
+        for (String line : exportDialog.body().split("\n")) {
+            graphics.text(font, DisplayEditorTheme.trim(font, line, dialog.width() - 24), dialog.x() + 12, y,
+                    DisplayEditorTheme.TEXT, false);
+            y += 12;
+        }
+        if (exportDialog.success() && exportDialog.file() != null) {
+            drawButton(graphics, exportFolderButton(), "Open folder", false,
+                    contains(exportFolderButton(), mouseX, mouseY), pressedAction == 41, true);
+        }
+        drawButton(graphics, exportOkButton(), "OK", false, contains(exportOkButton(), mouseX, mouseY),
+                pressedAction == 40, true);
     }
 
     private void drawHeader(GuiGraphicsExtractor graphics) {
@@ -347,17 +391,39 @@ public final class DisplayEditorScreen extends Screen {
         ((GuiGraphicsExtractorAccess) graphics).argWeaponry$guiRenderState()
                 .addPicturesInPictureState(new DisplayPreviewState(preview.x() + 1, preview.right() - 1,
                         preview.y() + 1, preview.bottom() - 18, 20.0F, previewCamera.yaw(), previewCamera.pitch(),
-                        previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(), null));
-        drawButton(graphics, layout.resetView(), "Reset view", false,
-                contains(layout.resetView(), mouseX, mouseY), pressedAction == 5, true);
-        DisplayEditorTheme.centered(graphics, font, "LMB pan  ·  RMB orbit  ·  wheel zoom", layout.hint(),
-                DisplayEditorTheme.TEXT_FAINT);
+                        previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(),
+                        previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
+                        previewCamera.firstPerson(), null));
+        if (!previewCamera.firstPerson()) {
+            drawButton(graphics, layout.resetView(), "Reset view", false,
+                    contains(layout.resetView(), mouseX, mouseY), pressedAction == 5, true);
+            DisplayEditorTheme.centered(graphics, font, "LMB pan  ·  RMB orbit  ·  wheel zoom", layout.hint(),
+                    DisplayEditorTheme.TEXT_FAINT);
+        } else {
+            DisplayEditorTheme.centered(graphics, font, "First-person camera (orbit locked)", layout.hint(),
+                    DisplayEditorTheme.TEXT_FAINT);
+        }
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mouseX = (int) event.x();
         int mouseY = (int) event.y();
+        if (exportDialog != null) {
+            if (AttachmentMouseInput.isPrimary(event.button()) && contains(exportOkButton(), mouseX, mouseY)) {
+                pressedAction = 40;
+                exportDialog = null;
+                return true;
+            }
+            if (exportDialog.success() && exportDialog.file() != null
+                    && AttachmentMouseInput.isPrimary(event.button())
+                    && contains(exportFolderButton(), mouseX, mouseY)) {
+                pressedAction = 41;
+                openExportFolder(exportDialog.file());
+                return true;
+            }
+            return true;
+        }
         if (layout.maxScroll() > 0 && contains(layout.scrollbar(), mouseX, mouseY)
                 && AttachmentMouseInput.isPrimary(event.button())) {
             draggingScroll = true;
@@ -423,7 +489,7 @@ public final class DisplayEditorScreen extends Screen {
         }
         if (editor.hasSubject() && hitScrolled(layout.exportJson(), mouseX, mouseY)) {
             pressedAction = 3;
-            editor.exportSelected();
+            exportDialog = editor.exportOutcome();
             return true;
         }
         if (hitScrolled(layout.done(), mouseX, mouseY)) {
@@ -454,9 +520,12 @@ public final class DisplayEditorScreen extends Screen {
             double movementY = event.y() - previewDragY;
             previewDragX = event.x();
             previewDragY = event.y();
+            if (previewCamera.firstPerson()) {
+                return true;
+            }
             if (previewDragButton == AttachmentMouseInput.PRIMARY_BUTTON) {
                 previewCamera.pan(movementX, movementY, minecraft.getWindow().getGuiScale());
-            } else if (editor.context() == null || !editor.context().startsWith("firstperson")) {
+            } else {
                 previewCamera.orbit(movementX, movementY);
             }
             return true;
@@ -653,5 +722,20 @@ public final class DisplayEditorScreen extends Screen {
 
     private static float clamp(float value, float minimum, float maximum) {
         return Math.max(minimum, Math.min(maximum, value));
+    }
+
+    private static void openExportFolder(java.nio.file.Path file) {
+        if (file == null) {
+            return;
+        }
+        java.nio.file.Path folder = java.nio.file.Files.isDirectory(file) ? file : file.getParent();
+        if (folder == null) {
+            return;
+        }
+        try {
+            java.awt.Desktop.getDesktop().open(folder.toFile());
+        } catch (Exception ignored) {
+            // The path is still shown in the dialog.
+        }
     }
 }

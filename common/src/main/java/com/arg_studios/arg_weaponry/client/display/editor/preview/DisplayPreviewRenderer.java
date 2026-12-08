@@ -83,15 +83,11 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     protected void renderToTexture(DisplayPreviewState state, PoseStack poseStack, SubmitNodeCollector collector) {
         // The PIP base already flipped Z; this yields +Y up and +Z toward the viewer, like the GUI item atlas.
         poseStack.scale(1.0F, -1.0F, -1.0F);
-        // Interactive preview camera: orbit around the scene origin, zoom, then pan in the view plane.
-        // These are scene-space values produced by DisplayPreviewCamera, not the world camera.
         poseStack.pushPose();
-        boolean firstPerson = isFirstPerson(DisplayEditor.instance().context());
-        if (!firstPerson) {
-            poseStack.translate(state.panX(), -state.panY(), 0.0F);
-            poseStack.scale(state.zoom(), state.zoom(), state.zoom());
-            poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(state.pitch())));
-            poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(-state.yaw())));
+        if (state.firstPerson()) {
+            applyFirstPersonCamera(poseStack, state);
+        } else {
+            applyOrbitCamera(poseStack, state);
         }
         try {
             submitScene(poseStack, collector);
@@ -102,6 +98,30 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         } finally {
             poseStack.popPose();
         }
+    }
+
+    /**
+     * Blockbench {@code loadFirstRight}: camera at (0, 24, 32.4) looking at (0, 24, 0) in 16-unit space,
+     * 70° first-person FOV. Orbit is not applied.
+     */
+    private static void applyFirstPersonCamera(PoseStack poseStack, DisplayPreviewState state) {
+        int height = Math.max(1, state.y1() - state.y0());
+        float halfFov = (float) Math.tan(Math.toRadians(35.0));
+        float scale = (height / 2.0F) / Math.max(0.1F, halfFov);
+        poseStack.scale(scale, scale, scale);
+        poseStack.translate(0.0F, -DisplayPreviewCamera.FIRST_PERSON.atY(), -DisplayPreviewCamera.FIRST_PERSON.fromZ());
+    }
+
+    /**
+     * Blockbench orbit: yaw around world up, pitch clamped, look-at from the slot preset.
+     */
+    private static void applyOrbitCamera(PoseStack poseStack, DisplayPreviewState state) {
+        poseStack.translate(state.panX(), -state.panY(), 0.0F);
+        float scale = state.zoom() * 1.35F;
+        poseStack.scale(scale, scale, scale);
+        poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(state.pitch())));
+        poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(-state.yaw())));
+        poseStack.translate(-state.atX(), -state.atY(), -state.atZ());
     }
 
     private void submitScene(PoseStack poseStack, SubmitNodeCollector collector) {

@@ -63,5 +63,8 @@ class DisplayEditorIsolationTest {
         assertEquals(0.56F, DisplayPreviewArms.HAND_X, 0.0F);
         assertEquals(-0.52F, DisplayPreviewArms.HAND_Y, 0.0F);
         assertEquals(-0.72F, DisplayPreviewArms.HAND_Z, 0.0F);
+        assertEquals(0.64F, DisplayPreviewArms.ARM_X, 0.0F);
+        assertEquals(-0.6F, DisplayPreviewArms.ARM_Y, 0.0F);
+        assertEquals(-0.72F, DisplayPreviewArms.ARM_Z, 0.0F);
     }
 }

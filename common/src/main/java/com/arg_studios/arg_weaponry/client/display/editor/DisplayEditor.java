@@ -456,24 +456,51 @@ public final class DisplayEditor {
     }
 
     /**
+     * The outcome of one Export JSON click.
+     *
+     * @param success whether the file was written
+     * @param file    the written file, or {@code null}
+     * @param title   dialog title
+     * @param body    dialog body lines
+     */
+    public record ExportOutcome(boolean success, Path file, String title, String body) {
+    }
+
+    /**
      * Writes the edited document and copies it to the clipboard.
      *
      * @return {@code true} when the file was written
      */
     public boolean exportSelected() {
+        return exportOutcome().success();
+    }
+
+    /**
+     * Writes the edited document and returns a dialog description.
+     *
+     * @return the outcome
+     */
+    public ExportOutcome exportOutcome() {
         if (!hasSubject()) {
             status = "Export disabled: hold a supported ARG item";
-            return false;
+            return new ExportOutcome(false, null, "Export failed", status);
         }
-        String written = DisplayDataExporter.write(Services.GAME_DIRECTORY.getGameDirectory(),
-                identifier, values.document(kind));
+        Path game = Services.GAME_DIRECTORY.getGameDirectory();
+        if (game == null) {
+            status = "Export failed (see log)";
+            return new ExportOutcome(false, null, "Export failed", "The game directory is unknown.");
+        }
+        Path file = DisplayDataExporter.pathFor(game, identifier);
+        String written = DisplayDataExporter.write(game, identifier, values.document(kind));
         if (written == null) {
             status = "Export failed (see log)";
-            return false;
+            return new ExportOutcome(false, file, "Export failed",
+                    "Could not write " + (file == null ? "the display file" : file.toAbsolutePath()));
         }
         Minecraft.getInstance().keyboardHandler.setClipboard(written);
         status = "Exported " + exportPathLabel() + " (also copied to clipboard)";
-        return true;
+        String path = file == null ? exportPathLabel() : file.toAbsolutePath().toString();
+        return new ExportOutcome(true, file, "Display JSON exported", displayName() + "\n" + path);
     }
 
     /**
