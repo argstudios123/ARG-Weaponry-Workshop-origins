@@ -85,11 +85,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         // The PIP base already flipped Z; this yields +Y up and +Z toward the viewer, like the GUI item atlas.
         poseStack.scale(1.0F, -1.0F, -1.0F);
         poseStack.pushPose();
-        if (state.firstPerson()) {
-            applyFirstPersonCamera(poseStack, state);
-        } else {
-            applyOrbitCamera(poseStack, state);
-        }
+        poseStack.mulPose(DisplayPreviewProjection.viewMatrix(cameraOf(state)));
         try {
             submitScene(poseStack, collector);
         } catch (RuntimeException exception) {
@@ -101,34 +97,16 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         }
     }
 
-    /**
-     * First-person PIP camera: the eye stays at the origin (PIP already looks there). Translating by
-     * Blockbench's 2-block camera offset after a 70° pixel scale pushed the arm behind the near plane
-     * and left a black panel. The arm and item are placed in camera space by {@link DisplayPreviewArms}.
-     */
-    private static void applyFirstPersonCamera(PoseStack poseStack, DisplayPreviewState state) {
-        int height = Math.max(1, state.y1() - state.y0());
-        float halfFov = (float) Math.tan(Math.toRadians(35.0));
-        float scale = ((height / 2.0F) / Math.max(0.1F, halfFov)) * Math.max(0.15F, state.zoom());
-        poseStack.scale(scale, scale, scale);
-    }
-
-    /**
-     * Blockbench orbit: yaw around world up, pitch clamped, look-at from the slot preset.
-     */
-    private static void applyOrbitCamera(PoseStack poseStack, DisplayPreviewState state) {
-        poseStack.translate(state.panX(), -state.panY(), 0.0F);
-        float scale = state.zoom() * 1.35F;
-        poseStack.scale(scale, scale, scale);
-        poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(state.pitch())));
-        poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(-state.yaw())));
-        poseStack.translate(-state.atX(), -state.atY(), -state.atZ());
+    private static DisplayPreviewProjection.Camera cameraOf(DisplayPreviewState state) {
+        return new DisplayPreviewProjection.Camera(state.panX(), state.panY(), state.zoom(), state.yaw(),
+                state.pitch(), state.atX(), state.atY(), state.atZ(), state.firstPerson(),
+                Math.max(1, state.x1() - state.x0()), Math.max(1, state.y1() - state.y0()));
     }
 
     private void submitScene(PoseStack poseStack, SubmitNodeCollector collector) {
         DisplayEditor editor = DisplayEditor.instance();
         String context = editor.context();
-        if (!"gui".equals(context) && !isFirstPerson(context)) {
+        if (!"gui".equals(context) && !isFirstPerson(context) && !"ground".equals(context)) {
             submitGridAndAxes(poseStack, collector);
         }
         if (isThirdPerson(context)) {
@@ -174,16 +152,14 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                 new Matrix4f().translate(0.0F, 0.0F, -0.12F).scale(1.05F, 1.05F, 0.06F));
         submitBlock(Items.OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
                 new Matrix4f().translate(0.0F, 0.0F, -0.08F).scale(0.86F, 0.86F, 0.04F));
-        submitSubject(poseStack, collector, editor, "gui",
-                new Matrix4f().translate(0.0F, 0.0F, 0.06F).scale(0.72F, 0.72F, 0.72F));
+        submitSubject(poseStack, collector, editor, "gui", DisplayPreviewProjection.itemAnchor("gui"));
     }
 
     /** Player-head reference for the head context. */
     private void submitHead(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
         submitBlock(Items.PLAYER_HEAD, ItemDisplayContext.NONE, poseStack, collector,
                 new Matrix4f().translate(0.0F, -0.15F, 0.0F).scale(1.1F, 1.1F, 1.1F));
-        submitSubject(poseStack, collector, editor, "head",
-                new Matrix4f().translate(0.0F, 0.35F, 0.0F).scale(0.55F, 0.55F, 0.55F));
+        submitSubject(poseStack, collector, editor, "head", DisplayPreviewProjection.itemAnchor("head"));
     }
 
     /**
@@ -200,14 +176,10 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
 
     // --- contexts ---
 
-    /** Ground reference: four blocks under the weapon. */
+    /** Ground reference: one block, item on the top face (Blockbench's ground display area). */
     private void submitGround(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
-        for (int x = 0; x < 2; x++) {
-            for (int z = 0; z < 2; z++) {
-                submitBlock(Items.STONE, poseStack, collector, x - 0.5F, -0.5F, z - 0.5F);
-            }
-        }
-        submitSubject(poseStack, collector, editor, "ground", new Matrix4f().translate(0.0F, 0.05F, 0.0F));
+        submitBlock(Items.STONE, poseStack, collector, 0.0F, -0.5F, 0.0F);
+        submitSubject(poseStack, collector, editor, "ground", DisplayPreviewProjection.itemAnchor("ground"));
     }
 
     /** Fixed reference: a vanilla item-frame-style border and backing around the weapon. */
@@ -224,8 +196,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                 new Matrix4f().translate(-0.44F, 0.0F, -0.01F).scale(0.1F, 0.9F, 0.1F));
         submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
                 new Matrix4f().translate(0.44F, 0.0F, -0.01F).scale(0.1F, 0.9F, 0.1F));
-        submitSubject(poseStack, collector, editor, "fixed",
-                new Matrix4f().translate(0.0F, 0.0F, 0.08F).scale(0.5F, 0.5F, 0.5F));
+        submitSubject(poseStack, collector, editor, "fixed", DisplayPreviewProjection.itemAnchor("fixed"));
     }
 
     /** Shelf reference: a front-facing oak shelf with the weapon resting in front of its back panel. */
@@ -234,8 +205,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                 new Matrix4f().translate(0.0F, 0.15F, -1.0F).rotateY((float) Math.PI).scale(0.8F, 0.8F, 0.8F));
         // Keep the weapon in front of the shelf's back panel and above its lower lip. The shelf is
         // deliberately behind the authored transform so it cannot occlude the weapon.
-        submitSubject(poseStack, collector, editor, "on_shelf",
-                new Matrix4f().translate(0.0F, 0.05F, 0.8F).scale(0.75F, 0.75F, 0.75F));
+        submitSubject(poseStack, collector, editor, "on_shelf", DisplayPreviewProjection.itemAnchor("on_shelf"));
     }
 
     // --- the real player mannequin ---
@@ -281,12 +251,6 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         poseHoldingArms(avatar, head, leftHand);
         if (head) {
             fillSubject(avatar.headItem, editor, context, false);
-        } else if (leftHand) {
-            avatar.leftHandItemStack = editor.stack().copy();
-            fillSubject(avatar.leftHandItemState, editor, context, true);
-        } else {
-            avatar.rightHandItemStack = editor.stack().copy();
-            fillSubject(avatar.rightHandItemState, editor, context, false);
         }
 
         poseStack.pushPose();
@@ -295,6 +259,9 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         poseStack.scale(1.6F, 1.6F, 1.6F);
         render(renderer, avatar, poseStack, collector);
         poseStack.popPose();
+        if (!head) {
+            submitSubject(poseStack, collector, editor, context, DisplayPreviewProjection.itemAnchor(context));
+        }
     }
 
     /**

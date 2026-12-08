@@ -96,6 +96,31 @@ public final class DisplayPreviewGizmo {
     }
 
     /**
+     * @param mx     mouse X
+     * @param my     mouse Y
+     * @param rings  projected ring polylines for X,Y,Z
+     * @return the nearest ring within {@link #HIT}, or {@code null}
+     */
+    public static Axis hitRing(float mx, float my, float[][][] rings) {
+        Axis best = null;
+        float bestDist = HIT;
+        Axis[] order = Axis.values();
+        for (int i = 0; i < order.length; i++) {
+            float[][] ring = rings[i];
+            for (int p = 0; p < ring.length; p++) {
+                float[] a = ring[p];
+                float[] b = ring[(p + 1) % ring.length];
+                float dist = distanceToSegment(mx, my, a[0], a[1], b[0], b[1]);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = order[i];
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
      * Move drag: mouse delta projected onto the screen axis, in display-view units.
      *
      * @param dx         mouse delta X

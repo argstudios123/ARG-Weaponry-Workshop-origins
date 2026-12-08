@@ -5,6 +5,7 @@ import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentMouseInput;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.Rect;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewCamera;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewGizmo;
+import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewProjection;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewState;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.GuiGraphicsExtractorAccess;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -49,6 +50,8 @@ public final class DisplayEditorScreen extends Screen {
     private Path confirmPackExport;
     private DisplayPreviewGizmo.Mode gizmoMode = DisplayPreviewGizmo.Mode.MOVE;
     private DisplayPreviewGizmo.Axis gizmoAxis;
+    private DisplayPreviewGizmo.Axis gizmoHover;
+    private DisplayPreviewProjection.Projected gizmoProjected;
     private double gizmoLastX;
     private double gizmoLastY;
 
@@ -420,6 +423,8 @@ public final class DisplayEditorScreen extends Screen {
                         previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(),
                         previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
                         previewCamera.firstPerson(), null));
+        gizmoProjected = projectGizmo();
+        gizmoHover = hitGizmo(mouseX, mouseY);
         drawGizmoTools(graphics, mouseX, mouseY);
         drawGizmo(graphics);
         if (previewCamera.firstPerson()) {
@@ -446,26 +451,39 @@ public final class DisplayEditorScreen extends Screen {
         return new Rect(move.right() + 4, move.y(), 18, 18);
     }
 
-    private int gizmoOriginX() {
+    private DisplayPreviewProjection.Projected projectGizmo() {
         Rect preview = layout.preview();
-        return previewCamera.firstPerson() ? preview.x() + preview.width() * 3 / 4 : preview.centreX();
+        DisplayPreviewProjection.Camera camera = new DisplayPreviewProjection.Camera(
+                previewCamera.panX(), previewCamera.panY(), previewCamera.zoom(), previewCamera.yaw(),
+                previewCamera.pitch(), previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
+                previewCamera.firstPerson(), preview.width(), preview.height());
+        return DisplayPreviewProjection.project(camera,
+                DisplayPreviewProjection.itemMatrix(editor.context(), editor.liveTransform(editor.context())),
+                preview.x(), preview.y());
+    }
+
+    private int gizmoOriginX() {
+        return gizmoProjected == null ? layout.preview().centreX() : Math.round(gizmoProjected.x());
     }
 
     private int gizmoOriginY() {
         Rect preview = layout.preview();
-        return previewCamera.firstPerson() ? preview.y() + preview.height() * 2 / 3
-                : preview.y() + preview.height() / 2;
+        return gizmoProjected == null ? preview.y() + preview.height() / 2 : Math.round(gizmoProjected.y());
     }
 
     private float[][] gizmoAxes() {
-        return new float[][] {
-                DisplayPreviewGizmo.screenAxis(previewCamera.yaw(), previewCamera.pitch(), DisplayPreviewGizmo.Axis.X,
-                        previewCamera.firstPerson()),
-                DisplayPreviewGizmo.screenAxis(previewCamera.yaw(), previewCamera.pitch(), DisplayPreviewGizmo.Axis.Y,
-                        previewCamera.firstPerson()),
-                DisplayPreviewGizmo.screenAxis(previewCamera.yaw(), previewCamera.pitch(), DisplayPreviewGizmo.Axis.Z,
-                        previewCamera.firstPerson())
-        };
+        return gizmoProjected == null ? new float[][] {{42, 0}, {0, -42}, {0, 0}} : gizmoProjected.axes();
+    }
+
+    private DisplayPreviewGizmo.Axis hitGizmo(int mouseX, int mouseY) {
+        if (gizmoProjected == null) {
+            return null;
+        }
+        if (gizmoMode == DisplayPreviewGizmo.Mode.ROTATE) {
+            return DisplayPreviewGizmo.hitRing(mouseX, mouseY, gizmoProjected.rings());
+        }
+        return DisplayPreviewGizmo.hit(mouseX, mouseY, gizmoProjected.x(), gizmoProjected.y(),
+                gizmoProjected.axes());
     }
 
     private void drawGizmoTools(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
@@ -481,22 +499,50 @@ public final class DisplayEditorScreen extends Screen {
     }
 
     private void drawGizmo(GuiGraphicsExtractor graphics) {
-        int ox = gizmoOriginX();
-        int oy = gizmoOriginY();
-        float[][] axes = gizmoAxes();
+        if (gizmoProjected == null) {
+            return;
+        }
+        int ox = Math.round(gizmoProjected.x());
+        int oy = Math.round(gizmoProjected.y());
         int[] colours = {0xFFE04040, 0xFF40E040, 0xFF4080FF};
-        for (int i = 0; i < 3; i++) {
-            int x1 = ox + Math.round(axes[i][0]);
-            int y1 = oy + Math.round(axes[i][1]);
-            int colour = gizmoAxis != null && gizmoAxis.ordinal() == i ? 0xFFFFFFFF : colours[i];
-            drawLine(graphics, ox, oy, x1, y1, colour);
-            if (gizmoMode == DisplayPreviewGizmo.Mode.MOVE) {
-                graphics.fill(x1 - 2, y1 - 2, x1 + 3, y1 + 3, colour);
-            } else {
-                graphics.fill(x1 - 3, y1 - 1, x1 + 4, y1 + 2, colour);
+        DisplayPreviewGizmo.Axis active = gizmoAxis != null ? gizmoAxis : gizmoHover;
+        if (gizmoMode == DisplayPreviewGizmo.Mode.ROTATE) {
+            for (int i = 0; i < 3; i++) {
+                int colour = active != null && active.ordinal() == i ? 0xFFFFFFFF : colours[i];
+                float[][] ring = gizmoProjected.rings()[i];
+                for (int p = 0; p < ring.length; p++) {
+                    float[] a = ring[p];
+                    float[] b = ring[(p + 1) % ring.length];
+                    drawLine(graphics, Math.round(a[0]), Math.round(a[1]), Math.round(b[0]), Math.round(b[1]), colour);
+                }
+            }
+        } else {
+            float[][] axes = gizmoProjected.axes();
+            for (int i = 0; i < 3; i++) {
+                int x1 = ox + Math.round(axes[i][0]);
+                int y1 = oy + Math.round(axes[i][1]);
+                int colour = active != null && active.ordinal() == i ? 0xFFFFFFFF : colours[i];
+                drawLine(graphics, ox, oy, x1, y1, colour);
+                drawCone(graphics, ox, oy, x1, y1, colour);
             }
         }
         graphics.fill(ox - 2, oy - 2, ox + 3, oy + 3, 0xFFFFFFFF);
+    }
+
+    private static void drawCone(GuiGraphicsExtractor graphics, int ox, int oy, int x1, int y1, int colour) {
+        float dx = x1 - ox;
+        float dy = y1 - oy;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len < 1.0F) {
+            return;
+        }
+        float px = -dy / len * 4.0F;
+        float py = dx / len * 4.0F;
+        float bx = x1 - dx / len * 8.0F;
+        float by = y1 - dy / len * 8.0F;
+        drawLine(graphics, x1, y1, Math.round(bx + px), Math.round(by + py), colour);
+        drawLine(graphics, x1, y1, Math.round(bx - px), Math.round(by - py), colour);
+        drawLine(graphics, Math.round(bx + px), Math.round(by + py), Math.round(bx - px), Math.round(by - py), colour);
     }
 
     private static void drawLine(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1, int colour) {
@@ -566,8 +612,7 @@ public final class DisplayEditorScreen extends Screen {
                 return true;
             }
             if (AttachmentMouseInput.isPrimary(event.button()) && editor.hasSubject()) {
-                DisplayPreviewGizmo.Axis hit = DisplayPreviewGizmo.hit(mouseX, mouseY, gizmoOriginX(), gizmoOriginY(),
-                        gizmoAxes());
+                DisplayPreviewGizmo.Axis hit = hitGizmo(mouseX, mouseY);
                 if (hit != null) {
                     gizmoAxis = hit;
                     gizmoLastX = event.x();
