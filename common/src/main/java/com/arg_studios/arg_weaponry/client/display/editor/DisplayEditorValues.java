@@ -27,12 +27,22 @@ import java.util.Map;
 public final class DisplayEditorValues {
 
     /**
-     * The editable display contexts, in the order the editor shows them.
+     * Contexts a weapon may edit and export: world and third-person only.
      *
-     * <p>First-person and GUI sit with the world contexts so a pack can author every vanilla
-     * {@code ItemDisplayContext} the display files already accept.</p>
+     * <p>Weapons never author first-person or GUI keys. Those stay on attachments and ammo.</p>
      */
-    public static final List<String> CONTEXTS = List.of(
+    public static final List<String> WEAPON_CONTEXTS = List.of(
+            "thirdperson_righthand",
+            "thirdperson_lefthand",
+            "ground",
+            "fixed",
+            "head",
+            "on_shelf");
+
+    /**
+     * Contexts an attachment or ammo item may edit and export, including first-person and GUI.
+     */
+    public static final List<String> ITEM_CONTEXTS = List.of(
             "firstperson_righthand",
             "firstperson_lefthand",
             "thirdperson_righthand",
@@ -44,6 +54,11 @@ public final class DisplayEditorValues {
             "on_shelf");
 
     /**
+     * The full chip set (attachments and ammo). Weapon chips are {@link #WEAPON_CONTEXTS}.
+     */
+    public static final List<String> CONTEXTS = ITEM_CONTEXTS;
+
+    /**
      * Contexts that are stored in the document but have no chip of their own.
      *
      * <p>Empty: every context the files support is editable. Kept as a named list so older tests and
@@ -51,8 +66,16 @@ public final class DisplayEditorValues {
      */
     public static final List<String> STORED_CONTEXTS = List.of();
 
-    /** Every context stored in the display document, in a stable export order. */
-    public static final List<String> ALL_CONTEXTS = CONTEXTS;
+    /** Every context stored in the in-memory editor, in a stable order. */
+    public static final List<String> ALL_CONTEXTS = ITEM_CONTEXTS;
+
+    /**
+     * @param kind the held item kind, may be {@code null}
+     * @return the contexts that kind may edit and export
+     */
+    public static List<String> contextsFor(DisplayEditorKind kind) {
+        return kind == null ? ITEM_CONTEXTS : kind.contexts();
+    }
 
     /** Number of editable numbers per context: three vectors of three. */
     public static final int FIELD_COUNT = 9;
@@ -228,26 +251,48 @@ public final class DisplayEditorValues {
     }
 
     /**
-     * Builds the exported {@code display_views} document.
+     * Builds the exported {@code display_views} document for every stored context.
      *
      * @return the document, with only non-neutral properties and only contexts that declare at least one
      */
     public JsonObject document() {
+        return document(ALL_CONTEXTS);
+    }
+
+    /**
+     * Builds the exported {@code display_views} document for one item kind.
+     *
+     * <p>A weapon export never writes {@code firstperson_*} or {@code gui}, even when those values are
+     * sitting in memory from an imported file.</p>
+     *
+     * @param kind the item kind, may be {@code null} to export every stored context
+     * @return the document
+     */
+    public JsonObject document(DisplayEditorKind kind) {
+        return document(contextsFor(kind));
+    }
+
+    private JsonObject document(List<String> contexts) {
         JsonObject views = new JsonObject();
-        for (String context : ALL_CONTEXTS) {
-            float[] v = values.get(context);
-            JsonObject entry = new JsonObject();
-            if (nonNeutral(v, TRANSLATION, 0.0F)) {
-                entry.add("translation", array(v, TRANSLATION));
-            }
-            if (nonNeutral(v, ROTATION, 0.0F)) {
-                entry.add("rotation", array(v, ROTATION));
-            }
-            if (nonNeutral(v, SCALE, 1.0F)) {
-                entry.add("scale", array(v, SCALE));
-            }
-            if (!entry.isEmpty()) {
-                views.add(context, entry);
+        if (contexts != null) {
+            for (String context : contexts) {
+                float[] v = values.get(context);
+                if (v == null) {
+                    continue;
+                }
+                JsonObject entry = new JsonObject();
+                if (nonNeutral(v, TRANSLATION, 0.0F)) {
+                    entry.add("translation", array(v, TRANSLATION));
+                }
+                if (nonNeutral(v, ROTATION, 0.0F)) {
+                    entry.add("rotation", array(v, ROTATION));
+                }
+                if (nonNeutral(v, SCALE, 1.0F)) {
+                    entry.add("scale", array(v, SCALE));
+                }
+                if (!entry.isEmpty()) {
+                    views.add(context, entry);
+                }
             }
         }
         JsonObject root = new JsonObject();

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -127,14 +128,46 @@ class DisplayEditorValuesTest {
     @Test
     void guiAndFirstPersonAreEditableAndRoundTrip() {
         DisplayEditorValues values = new DisplayEditorValues();
-        assertTrue(DisplayEditorValues.CONTEXTS.contains("gui"));
-        assertTrue(DisplayEditorValues.CONTEXTS.contains("firstperson_righthand"));
-        assertTrue(DisplayEditorValues.CONTEXTS.contains("firstperson_lefthand"));
+        assertTrue(DisplayEditorValues.ITEM_CONTEXTS.contains("gui"));
+        assertTrue(DisplayEditorValues.ITEM_CONTEXTS.contains("firstperson_righthand"));
+        assertTrue(DisplayEditorValues.ITEM_CONTEXTS.contains("firstperson_lefthand"));
         assertTrue(values.loadJson(EXAMPLE));
         assertEquals(-71.25F, values.get("gui", DisplayEditorValues.ROTATION + 1), 1.0E-6F);
         assertTrue(values.document().getAsJsonObject("display_views").has("gui"));
         values.set("firstperson_righthand", DisplayEditorValues.TRANSLATION + 1, 1.5F);
         assertTrue(values.document().getAsJsonObject("display_views").has("firstperson_righthand"));
+    }
+
+    @Test
+    void aWeaponExportOmitsFirstPersonAndGui() {
+        DisplayEditorValues values = new DisplayEditorValues();
+        values.set("firstperson_righthand", DisplayEditorValues.TRANSLATION + 1, 1.5F);
+        values.set("gui", DisplayEditorValues.ROTATION + 1, -45.0F);
+        values.set("ground", DisplayEditorValues.TRANSLATION + 1, -5.0F);
+        JsonObject views = values.document(DisplayEditorKind.WEAPON).getAsJsonObject("display_views");
+        assertFalse(views.has("firstperson_righthand"));
+        assertFalse(views.has("firstperson_lefthand"));
+        assertFalse(views.has("gui"));
+        assertTrue(views.has("ground"));
+    }
+
+    @Test
+    void anAttachmentExportKeepsFirstPersonAndGui() {
+        DisplayEditorValues values = new DisplayEditorValues();
+        values.set("firstperson_lefthand", DisplayEditorValues.TRANSLATION, 2.0F);
+        values.set("gui", DisplayEditorValues.SCALE, 0.5F);
+        JsonObject views = values.document(DisplayEditorKind.ATTACHMENT).getAsJsonObject("display_views");
+        assertTrue(views.has("firstperson_lefthand"));
+        assertTrue(views.has("gui"));
+    }
+
+    @Test
+    void weaponContextsAreWorldAndThirdPersonOnly() {
+        assertEquals(List.of("thirdperson_righthand", "thirdperson_lefthand", "ground", "fixed", "head", "on_shelf"),
+                DisplayEditorValues.WEAPON_CONTEXTS);
+        assertFalse(DisplayEditorValues.WEAPON_CONTEXTS.contains("gui"));
+        assertFalse(DisplayEditorValues.WEAPON_CONTEXTS.contains("firstperson_righthand"));
+        assertEquals(9, DisplayEditorValues.ITEM_CONTEXTS.size());
     }
 
     @Test

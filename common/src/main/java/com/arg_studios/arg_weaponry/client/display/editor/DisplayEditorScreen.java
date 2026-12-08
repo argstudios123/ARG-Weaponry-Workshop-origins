@@ -1,15 +1,12 @@
 package com.arg_studios.arg_weaponry.client.display.editor;
 
-import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentGuiRenderer;
 import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentGuiSlider;
 import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentMouseInput;
-import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentScreenTheme;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.Rect;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewCamera;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewState;
 import com.arg_studios.arg_weaponry.client.display.editor.preview.GuiGraphicsExtractorAccess;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -20,13 +17,9 @@ import java.util.Locale;
 /**
  * The in-game ARG display editor.
  *
- * <p>Controls on the left, live interactive preview on the right. Every change writes straight into
- * {@link DisplayEditor}, which the preview renderer reads on the next frame. The chrome matches the
- * Attachments screen: dark translucent panels, thin purple frames, modern sliders and buttons.</p>
- *
- * <p>Preview camera: left-drag pans, right-drag orbits, wheel zooms. A Reset view chip restores the
- * default camera. The gameplay HUD and first-person held item are hidden while this screen is open
- * and restored the moment it is gone.</p>
+ * <p>Controls on the left, live interactive preview on the right. Chrome matches the Ammo HUD Editor: flat dark
+ * panels, filled buttons, a short purple accent on section headers. The left column scrolls so every group stays
+ * reachable at any GUI scale. The wheel zooms only over the preview.</p>
  */
 public final class DisplayEditorScreen extends Screen {
 
@@ -35,7 +28,7 @@ public final class DisplayEditorScreen extends Screen {
     private static final String[] GROUP_TITLES = {"TRANSLATION", "ROTATION", "SCALE"};
 
     private final DisplayEditor editor = DisplayEditor.instance();
-    private final EditBox[] boxes = new EditBox[DisplayEditorValues.FIELD_COUNT];
+    private final DisplayEditorField[] boxes = new DisplayEditorField[DisplayEditorValues.FIELD_COUNT];
     private final DisplayPreviewCamera previewCamera = new DisplayPreviewCamera();
     private DisplayEditorLayout layout;
     private boolean syncing;
@@ -45,6 +38,8 @@ public final class DisplayEditorScreen extends Screen {
     private int sliderDrag = -1;
     private int pressedAction = -1;
     private String lastItemKey = "";
+    private int scroll;
+    private boolean draggingScroll;
 
     public DisplayEditorScreen() {
         super(Component.literal("ARG Display Editor"));
@@ -52,18 +47,12 @@ public final class DisplayEditorScreen extends Screen {
 
     @Override
     protected void init() {
-        layout = DisplayEditorLayout.of(width, height);
+        layout = DisplayEditorLayout.of(width, height, editor.contexts().size());
         java.util.Arrays.fill(boxes, null);
         syncing = true;
         try {
             for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
-                Rect box = layout.fieldBoxes().get(field);
-                EditBox edit = new EditBox(font, box.x() + 2, box.y() + 1, box.width() - 4, box.height() - 2,
-                        Component.literal(fieldLabel(field)));
-                edit.setBordered(false);
-                edit.setTextColor(AttachmentScreenTheme.TEXT);
-                edit.setTextColorUneditable(AttachmentScreenTheme.TEXT_MUTED);
-                edit.setMaxLength(10);
+                DisplayEditorField edit = new DisplayEditorField(font, Component.literal(fieldLabel(field)));
                 int slot = field;
                 edit.setResponder(value -> onBoxChanged(slot, value));
                 edit.setValue(format(editor.value(slot)));
@@ -74,6 +63,7 @@ public final class DisplayEditorScreen extends Screen {
         }
         refreshFields();
         applyEnabledState();
+        placeFields();
     }
 
     private void onBoxChanged(int field, String text) {
@@ -122,99 +112,122 @@ public final class DisplayEditorScreen extends Screen {
 
     private void applyEnabledState() {
         boolean enabled = editor.hasSubject();
-        for (EditBox box : boxes) {
+        for (DisplayEditorField box : boxes) {
             if (box != null) {
                 box.setEditable(enabled);
             }
         }
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        layout = DisplayEditorLayout.of(width, height);
-        AttachmentGuiRenderer.setFade(1.0F);
-        AttachmentGuiRenderer.setElementFade(1.0F);
-        AttachmentScreenTheme.setFade(1.0F);
-        AttachmentScreenTheme.setCanvasScale(1.0F);
-
-        drawPanel(graphics, mouseX, mouseY);
-        drawPreview(graphics, mouseX, mouseY);
-        super.extractRenderState(graphics, mouseX, mouseY, a);
+    private void placeFields() {
+        if (layout == null) {
+            return;
+        }
+        Rect clip = layout.contentClip();
+        for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
+            DisplayEditorField box = boxes[field];
+            if (box == null) {
+                continue;
+            }
+            Rect vis = vis(layout.fieldBoxes().get(field));
+            boolean shown = vis.height() > 0 && vis.bottom() > clip.y() && vis.y() < clip.bottom();
+            box.visible = shown;
+            box.place(vis.x() + 2, vis.y() + 1, Math.max(8, vis.width() - 4), Math.max(8, vis.height() - 2));
+        }
     }
 
-    private void drawPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        Rect panel = layout.panel();
-        AttachmentGuiRenderer.roundedRect(graphics, panel.x(), panel.y(), panel.width(), panel.height(), 6,
-                0xE6100E18, 0xE6B06CF0);
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        layout = DisplayEditorLayout.of(width, height, editor.contexts().size());
+        scroll = clampScroll(scroll);
+        placeFields();
+
+        DisplayEditorTheme.panel(graphics, layout.panel());
         drawHeader(graphics);
-        drawSectionHeading(graphics, layout.contextHeading(), "CONTEXT");
+        graphics.enableScissor(layout.contentClip().x(), layout.contentClip().y(),
+                layout.contentClip().right(), layout.contentClip().bottom());
+        drawSectionHeading(graphics, vis(layout.contextHeading()), "CONTEXT");
         drawContextChips(graphics, mouseX, mouseY);
         for (int group = 0; group < 3; group++) {
-            drawSectionHeading(graphics, layout.groupHeading(group), GROUP_TITLES[group]);
+            drawSectionHeading(graphics, vis(layout.groupHeading(group)), GROUP_TITLES[group]);
+            if (group == 2) {
+                drawButton(graphics, vis(layout.syncButton()), "Sync XYZ", editor.syncScale(),
+                        contains(vis(layout.syncButton()), mouseX, mouseY), pressedAction == 10, editor.hasSubject());
+            }
             for (int axis = 0; axis < 3; axis++) {
                 drawFieldRow(graphics, group * 3 + axis, mouseX, mouseY);
             }
         }
-        drawChip(graphics, layout.syncButton(), "Sync XYZ: " + (editor.syncScale() ? "ON" : "OFF"),
-                editor.syncScale(), contains(layout.syncButton(), mouseX, mouseY), pressedAction == 10,
-                editor.hasSubject());
-        drawChip(graphics, layout.resetContext(), "Reset context", false,
-                contains(layout.resetContext(), mouseX, mouseY), pressedAction == 0, editor.hasSubject());
-        drawChip(graphics, layout.resetAll(), "Reset all", false,
-                contains(layout.resetAll(), mouseX, mouseY), pressedAction == 1, editor.hasSubject());
-        drawChip(graphics, layout.importJson(), "Import JSON", false,
-                contains(layout.importJson(), mouseX, mouseY), pressedAction == 2, editor.hasSubject());
-        drawChip(graphics, layout.exportJson(), "Export JSON", false,
-                contains(layout.exportJson(), mouseX, mouseY), pressedAction == 3, editor.hasSubject());
-        drawChip(graphics, layout.done(), "Done", false, contains(layout.done(), mouseX, mouseY),
+        drawButton(graphics, vis(layout.resetContext()), "Reset context", false,
+                contains(vis(layout.resetContext()), mouseX, mouseY), pressedAction == 0, editor.hasSubject());
+        drawButton(graphics, vis(layout.resetAll()), "Reset all", false,
+                contains(vis(layout.resetAll()), mouseX, mouseY), pressedAction == 1, editor.hasSubject());
+        drawButton(graphics, vis(layout.importJson()), "Import JSON", false,
+                contains(vis(layout.importJson()), mouseX, mouseY), pressedAction == 2, editor.hasSubject());
+        drawButton(graphics, vis(layout.exportJson()), "Export JSON", false,
+                contains(vis(layout.exportJson()), mouseX, mouseY), pressedAction == 3, editor.hasSubject());
+        drawButton(graphics, vis(layout.done()), "Done", false, contains(vis(layout.done()), mouseX, mouseY),
                 pressedAction == 4, true);
-        graphics.text(font, fit(editor.status(), layout.status().width()), layout.status().x(),
-                layout.status().y(), AttachmentScreenTheme.TEXT_MUTED);
-        graphics.text(font, "LMB pan  ·  RMB orbit  ·  wheel zoom", layout.hint().x(), layout.hint().y(),
-                AttachmentScreenTheme.TEXT_MUTED);
+        graphics.text(font, DisplayEditorTheme.trim(font, editor.status(), layout.status().width()),
+                vis(layout.status()).x(), vis(layout.status()).y(), DisplayEditorTheme.TEXT_MUTED, false);
+        graphics.disableScissor();
+        drawScrollbar(graphics);
+
+        drawPreview(graphics, mouseX, mouseY);
+        super.extractRenderState(graphics, mouseX, mouseY, a);
     }
 
     private void drawHeader(GuiGraphicsExtractor graphics) {
         Rect header = layout.header();
-        graphics.text(font, "ARG DISPLAY EDITOR", header.x(), header.y() + 2, AttachmentScreenTheme.TEXT);
+        String name = editor.hasSubject() ? editor.label() : "ARG Display Editor";
+        graphics.text(font, DisplayEditorTheme.trim(font, name, header.width()), header.x(), header.y() + 4,
+                DisplayEditorTheme.TEXT, false);
         String line;
         int colour;
         if (editor.hasSubject()) {
             String kind = editor.kind() == null ? "Item" : editor.kind().label();
-            line = kind + "  ·  " + editor.identifier();
-            colour = AttachmentScreenTheme.TEXT_ACCENT;
+            line = kind + " · " + editor.identifier();
+            colour = DisplayEditorTheme.TEXT_MUTED;
         } else {
             line = "Hold a supported ARG weapon, attachment or ammo";
-            colour = AttachmentScreenTheme.WARNING;
+            colour = DisplayEditorTheme.WARNING;
         }
-        graphics.text(font, fit(line, header.width()), header.x(), header.y() + 16, colour);
-        graphics.fill(header.x(), header.bottom() - 1, header.right(), header.bottom(), 0x88C08CF8);
+        graphics.text(font, DisplayEditorTheme.trim(font, line, header.width()), header.x(), header.y() + 18, colour,
+                false);
+        DisplayEditorTheme.separator(graphics, header.x(), header.bottom() - 1, header.width());
     }
 
     private void drawSectionHeading(GuiGraphicsExtractor graphics, Rect rect, String title) {
-        graphics.text(font, title, rect.x(), rect.y() + 2, AttachmentScreenTheme.TEXT_SECONDARY);
+        if (rect.height() <= 0) {
+            return;
+        }
+        DisplayEditorTheme.header(graphics, font, title, rect);
     }
 
     private void drawContextChips(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        List<String> contexts = DisplayEditorValues.CONTEXTS;
+        List<String> contexts = editor.contexts();
         List<Rect> chips = layout.contextChips();
         for (int index = 0; index < chips.size() && index < contexts.size(); index++) {
+            Rect vis = vis(chips.get(index));
             boolean selected = index == editor.contextIndex();
-            boolean hovered = contains(chips.get(index), mouseX, mouseY);
-            drawChip(graphics, chips.get(index), DisplayEditorValues.chipLabel(contexts.get(index)), selected,
-                    hovered, pressedAction == 20 + index, true);
+            boolean hovered = contains(vis, mouseX, mouseY);
+            drawButton(graphics, vis, DisplayEditorValues.chipLabel(contexts.get(index)), selected, hovered,
+                    pressedAction == 20 + index, true);
         }
     }
 
     private void drawFieldRow(GuiGraphicsExtractor graphics, int field, int mouseX, int mouseY) {
-        Rect label = layout.fieldLabel(field);
-        Rect sliderRect = layout.fieldSliders().get(field);
-        Rect box = layout.fieldBoxes().get(field);
-        graphics.text(font, fieldLabel(field), label.x(), label.y() + 4, AttachmentScreenTheme.TEXT_MUTED);
+        Rect label = vis(layout.fieldLabel(field));
+        Rect sliderRect = vis(layout.fieldSliders().get(field));
+        Rect box = vis(layout.fieldBoxes().get(field));
+        DisplayEditorTheme.centered(graphics, font, fieldLabel(field), label, DisplayEditorTheme.TEXT_MUTED);
         AttachmentGuiSlider slider = sliderOf(field, sliderRect);
         drawSlider(graphics, slider, contains(sliderRect, mouseX, mouseY) || sliderDrag == field);
-        AttachmentGuiRenderer.roundedRect(graphics, box.x(), box.y(), box.width(), box.height(), 3,
-                0xCC120F1C, 0x88B06CF0);
+        DisplayEditorTheme.fill(graphics, box, DisplayEditorTheme.FIELD);
+        DisplayEditorField edit = boxes[field];
+        if (edit == null || !edit.isFocused()) {
+            DisplayEditorTheme.centered(graphics, font, format(editor.value(field)), box, DisplayEditorTheme.TEXT);
+        }
     }
 
     private AttachmentGuiSlider sliderOf(int field, Rect track) {
@@ -230,63 +243,76 @@ public final class DisplayEditorScreen extends Screen {
         graphics.fill(track.x(), railY, track.right(), railY + railH, 0x44201830);
         int knob = slider.knobX();
         if (knob > track.x()) {
-            graphics.fill(track.x(), railY, knob, railY + railH, AttachmentScreenTheme.ACCENT);
+            graphics.fill(track.x(), railY, knob, railY + railH, DisplayEditorTheme.ACCENT);
         }
-        int radius = 4;
-        AttachmentGuiRenderer.roundedRect(graphics, knob - radius, midY - radius, radius * 2, radius * 2, radius,
-                active ? 0xFFE6CBFF : 0xFFD9ADFF, 0xFFB06CF0);
+        int size = 8;
+        graphics.fill(knob - size / 2, midY - size / 2, knob + size / 2, midY + size / 2,
+                active ? DisplayEditorTheme.ACCENT_LIGHT : DisplayEditorTheme.ACCENT);
     }
 
-    private void drawChip(GuiGraphicsExtractor graphics, Rect rect, String label, boolean selected, boolean hovered,
-                          boolean pressed, boolean enabled) {
+    private void drawButton(GuiGraphicsExtractor graphics, Rect rect, String label, boolean selected, boolean hovered,
+                            boolean pressed, boolean enabled) {
+        if (rect.width() <= 0 || rect.height() <= 0) {
+            return;
+        }
         int fill;
-        int border;
         int text;
         if (!enabled) {
-            fill = 0x9912101C;
-            border = 0x66584A70;
-            text = AttachmentScreenTheme.TEXT_MUTED;
+            fill = 0xFF140F1C;
+            text = DisplayEditorTheme.TEXT_FAINT;
         } else if (pressed) {
-            fill = 0xF2322850;
-            border = 0xFFE6CBFF;
-            text = AttachmentScreenTheme.TEXT;
+            fill = 0xFF6F35B8;
+            text = 0xFFFFFFFF;
         } else if (selected) {
-            fill = 0xF2322460;
-            border = AttachmentScreenTheme.ACCENT;
-            text = AttachmentScreenTheme.TEXT;
+            fill = DisplayEditorTheme.BUTTON_SELECTED;
+            text = 0xFFFFFFFF;
         } else if (hovered) {
-            fill = 0xF2241C38;
-            border = 0xFFE6CBFF;
-            text = AttachmentScreenTheme.TEXT;
+            fill = DisplayEditorTheme.BUTTON_HOVER;
+            text = DisplayEditorTheme.TEXT;
         } else {
-            fill = 0xE612101C;
-            border = 0x88B06CF0;
-            text = AttachmentScreenTheme.TEXT_SECONDARY;
+            fill = DisplayEditorTheme.BUTTON;
+            text = DisplayEditorTheme.TEXT;
         }
-        AttachmentGuiRenderer.roundedRect(graphics, rect.x(), rect.y(), rect.width(), rect.height(), 4, fill, border);
-        String shown = fit(label, rect.width() - 8);
-        int textX = rect.x() + Math.max(4, (rect.width() - font.width(shown)) / 2);
-        int textY = rect.y() + Math.max(1, (rect.height() - 8) / 2);
-        graphics.text(font, shown, textX, textY, text);
+        DisplayEditorTheme.fill(graphics, rect, fill);
+        DisplayEditorTheme.centered(graphics, font, DisplayEditorTheme.trim(font, label, rect.width() - 6), rect, text);
+    }
+
+    private void drawScrollbar(GuiGraphicsExtractor graphics) {
+        if (layout.maxScroll() <= 0) {
+            return;
+        }
+        Rect lane = layout.scrollbar();
+        DisplayEditorTheme.fill(graphics, lane, DisplayEditorTheme.SCROLL_LANE);
+        Rect thumb = layout.scrollThumb(scroll);
+        DisplayEditorTheme.fill(graphics, thumb,
+                draggingScroll ? DisplayEditorTheme.ACCENT : DisplayEditorTheme.ACCENT_DARK);
     }
 
     private void drawPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         Rect preview = layout.preview();
-        AttachmentGuiRenderer.roundedRect(graphics, preview.x(), preview.y(), preview.width(), preview.height(), 6,
-                0x66100E18, 0x88B06CF0);
+        DisplayEditorTheme.preview(graphics, preview);
         ((GuiGraphicsExtractorAccess) graphics).argWeaponry$guiRenderState()
-                .addPicturesInPictureState(new DisplayPreviewState(preview.x() + 2, preview.right() - 2,
-                        preview.y() + 2, preview.bottom() - 2, 20.0F, previewCamera.yaw(), previewCamera.pitch(),
+                .addPicturesInPictureState(new DisplayPreviewState(preview.x() + 1, preview.right() - 1,
+                        preview.y() + 1, preview.bottom() - 18, 20.0F, previewCamera.yaw(), previewCamera.pitch(),
                         previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(), null));
-        boolean hovered = contains(layout.resetView(), mouseX, mouseY);
-        drawChip(graphics, layout.resetView(), "Reset view", false, hovered, pressedAction == 5, true);
+        drawButton(graphics, layout.resetView(), "Reset view", false,
+                contains(layout.resetView(), mouseX, mouseY), pressedAction == 5, true);
+        DisplayEditorTheme.centered(graphics, font, "LMB pan  ·  RMB orbit  ·  wheel zoom", layout.hint(),
+                DisplayEditorTheme.TEXT_FAINT);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mouseX = (int) event.x();
         int mouseY = (int) event.y();
-        if (layout.preview().contains(mouseX, mouseY) && !contains(layout.resetView(), mouseX, mouseY)) {
+        if (layout.maxScroll() > 0 && contains(layout.scrollbar(), mouseX, mouseY)
+                && AttachmentMouseInput.isPrimary(event.button())) {
+            draggingScroll = true;
+            scrollTo(mouseY);
+            return true;
+        }
+        if (layout.preview().contains(mouseX, mouseY) && !contains(layout.resetView(), mouseX, mouseY)
+                && !contains(layout.hint(), mouseX, mouseY)) {
             if (AttachmentMouseInput.isPrimary(event.button())
                     || event.button() == AttachmentMouseInput.SECONDARY_BUTTON) {
                 previewDragButton = event.button();
@@ -305,50 +331,50 @@ public final class DisplayEditorScreen extends Screen {
         }
         List<Rect> chips = layout.contextChips();
         for (int index = 0; index < chips.size(); index++) {
-            if (contains(chips.get(index), mouseX, mouseY)) {
+            if (hitScrolled(chips.get(index), mouseX, mouseY)) {
                 pressedAction = 20 + index;
                 editor.selectContext(index);
                 refreshFields();
                 return true;
             }
         }
-        if (editor.hasSubject() && contains(layout.syncButton(), mouseX, mouseY)) {
+        if (editor.hasSubject() && hitScrolled(layout.syncButton(), mouseX, mouseY)) {
             pressedAction = 10;
             editor.toggleSyncScale();
             refreshFields();
             return true;
         }
-        if (editor.hasSubject() && contains(layout.resetContext(), mouseX, mouseY)) {
+        if (editor.hasSubject() && hitScrolled(layout.resetContext(), mouseX, mouseY)) {
             pressedAction = 0;
             editor.resetContext();
             refreshFields();
             return true;
         }
-        if (editor.hasSubject() && contains(layout.resetAll(), mouseX, mouseY)) {
+        if (editor.hasSubject() && hitScrolled(layout.resetAll(), mouseX, mouseY)) {
             pressedAction = 1;
             editor.resetAll();
             refreshFields();
             return true;
         }
-        if (editor.hasSubject() && contains(layout.importJson(), mouseX, mouseY)) {
+        if (editor.hasSubject() && hitScrolled(layout.importJson(), mouseX, mouseY)) {
             pressedAction = 2;
             editor.importJson();
             refreshFields();
             return true;
         }
-        if (editor.hasSubject() && contains(layout.exportJson(), mouseX, mouseY)) {
+        if (editor.hasSubject() && hitScrolled(layout.exportJson(), mouseX, mouseY)) {
             pressedAction = 3;
             editor.exportSelected();
             return true;
         }
-        if (contains(layout.done(), mouseX, mouseY)) {
+        if (hitScrolled(layout.done(), mouseX, mouseY)) {
             pressedAction = 4;
             onClose();
             return true;
         }
         if (editor.hasSubject()) {
             for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
-                if (contains(layout.fieldSliders().get(field), mouseX, mouseY)) {
+                if (hitScrolled(layout.fieldSliders().get(field), mouseX, mouseY)) {
                     sliderDrag = field;
                     applySlider(field, event.x());
                     return true;
@@ -360,6 +386,10 @@ public final class DisplayEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (draggingScroll) {
+            scrollTo((int) event.y());
+            return true;
+        }
         if (previewDragButton >= 0) {
             double movementX = event.x() - previewDragX;
             double movementY = event.y() - previewDragY;
@@ -384,6 +414,7 @@ public final class DisplayEditorScreen extends Screen {
         previewDragButton = -1;
         sliderDrag = -1;
         pressedAction = -1;
+        draggingScroll = false;
         return super.mouseReleased(event);
     }
 
@@ -393,11 +424,16 @@ public final class DisplayEditorScreen extends Screen {
             previewCamera.zoom(scrollY);
             return true;
         }
+        if (layout != null && layout.panel().contains((int) x, (int) y) && layout.maxScroll() > 0) {
+            scroll = clampScroll(scroll - (int) Math.round(scrollY * 18.0));
+            placeFields();
+            return true;
+        }
         return super.mouseScrolled(x, y, scrollX, scrollY);
     }
 
     private void applySlider(int field, double mouseX) {
-        Rect track = layout.fieldSliders().get(field);
+        Rect track = vis(layout.fieldSliders().get(field));
         float next = sliderOf(field, track).valueAt(mouseX);
         editor.set(field, next);
         syncing = true;
@@ -415,7 +451,10 @@ public final class DisplayEditorScreen extends Screen {
         String key = editor.hasSubject() ? editor.itemId() : "";
         if (!key.equals(lastItemKey)) {
             lastItemKey = key;
+            layout = DisplayEditorLayout.of(width, height, editor.contexts().size());
+            scroll = clampScroll(0);
             refreshFields();
+            placeFields();
         }
         super.tick();
     }
@@ -436,19 +475,32 @@ public final class DisplayEditorScreen extends Screen {
         super.onClose();
     }
 
-    private static boolean contains(Rect rect, int x, int y) {
-        return rect != null && rect.contains(x, y);
+    private Rect vis(Rect rect) {
+        return layout.scrolled(rect, scroll);
     }
 
-    private String fit(String text, int width) {
-        String value = text == null ? "" : text;
-        if (font.width(value) <= width) {
-            return value;
+    private boolean hitScrolled(Rect rect, int x, int y) {
+        Rect vis = vis(rect);
+        return layout.contentClip().contains(x, y) && contains(vis, x, y);
+    }
+
+    private void scrollTo(int mouseY) {
+        Rect lane = layout.scrollbar();
+        int max = layout.maxScroll();
+        if (max <= 0 || lane.height() <= 0) {
+            return;
         }
-        while (!value.isEmpty() && font.width(value + "...") > width) {
-            value = value.substring(0, value.length() - 1);
-        }
-        return value + "...";
+        float t = (mouseY - lane.y()) / (float) lane.height();
+        scroll = clampScroll(Math.round(t * max));
+        placeFields();
+    }
+
+    private int clampScroll(int value) {
+        return Math.max(0, Math.min(layout == null ? 0 : layout.maxScroll(), value));
+    }
+
+    private static boolean contains(Rect rect, int x, int y) {
+        return rect != null && rect.width() > 0 && rect.height() > 0 && rect.contains(x, y);
     }
 
     private static int group(int field) {

@@ -3,19 +3,24 @@ package com.arg_studios.arg_weaponry.client.display.editor.preview;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor;
 import com.arg_studios.arg_weaponry.client.render.AttachmentStaticRenderer;
+import com.arg_studios.arg_weaponry.client.render.PlayerArmModels;
 import com.arg_studios.arg_weaponry.client.render.WeaponStaticRenderer;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -104,25 +109,107 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     private void submitScene(PoseStack poseStack, SubmitNodeCollector collector) {
         DisplayEditor editor = DisplayEditor.instance();
         String context = editor.context();
-        if (isThirdPerson(context) || "head".equals(context)) {
+        if (!"gui".equals(context) && !isFirstPerson(context)) {
+            submitGridAndAxes(poseStack, collector);
+        }
+        if (isThirdPerson(context)) {
             submitMannequin(poseStack, collector, editor, context);
             return;
         }
         switch (context) {
+            case "head" -> submitHead(poseStack, collector, editor);
             case "ground" -> submitGround(poseStack, collector, editor);
             case "fixed" -> submitFrame(poseStack, collector, editor);
             case "on_shelf" -> submitShelf(poseStack, collector, editor);
             case "gui" -> submitGui(poseStack, collector, editor);
+            case "firstperson_righthand" -> submitFirstPerson(poseStack, collector, editor, false);
+            case "firstperson_lefthand" -> submitFirstPerson(poseStack, collector, editor, true);
             default -> submitSubject(poseStack, collector, editor, context, new Matrix4f());
         }
     }
 
-    /** Inventory/GUI reference: a dark card behind the item, using the gui display transform. */
+    /** Floor grid plus RGB axis gnomon, Blockbench Display-mode style. */
+    private void submitGridAndAxes(PoseStack poseStack, SubmitNodeCollector collector) {
+        float extent = 1.5F;
+        float step = 0.5F;
+        for (float x = -extent; x <= extent + 0.01F; x += step) {
+            submitBar(Items.DARK_OAK_PLANKS, poseStack, collector, x, -0.001F, 0.0F, 0.012F, 0.004F, extent * 2.0F);
+        }
+        for (float z = -extent; z <= extent + 0.01F; z += step) {
+            submitBar(Items.DARK_OAK_PLANKS, poseStack, collector, 0.0F, -0.001F, z, extent * 2.0F, 0.004F, 0.012F);
+        }
+        submitBar(Items.REDSTONE_BLOCK, poseStack, collector, 0.55F, 0.0F, 0.0F, 1.1F, 0.02F, 0.02F);
+        submitBar(Items.EMERALD_BLOCK, poseStack, collector, 0.0F, 0.55F, 0.0F, 0.02F, 1.1F, 0.02F);
+        submitBar(Items.LAPIS_BLOCK, poseStack, collector, 0.0F, 0.0F, 0.55F, 0.02F, 0.02F, 1.1F);
+    }
+
+    private void submitBar(net.minecraft.world.item.Item item, PoseStack poseStack, SubmitNodeCollector collector,
+                           float x, float y, float z, float sx, float sy, float sz) {
+        submitBlock(item, ItemDisplayContext.NONE, poseStack, collector,
+                new Matrix4f().translate(x, y, z).scale(sx, sy, sz));
+    }
+
+    /** Inventory slot frame behind the item, using the gui display transform. */
     private void submitGui(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
         submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(0.0F, 0.0F, -0.18F).scale(0.95F, 0.95F, 0.06F));
+                new Matrix4f().translate(0.0F, 0.0F, -0.12F).scale(1.05F, 1.05F, 0.06F));
+        submitBlock(Items.OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
+                new Matrix4f().translate(0.0F, 0.0F, -0.08F).scale(0.86F, 0.86F, 0.04F));
         submitSubject(poseStack, collector, editor, "gui",
-                new Matrix4f().translate(0.0F, 0.0F, 0.08F).scale(0.85F, 0.85F, 0.85F));
+                new Matrix4f().translate(0.0F, 0.0F, 0.06F).scale(0.72F, 0.72F, 0.72F));
+    }
+
+    /** Player-head reference for the head context. */
+    private void submitHead(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
+        submitBlock(Items.PLAYER_HEAD, ItemDisplayContext.NONE, poseStack, collector,
+                new Matrix4f().translate(0.0F, -0.15F, 0.0F).scale(1.1F, 1.1F, 1.1F));
+        submitSubject(poseStack, collector, editor, "head",
+                new Matrix4f().translate(0.0F, 0.35F, 0.0F).scale(0.55F, 0.55F, 0.55F));
+    }
+
+    /**
+     * First-person camera view: the local player's arm holding the item, using the live first-person transform.
+     */
+    private void submitFirstPerson(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
+                                   boolean left) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        String context = left ? "firstperson_lefthand" : "firstperson_righthand";
+        if (player == null) {
+            submitSubject(poseStack, collector, editor, context, new Matrix4f());
+            return;
+        }
+        PlayerSkin skin = player.getSkin();
+        if (skin == null || skin.body() == null || skin.body().texturePath() == null) {
+            submitSubject(poseStack, collector, editor, context, new Matrix4f());
+            return;
+        }
+        PlayerModel model = PlayerArmModels.get(skin.model());
+        if (model == null) {
+            submitSubject(poseStack, collector, editor, context, new Matrix4f());
+            return;
+        }
+        ModelPart arm = left ? model.leftArm : model.rightArm;
+        ModelPart sleeve = left ? model.leftSleeve : model.rightSleeve;
+        arm.resetPose();
+        arm.xRot = -1.05F;
+        arm.yRot = left ? 0.18F : -0.18F;
+        arm.zRot = 0.0F;
+        sleeve.resetPose();
+        sleeve.xRot = arm.xRot;
+        sleeve.yRot = arm.yRot;
+        sleeve.zRot = arm.zRot;
+        poseStack.pushPose();
+        poseStack.translate(left ? 0.28F : -0.28F, -0.55F, 0.15F);
+        poseStack.scale(1.35F, 1.35F, 1.35F);
+        collector.submitModelPart(arm, poseStack, RenderTypes.entityCutout(skin.body().texturePath()), LIGHT,
+                OverlayTexture.NO_OVERLAY, null);
+        sleeve.visible = true;
+        collector.submitModelPart(sleeve, poseStack, RenderTypes.entityCutout(skin.body().texturePath()), LIGHT,
+                OverlayTexture.NO_OVERLAY, null);
+        poseStack.popPose();
+        submitSubject(poseStack, collector, editor, context,
+                new Matrix4f().translate(left ? 0.18F : -0.18F, -0.22F, -0.45F).scale(0.7F, 0.7F, 0.7F));
     }
 
     // --- contexts ---
@@ -235,6 +322,11 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     /** @return whether that context is one of the two third-person hand contexts. */
     private static boolean isThirdPerson(String context) {
         return "thirdperson_righthand".equals(context) || "thirdperson_lefthand".equals(context);
+    }
+
+    /** @return whether that context is one of the two first-person hand contexts. */
+    private static boolean isFirstPerson(String context) {
+        return "firstperson_righthand".equals(context) || "firstperson_lefthand".equals(context);
     }
 
     // --- weapon submission ---

@@ -170,13 +170,26 @@ public final class DisplayEditor {
         return stack == null ? ItemStack.EMPTY : stack;
     }
 
+    /** @return the contexts the held item may edit. */
+    public java.util.List<String> contexts() {
+        return DisplayEditorValues.contextsFor(kind);
+    }
+
     /** @return the edited context name. */
     public String context() {
-        return DisplayEditorValues.CONTEXTS.get(contextIndex);
+        java.util.List<String> contexts = contexts();
+        if (contexts.isEmpty()) {
+            return "";
+        }
+        return contexts.get(Math.max(0, Math.min(contextIndex, contexts.size() - 1)));
     }
 
     /** @return the edited context index. */
     public int contextIndex() {
+        java.util.List<String> contexts = contexts();
+        if (contextIndex >= contexts.size()) {
+            contextIndex = 0;
+        }
         return contextIndex;
     }
 
@@ -184,7 +197,8 @@ public final class DisplayEditor {
      * @param index the context to edit
      */
     public void selectContext(int index) {
-        if (index >= 0 && index < DisplayEditorValues.CONTEXTS.size()) {
+        java.util.List<String> contexts = contexts();
+        if (index >= 0 && index < contexts.size()) {
             contextIndex = index;
         }
     }
@@ -353,7 +367,7 @@ public final class DisplayEditor {
             return false;
         }
         String written = DisplayDataExporter.write(Services.GAME_DIRECTORY.getGameDirectory(),
-                identifier, values.document());
+                identifier, values.document(kind));
         if (written == null) {
             status = "Export failed (see log)";
             return false;
@@ -416,6 +430,9 @@ public final class DisplayEditor {
         itemId = held.itemId;
         identifier = held.identifier;
         label = held.label;
+        if (contextIndex >= contexts().size()) {
+            contextIndex = 0;
+        }
         if (changed) {
             loadSelected();
         }

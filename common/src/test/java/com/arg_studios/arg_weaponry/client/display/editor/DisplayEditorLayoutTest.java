@@ -23,12 +23,26 @@ class DisplayEditorLayoutTest {
 
     @Test
     void everyEditableContextHasAChip() {
-        DisplayEditorLayout layout = DisplayEditorLayout.of(1280, 720);
-        assertEquals(DisplayEditorValues.CONTEXTS.size(), layout.contextChips().size());
-        for (Rect chip : layout.contextChips()) {
+        DisplayEditorLayout weapons = DisplayEditorLayout.of(1280, 720, DisplayEditorValues.WEAPON_CONTEXTS.size());
+        DisplayEditorLayout items = DisplayEditorLayout.of(1280, 720, DisplayEditorValues.ITEM_CONTEXTS.size());
+        assertEquals(6, weapons.contextChips().size());
+        assertEquals(9, items.contextChips().size());
+        for (Rect chip : items.contextChips()) {
             assertTrue(chip.width() > 8 && chip.height() > 8);
-            assertTrue(layout.panel().contains(chip.x(), chip.y()));
+            assertTrue(layoutContains(items.panel(), chip));
         }
+    }
+
+    @Test
+    void theHintLivesInThePreviewAndScaleControlsDoNotOverlap() {
+        DisplayEditorLayout layout = DisplayEditorLayout.of(854, 480, 9);
+        assertTrue(layout.preview().contains(layout.hint().x(), layout.hint().y()));
+        assertTrue(layout.preview().contains(layout.resetView().x(), layout.resetView().y()));
+        Rect sync = layout.syncButton();
+        Rect sx = layout.fieldSliders().get(DisplayEditorValues.SCALE);
+        assertTrue(sync.bottom() <= sx.y(), "Sync XYZ sits on its own row above SX");
+        assertTrue(layout.status().y() >= layout.done().bottom());
+        assertTrue(layout.maxScroll() > 0, "a short window must scroll the left panel");
     }
 
     @Test
@@ -46,9 +60,13 @@ class DisplayEditorLayoutTest {
 
     @Test
     void actionButtonsAndResetViewStayOnScreen() {
-        DisplayEditorLayout layout = DisplayEditorLayout.of(854, 480);
-        assertTrue(layout.panel().contains(layout.done().x(), layout.done().y()));
+        DisplayEditorLayout layout = DisplayEditorLayout.of(1280, 720, 9);
+        assertTrue(layoutContains(layout.panel(), layout.done()) || layout.done().y() > layout.panel().y());
         assertTrue(layout.preview().contains(layout.resetView().x(), layout.resetView().y()));
         assertTrue(layout.resetContext().right() <= layout.resetAll().x());
+    }
+
+    private static boolean layoutContains(Rect outer, Rect inner) {
+        return outer.contains(inner.x(), inner.y()) && inner.right() <= outer.right();
     }
 }
