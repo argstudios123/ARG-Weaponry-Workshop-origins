@@ -61,6 +61,7 @@ public final class DisplayEditor {
     private boolean active;
     private boolean syncScale;
     private String status = "Ready";
+    private static float[] clipboard;
 
     private DisplayEditor() {
     }
@@ -100,6 +101,7 @@ public final class DisplayEditor {
     public void deactivate() {
         active = false;
         clearSubject();
+        com.arg_studios.arg_weaponry.client.display.editor.preview.DisplayPreviewArms.restoreGameplayArms();
     }
 
     /** @return whether the editor currently owns the preview. */
@@ -158,6 +160,103 @@ public final class DisplayEditor {
     /** @return a short label for the header. */
     public String label() {
         return label;
+    }
+
+    /**
+     * @return the tooltip name of the held item (the translated display name), or the fallback label
+     */
+    public String displayName() {
+        if (item != null && stack != null && !stack.isEmpty()) {
+            return item.getName(stack).getString();
+        }
+        return label;
+    }
+
+    /** Copies the current context's nine values. */
+    public void copyContext() {
+        if (!hasSubject()) {
+            return;
+        }
+        clipboard = values.get(context()).clone();
+        status = "Copied " + DisplayEditorValues.chipLabel(context());
+    }
+
+    /** Pastes the copied values into the current context. */
+    public void pasteContext() {
+        if (!hasSubject() || clipboard == null || clipboard.length != DisplayEditorValues.FIELD_COUNT) {
+            status = "Nothing to paste";
+            return;
+        }
+        for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
+            values.set(context(), field, clipboard[field], false);
+        }
+        status = "Pasted into " + DisplayEditorValues.chipLabel(context());
+    }
+
+    /**
+     * Saves the current context as a named preset.
+     *
+     * @param name the preset name
+     * @return whether it was stored
+     */
+    public boolean savePreset(String name) {
+        if (!hasSubject()) {
+            status = "Hold an item to save a preset";
+            return false;
+        }
+        String requested = name == null ? "" : name.trim();
+        final String trimmed = requested.isBlank()
+                ? "Preset " + (DisplayEditorPresets.load().size() + 1) : requested;
+        java.util.List<DisplayEditorPresets.Preset> presets = new java.util.ArrayList<>(DisplayEditorPresets.load());
+        presets.removeIf(preset -> preset.name().equalsIgnoreCase(trimmed));
+        presets.add(new DisplayEditorPresets.Preset(trimmed, values.get(context())));
+        if (!DisplayEditorPresets.save(presets)) {
+            status = "Could not write display presets";
+            return false;
+        }
+        status = "Saved preset '" + trimmed + "'";
+        return true;
+    }
+
+    /**
+     * Applies a stored preset to the current context.
+     *
+     * @param name the preset name
+     * @return whether it was applied
+     */
+    public boolean applyPreset(String name) {
+        if (!hasSubject()) {
+            return false;
+        }
+        for (DisplayEditorPresets.Preset preset : DisplayEditorPresets.load()) {
+            if (preset.name().equals(name)) {
+                for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
+                    values.set(context(), field, preset.values()[field], false);
+                }
+                status = "Applied preset '" + name + "'";
+                return true;
+            }
+        }
+        status = "Unknown preset";
+        return false;
+    }
+
+    /**
+     * Deletes a stored preset.
+     *
+     * @param name the preset name
+     * @return whether it was removed
+     */
+    public boolean deletePreset(String name) {
+        java.util.List<DisplayEditorPresets.Preset> presets = new java.util.ArrayList<>(DisplayEditorPresets.load());
+        boolean removed = presets.removeIf(preset -> preset.name().equals(name));
+        if (!removed) {
+            status = "Unknown preset";
+            return false;
+        }
+        DisplayEditorPresets.save(presets);
+        status = "Deleted preset '" + name + "'";
+        return true;
     }
 
     /** @return the held item, or {@code null}. */

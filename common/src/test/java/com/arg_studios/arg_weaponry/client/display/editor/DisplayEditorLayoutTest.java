@@ -34,6 +34,13 @@ class DisplayEditorLayoutTest {
     }
 
     @Test
+    void theToolbarHasCopyPasteAndPresetButtons() {
+        DisplayEditorLayout layout = DisplayEditorLayout.of(1280, 720, 6);
+        assertEquals(4, layout.toolbarButtons().size());
+        assertTrue(layout.toolbar().y() < layout.contextHeading().y());
+    }
+
+    @Test
     void theHintLivesInThePreviewAndScaleControlsDoNotOverlap() {
         DisplayEditorLayout layout = DisplayEditorLayout.of(854, 480, 9);
         assertTrue(layout.preview().contains(layout.hint().x(), layout.hint().y()));

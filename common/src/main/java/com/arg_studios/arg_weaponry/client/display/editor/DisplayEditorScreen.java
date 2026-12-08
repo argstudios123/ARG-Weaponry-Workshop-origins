@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +41,17 @@ public final class DisplayEditorScreen extends Screen {
     private String lastItemKey = "";
     private int scroll;
     private boolean draggingScroll;
+    private boolean presetsOpen;
+    private String tooltip = "";
+
+    private static final String[] TOOLBAR_TIPS = {"Copy", "Paste", "Create Preset", "Presets"};
+    private static final Identifier[] TOOLBAR_ICONS = {
+            id("copy"), id("paste"), id("create_preset"), id("presets")
+    };
+
+    private static Identifier id(String name) {
+        return Identifier.fromNamespaceAndPath("arg_weaponry", "textures/gui/display_editor/" + name + ".png");
+    }
 
     public DisplayEditorScreen() {
         super(Component.literal("ARG Display Editor"));
@@ -140,12 +152,15 @@ public final class DisplayEditorScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         layout = DisplayEditorLayout.of(width, height, editor.contexts().size());
         scroll = clampScroll(scroll);
+        previewCamera.syncContext(editor.context());
         placeFields();
+        tooltip = "";
 
         DisplayEditorTheme.panel(graphics, layout.panel());
         drawHeader(graphics);
         graphics.enableScissor(layout.contentClip().x(), layout.contentClip().y(),
                 layout.contentClip().right(), layout.contentClip().bottom());
+        drawToolbar(graphics, mouseX, mouseY);
         drawSectionHeading(graphics, vis(layout.contextHeading()), "CONTEXT");
         drawContextChips(graphics, mouseX, mouseY);
         for (int group = 0; group < 3; group++) {
@@ -172,6 +187,12 @@ public final class DisplayEditorScreen extends Screen {
                 vis(layout.status()).x(), vis(layout.status()).y(), DisplayEditorTheme.TEXT_MUTED, false);
         graphics.disableScissor();
         drawScrollbar(graphics);
+        if (presetsOpen) {
+            drawPresetList(graphics, mouseX, mouseY);
+        }
+        if (!tooltip.isBlank()) {
+            graphics.text(font, tooltip, mouseX + 8, mouseY - 10, DisplayEditorTheme.TEXT, true);
+        }
 
         drawPreview(graphics, mouseX, mouseY);
         super.extractRenderState(graphics, mouseX, mouseY, a);
@@ -179,22 +200,54 @@ public final class DisplayEditorScreen extends Screen {
 
     private void drawHeader(GuiGraphicsExtractor graphics) {
         Rect header = layout.header();
-        String name = editor.hasSubject() ? editor.label() : "ARG Display Editor";
-        graphics.text(font, DisplayEditorTheme.trim(font, name, header.width()), header.x(), header.y() + 4,
-                DisplayEditorTheme.TEXT, false);
-        String line;
-        int colour;
-        if (editor.hasSubject()) {
-            String kind = editor.kind() == null ? "Item" : editor.kind().label();
-            line = kind + " · " + editor.identifier();
-            colour = DisplayEditorTheme.TEXT_MUTED;
-        } else {
-            line = "Hold a supported ARG weapon, attachment or ammo";
-            colour = DisplayEditorTheme.WARNING;
-        }
-        graphics.text(font, DisplayEditorTheme.trim(font, line, header.width()), header.x(), header.y() + 18, colour,
-                false);
+        String name = editor.hasSubject() ? editor.displayName() : "ARG Display Editor";
+        int colour = editor.hasSubject() ? DisplayEditorTheme.TEXT : DisplayEditorTheme.WARNING;
+        graphics.text(font, DisplayEditorTheme.trim(font, name, header.width()), header.x(),
+                header.y() + Math.max(0, (header.height() - 8) / 2), colour, false);
         DisplayEditorTheme.separator(graphics, header.x(), header.bottom() - 1, header.width());
+    }
+
+    private void drawToolbar(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        List<Rect> buttons = layout.toolbarButtons();
+        for (int index = 0; index < buttons.size(); index++) {
+            Rect vis = vis(buttons.get(index));
+            boolean hovered = contains(vis, mouseX, mouseY);
+            boolean pressed = pressedAction == 30 + index;
+            int fill = pressed ? DisplayEditorTheme.BUTTON_SELECTED
+                    : hovered ? DisplayEditorTheme.BUTTON_HOVER : DisplayEditorTheme.BUTTON;
+            DisplayEditorTheme.fill(graphics, vis, fill);
+            if (index < TOOLBAR_ICONS.length) {
+                graphics.blit(TOOLBAR_ICONS[index], vis.x() + 1, vis.y() + 1, vis.right() - 1, vis.bottom() - 1,
+                        0.0F, 1.0F, 0.0F, 1.0F);
+            }
+            if (hovered && index < TOOLBAR_TIPS.length) {
+                tooltip = TOOLBAR_TIPS[index];
+            }
+        }
+    }
+
+    private void drawPresetList(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        List<DisplayEditorPresets.Preset> presets = DisplayEditorPresets.load();
+        Rect first = vis(layout.toolbarButtons().get(3));
+        int width = 140;
+        int rowH = 14;
+        int height = Math.max(rowH, presets.size() * rowH + 4);
+        Rect panel = new Rect(first.x(), first.bottom() + 2, width, height);
+        DisplayEditorTheme.fill(graphics, panel, DisplayEditorTheme.PANEL_DEEP);
+        if (presets.isEmpty()) {
+            graphics.text(font, "No presets", panel.x() + 4, panel.y() + 3, DisplayEditorTheme.TEXT_FAINT, false);
+            return;
+        }
+        for (int index = 0; index < presets.size(); index++) {
+            Rect row = new Rect(panel.x() + 1, panel.y() + 2 + index * rowH, panel.width() - 2, rowH);
+            boolean hovered = contains(row, mouseX, mouseY);
+            if (hovered) {
+                DisplayEditorTheme.fill(graphics, row, DisplayEditorTheme.BUTTON_HOVER);
+                tooltip = "Click to apply · right-click to delete";
+            }
+            graphics.text(font, DisplayEditorTheme.trim(font, presets.get(index).name(), row.width() - 6),
+                    row.x() + 4, row.y() + 3, DisplayEditorTheme.TEXT, false);
+        }
     }
 
     private void drawSectionHeading(GuiGraphicsExtractor graphics, Rect rect, String title) {
@@ -329,6 +382,12 @@ public final class DisplayEditorScreen extends Screen {
             previewCamera.reset();
             return true;
         }
+        if (handleToolbarClick(event, mouseX, mouseY)) {
+            return true;
+        }
+        if (presetsOpen && handlePresetListClick(event, mouseX, mouseY)) {
+            return true;
+        }
         List<Rect> chips = layout.contextChips();
         for (int index = 0; index < chips.size(); index++) {
             if (hitScrolled(chips.get(index), mouseX, mouseY)) {
@@ -397,7 +456,7 @@ public final class DisplayEditorScreen extends Screen {
             previewDragY = event.y();
             if (previewDragButton == AttachmentMouseInput.PRIMARY_BUTTON) {
                 previewCamera.pan(movementX, movementY, minecraft.getWindow().getGuiScale());
-            } else {
+            } else if (editor.context() == null || !editor.context().startsWith("firstperson")) {
                 previewCamera.orbit(movementX, movementY);
             }
             return true;
@@ -430,6 +489,62 @@ public final class DisplayEditorScreen extends Screen {
             return true;
         }
         return super.mouseScrolled(x, y, scrollX, scrollY);
+    }
+
+    private boolean handleToolbarClick(MouseButtonEvent event, int mouseX, int mouseY) {
+        List<Rect> buttons = layout.toolbarButtons();
+        for (int index = 0; index < buttons.size(); index++) {
+            if (!hitScrolled(buttons.get(index), mouseX, mouseY)) {
+                continue;
+            }
+            if (!AttachmentMouseInput.isPrimary(event.button())) {
+                return true;
+            }
+            pressedAction = 30 + index;
+            switch (index) {
+                case 0 -> editor.copyContext();
+                case 1 -> {
+                    editor.pasteContext();
+                    refreshFields();
+                }
+                case 2 -> {
+                    editor.savePreset("");
+                    presetsOpen = false;
+                }
+                case 3 -> presetsOpen = !presetsOpen;
+                default -> {
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handlePresetListClick(MouseButtonEvent event, int mouseX, int mouseY) {
+        List<DisplayEditorPresets.Preset> presets = DisplayEditorPresets.load();
+        Rect first = vis(layout.toolbarButtons().get(3));
+        int width = 140;
+        int rowH = 14;
+        Rect panel = new Rect(first.x(), first.bottom() + 2, width, Math.max(rowH, presets.size() * rowH + 4));
+        if (!panel.contains(mouseX, mouseY)) {
+            presetsOpen = false;
+            return false;
+        }
+        for (int index = 0; index < presets.size(); index++) {
+            Rect row = new Rect(panel.x() + 1, panel.y() + 2 + index * rowH, panel.width() - 2, rowH);
+            if (!contains(row, mouseX, mouseY)) {
+                continue;
+            }
+            if (event.button() == AttachmentMouseInput.SECONDARY_BUTTON) {
+                editor.deletePreset(presets.get(index).name());
+            } else if (AttachmentMouseInput.isPrimary(event.button())) {
+                editor.applyPreset(presets.get(index).name());
+                refreshFields();
+                presetsOpen = false;
+            }
+            return true;
+        }
+        return true;
     }
 
     private void applySlider(int field, double mouseX) {

@@ -3,24 +3,19 @@ package com.arg_studios.arg_weaponry.client.display.editor.preview;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor;
 import com.arg_studios.arg_weaponry.client.render.AttachmentStaticRenderer;
-import com.arg_studios.arg_weaponry.client.render.PlayerArmModels;
 import com.arg_studios.arg_weaponry.client.render.WeaponStaticRenderer;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.cuboid.ItemTransform;
-import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -91,10 +86,13 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         // Interactive preview camera: orbit around the scene origin, zoom, then pan in the view plane.
         // These are scene-space values produced by DisplayPreviewCamera, not the world camera.
         poseStack.pushPose();
-        poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(state.yaw()))
-                .rotateX((float) Math.toRadians(state.pitch())));
-        poseStack.scale(state.zoom(), state.zoom(), state.zoom());
-        poseStack.translate(state.panX(), state.panY(), 0.0F);
+        boolean firstPerson = isFirstPerson(DisplayEditor.instance().context());
+        if (!firstPerson) {
+            poseStack.translate(state.panX(), -state.panY(), 0.0F);
+            poseStack.scale(state.zoom(), state.zoom(), state.zoom());
+            poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(state.pitch())));
+            poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(-state.yaw())));
+        }
         try {
             submitScene(poseStack, collector);
         } catch (RuntimeException exception) {
@@ -168,48 +166,15 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     }
 
     /**
-     * First-person camera view: the local player's arm holding the item, using the live first-person transform.
+     * First-person camera view: a private arm copy in the vanilla hand slot, item using the live transform.
+     *
+     * <p>Gameplay {@link com.arg_studios.arg_weaponry.client.render.PlayerArmModels} are never posed here.</p>
      */
     private void submitFirstPerson(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
                                    boolean left) {
-        Minecraft minecraft = Minecraft.getInstance();
-        LocalPlayer player = minecraft.player;
         String context = left ? "firstperson_lefthand" : "firstperson_righthand";
-        if (player == null) {
-            submitSubject(poseStack, collector, editor, context, new Matrix4f());
-            return;
-        }
-        PlayerSkin skin = player.getSkin();
-        if (skin == null || skin.body() == null || skin.body().texturePath() == null) {
-            submitSubject(poseStack, collector, editor, context, new Matrix4f());
-            return;
-        }
-        PlayerModel model = PlayerArmModels.get(skin.model());
-        if (model == null) {
-            submitSubject(poseStack, collector, editor, context, new Matrix4f());
-            return;
-        }
-        ModelPart arm = left ? model.leftArm : model.rightArm;
-        ModelPart sleeve = left ? model.leftSleeve : model.rightSleeve;
-        arm.resetPose();
-        arm.xRot = -1.05F;
-        arm.yRot = left ? 0.18F : -0.18F;
-        arm.zRot = 0.0F;
-        sleeve.resetPose();
-        sleeve.xRot = arm.xRot;
-        sleeve.yRot = arm.yRot;
-        sleeve.zRot = arm.zRot;
-        poseStack.pushPose();
-        poseStack.translate(left ? 0.28F : -0.28F, -0.55F, 0.15F);
-        poseStack.scale(1.35F, 1.35F, 1.35F);
-        collector.submitModelPart(arm, poseStack, RenderTypes.entityCutout(skin.body().texturePath()), LIGHT,
-                OverlayTexture.NO_OVERLAY, null);
-        sleeve.visible = true;
-        collector.submitModelPart(sleeve, poseStack, RenderTypes.entityCutout(skin.body().texturePath()), LIGHT,
-                OverlayTexture.NO_OVERLAY, null);
-        poseStack.popPose();
-        submitSubject(poseStack, collector, editor, context,
-                new Matrix4f().translate(left ? 0.18F : -0.18F, -0.22F, -0.45F).scale(0.7F, 0.7F, 0.7F));
+        DisplayPreviewArms.submitFirstPerson(poseStack, collector, LIGHT, left,
+                () -> submitSubject(poseStack, collector, editor, context, new Matrix4f()));
     }
 
     // --- contexts ---

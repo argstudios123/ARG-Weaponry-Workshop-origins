@@ -1,15 +1,14 @@
 package com.arg_studios.arg_weaponry.client.display.editor.preview;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix4f;
+
 /**
  * Interactive camera state for the display editor preview.
  *
- * <p>This is deliberately a small value object: no renderer, screen or world camera is touched.
- * The screen feeds mouse deltas into it, and the picture-in-picture renderer applies its orbit,
- * zoom and pan to the isolated scene pose stack.</p>
- *
- * <p><strong>Default preview zoom:</strong> change {@link #DEFAULT_ZOOM} below to make the preview
- * start closer (larger) or farther (smaller). This is the single default; the renderer does not
- * hardcode a second camera distance. The user can always adjust the value with the mouse wheel.</p>
+ * <p>Orbit is a Blockbench-style turntable around the model origin: yaw around world up, pitch
+ * clamped so the camera cannot roll. Pan moves the model in the same direction as the mouse.
+ * Zoom scales about the look-at point.</p>
  */
 public final class DisplayPreviewCamera {
 
@@ -36,6 +35,7 @@ public final class DisplayPreviewCamera {
     private float zoom = DEFAULT_ZOOM;
     private float panX;
     private float panY;
+    private String context = "";
 
     /** @return the scene yaw in degrees. */
     public float yaw() {
@@ -63,18 +63,20 @@ public final class DisplayPreviewCamera {
     }
 
     /**
-     * Orbits the scene by a mouse drag.
+     * Orbits the camera around the model centre. Horizontal drag yaws around world up; vertical drag
+     * pitches, clamped, with no roll.
      *
      * @param dx GUI-pixel movement to the right
      * @param dy GUI-pixel movement down
      */
     public void orbit(double dx, double dy) {
         yaw = wrapDegrees(yaw + (float) dx * ORBIT_DEGREES_PER_PIXEL);
-        pitch = clamp(pitch - (float) dy * ORBIT_DEGREES_PER_PIXEL, -MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);
+        pitch = clamp(pitch + (float) dy * ORBIT_DEGREES_PER_PIXEL, -MAX_PITCH_DEGREES, MAX_PITCH_DEGREES);
     }
 
     /**
-     * Pans the scene with a mouse drag.
+     * Pans the model with a mouse drag. Positive {@code dx} moves the model right; positive {@code dy}
+     * moves it down, matching the cursor.
      *
      * @param dx       GUI-pixel movement to the right
      * @param dy       GUI-pixel movement down
@@ -83,11 +85,11 @@ public final class DisplayPreviewCamera {
     public void pan(double dx, double dy, double guiScale) {
         float scale = (float) (PAN_SCENE_UNITS_PER_PIXEL / Math.max(1.0, guiScale));
         panX += (float) dx * scale;
-        panY -= (float) dy * scale;
+        panY += (float) dy * scale;
     }
 
     /**
-     * Zooms with a mouse-wheel delta.
+     * Zooms toward the look-at point.
      *
      * @param scrollY positive when scrolling up/zooming in
      */
@@ -98,13 +100,66 @@ public final class DisplayPreviewCamera {
         zoom = clamp(zoom * (float) Math.exp(scrollY * 0.18), MIN_ZOOM, MAX_ZOOM);
     }
 
-    /** Restores the documented default view. */
+    /** Restores the default view for the current context. */
     public void reset() {
-        yaw = 0.0F;
-        pitch = 0.0F;
-        zoom = DEFAULT_ZOOM;
+        applyDefaults(context);
+    }
+
+    /**
+     * Loads the default angle for a display context when the context changed, or the first time.
+     *
+     * @param next the serialized context name
+     */
+    public void syncContext(String next) {
+        String name = next == null ? "" : next;
+        if (name.equals(context)) {
+            return;
+        }
+        context = name;
+        applyDefaults(name);
+    }
+
+    /**
+     * Applies the turntable view to the isolated preview pose stack.
+     *
+     * @param poseStack the scene pose
+     */
+    public void apply(PoseStack poseStack) {
+        if (poseStack == null) {
+            return;
+        }
+        poseStack.translate(panX, -panY, 0.0F);
+        poseStack.scale(zoom, zoom, zoom);
+        poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(pitch)));
+        poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(-yaw)));
+    }
+
+    private void applyDefaults(String name) {
         panX = 0.0F;
         panY = 0.0F;
+        if (name != null && name.startsWith("firstperson")) {
+            yaw = 0.0F;
+            pitch = 0.0F;
+            zoom = 1.0F;
+            return;
+        }
+        yaw = 35.0F;
+        pitch = -20.0F;
+        zoom = DEFAULT_ZOOM;
+        if ("gui".equals(name)) {
+            yaw = 0.0F;
+            pitch = 0.0F;
+            zoom = 1.6F;
+        } else if ("ground".equals(name)) {
+            yaw = 40.0F;
+            pitch = -35.0F;
+        } else if ("head".equals(name)) {
+            yaw = 25.0F;
+            pitch = -10.0F;
+        } else if ("fixed".equals(name) || "on_shelf".equals(name)) {
+            yaw = 0.0F;
+            pitch = 0.0F;
+        }
     }
 
     private static float clamp(float value, float minimum, float maximum) {

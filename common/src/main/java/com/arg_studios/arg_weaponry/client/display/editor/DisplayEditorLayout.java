@@ -44,7 +44,13 @@ public final class DisplayEditorLayout {
     public static final int BOX_W = 56;
 
     /** Height of the header band. */
-    public static final int HEADER_H = 36;
+    public static final int HEADER_H = 22;
+
+    /** Height of the icon toolbar. */
+    public static final int TOOLBAR_H = 18;
+
+    /** Number of toolbar icons: copy, paste, create preset, presets. */
+    public static final int TOOLBAR_BUTTONS = 4;
 
     /** Slim scrollbar width. */
     public static final int SCROLLBAR_W = 4;
@@ -55,6 +61,8 @@ public final class DisplayEditorLayout {
     private final Rect panel;
     private final Rect preview;
     private final Rect header;
+    private final Rect toolbar;
+    private final List<Rect> toolbarButtons;
     private final Rect contentClip;
     private final Rect scrollbar;
     private final List<Rect> contextChips;
@@ -72,16 +80,18 @@ public final class DisplayEditorLayout {
     private final int contentBottom;
 
     private DisplayEditorLayout(int screenWidth, int screenHeight, int chipCount, Rect panel, Rect preview,
-                                Rect header, Rect contentClip, Rect scrollbar, List<Rect> contextChips,
-                                List<Rect> fieldSliders, List<Rect> fieldBoxes, Rect syncButton, Rect resetContext,
-                                Rect resetAll, Rect importJson, Rect exportJson, Rect done, Rect resetView,
-                                Rect status, Rect hint, int contentBottom) {
+                                Rect header, Rect toolbar, List<Rect> toolbarButtons, Rect contentClip, Rect scrollbar,
+                                List<Rect> contextChips, List<Rect> fieldSliders, List<Rect> fieldBoxes, Rect syncButton,
+                                Rect resetContext, Rect resetAll, Rect importJson, Rect exportJson, Rect done,
+                                Rect resetView, Rect status, Rect hint, int contentBottom) {
         this.screenWidth = screenWidth;
         this.screenHeight = screenHeight;
         this.chipCount = chipCount;
         this.panel = panel;
         this.preview = preview;
         this.header = header;
+        this.toolbar = toolbar;
+        this.toolbarButtons = List.copyOf(toolbarButtons);
         this.contentClip = contentClip;
         this.scrollbar = scrollbar;
         this.contextChips = List.copyOf(contextChips);
@@ -130,6 +140,14 @@ public final class DisplayEditorLayout {
         Rect contentClip = new Rect(panel.x() + 1, header.bottom() + 4, panel.width() - 2,
                 Math.max(32, panel.bottom() - (header.bottom() + 4) - 4));
 
+        List<Rect> toolbarButtons = new ArrayList<>(TOOLBAR_BUTTONS);
+        int toolGap = 4;
+        for (int index = 0; index < TOOLBAR_BUTTONS; index++) {
+            toolbarButtons.add(new Rect(innerX + index * (TOOLBAR_H + toolGap), y, TOOLBAR_H, TOOLBAR_H));
+        }
+        Rect toolbar = new Rect(innerX, y, TOOLBAR_BUTTONS * (TOOLBAR_H + toolGap) - toolGap, TOOLBAR_H);
+        y += TOOLBAR_H + 8;
+
         y += HEADING_H;
         int chipGap = 4;
         int chipW = (innerW - chipGap * (CHIP_COLUMNS - 1)) / CHIP_COLUMNS;
@@ -177,9 +195,9 @@ public final class DisplayEditorLayout {
         Rect scrollbar = new Rect(panel.right() - 6, contentClip.y(), SCROLLBAR_W, contentClip.height());
         Rect resetView = new Rect(preview.right() - 78, preview.y() + 8, 70, 16);
         Rect hint = new Rect(preview.x() + 8, preview.bottom() - 16, preview.width() - 16, 12);
-        return new DisplayEditorLayout(w, h, chips, panel, preview, header, contentClip, scrollbar, chipRects,
-                sliders, boxes, sync, resetContext, resetAll, importJson, exportJson, done, resetView, status, hint,
-                contentBottom);
+        return new DisplayEditorLayout(w, h, chips, panel, preview, header, toolbar, toolbarButtons, contentClip,
+                scrollbar, chipRects, sliders, boxes, sync, resetContext, resetAll, importJson, exportJson, done,
+                resetView, status, hint, contentBottom);
     }
 
     public Rect panel() {
@@ -192,6 +210,16 @@ public final class DisplayEditorLayout {
 
     public Rect header() {
         return header;
+    }
+
+    /** @return the icon toolbar strip. */
+    public Rect toolbar() {
+        return toolbar;
+    }
+
+    /** @return copy, paste, create-preset and presets buttons. */
+    public List<Rect> toolbarButtons() {
+        return toolbarButtons;
     }
 
     /** @return the clip rectangle of the scrollable left-panel body. */
