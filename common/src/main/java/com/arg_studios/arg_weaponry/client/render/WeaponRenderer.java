@@ -683,9 +683,12 @@ public final class WeaponRenderer {
                 ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY : attachments;
         // [model_part_visibility] The state of this draw, built once: the gun's fitted attachments, the tag groups they
         // declare and its ammunition count. The bone walk below only asks the resolved set, so a frame never reads a
-        // stack, a definition or a string per bone.
+        // stack, a definition or a string per bone. The customization screen's previewed attachment is part of that
+        // configuration too: the attachment walk draws it exactly like a fitted one, so the gun must hide for it as well.
         RenderState renderState = com.arg_studios.arg_weaponry.features.model_part_visibility.RenderStates
-                .ofGun(tree, ammoCount);
+                .ofGun(tree, com.arg_studios.arg_weaponry.attachment.client.AttachmentPreview
+                        .ghostOf(com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer
+                                .weaponKey(item)), ammoCount);
         ModelPartVisibilityResolver visibility = visibility(item, model);
         return new Materials(renderTypeFor(texture), glow, glowingBones, flashDraws(item, muzzleFlashes), item, model,
                 tree, Float.isFinite(scopeAimProgress) ? scopeAimProgress : 0.0F,

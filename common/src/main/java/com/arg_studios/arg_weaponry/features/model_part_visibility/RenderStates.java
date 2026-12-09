@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.features.model_part_visibility;
 
+import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
 import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles;
@@ -34,15 +35,52 @@ public final class RenderStates {
      * @return the state of the gun's own model: nothing attached to another gun, but the gun's own configuration
      */
     public static RenderState ofGun(AttachmentTree tree, int ammoCount) {
+        return ofGun(tree, null, ammoCount);
+    }
+
+    /**
+     * The state of a gun's own model, including an attachment that is drawn but is not in the stack.
+     *
+     * <p>The attachment renderer draws the previewed installation of the customization screen (the ghost) exactly like a
+     * fitted one, so the gun's visibility must be resolved for the configuration that is on screen: without the ghost, a
+     * previewed optic would be drawn while the iron sights it replaces stayed visible. A ghost whose slot already holds
+     * something is a replacement, so its id simply joins the fitted set and its tag groups count as fitted too.</p>
+     *
+     * @param tree      the attachments fitted to the gun being drawn, may be {@code null}
+     * @param previewed the installation being previewed for this weapon, or {@code null}
+     * @param ammoCount the gun's ammunition count, or {@link RenderState#UNKNOWN_AMMO_COUNT}
+     * @return the state of the gun's own model, never {@code null}
+     */
+    public static RenderState ofGun(AttachmentTree tree, AttachmentInstall previewed, int ammoCount) {
         if (tree == null || tree.isEmpty()) {
-            return RenderState.onGun(Set.of(), Set.of(), ammoCount);
+            if (previewed == null) {
+                return RenderState.onGun(Set.of(), Set.of(), ammoCount);
+            }
+            Set<String> ids = new LinkedHashSet<>();
+            ids.add(previewed.attachmentId().asString());
+            return RenderState.onGun(ids, groupsOf(previewed), ammoCount);
         }
         Set<String> ids = new LinkedHashSet<>();
         for (AttachmentInstall install : tree.installs()) {
             ids.add(install.attachmentId().asString());
         }
-        Set<String> groups = MuzzleProfiles.groupsOf(tree, AttachmentRepository.registry());
+        Set<String> groups = new LinkedHashSet<>(MuzzleProfiles.groupsOf(tree, AttachmentRepository.registry()));
+        if (previewed != null) {
+            ids.add(previewed.attachmentId().asString());
+            groups.addAll(groupsOf(previewed));
+        }
         return RenderState.onGun(ids, groups, ammoCount);
+    }
+
+    /**
+     * @param install an installation that is not in a tree
+     * @return the tag groups its definition declares; empty when the definition does not resolve
+     */
+    private static Set<String> groupsOf(AttachmentInstall install) {
+        AttachmentDefinition definition = AttachmentRepository.registry().find(install.attachmentId())
+                .orElse(null);
+        return definition == null || definition.groups().isEmpty() ? Set.of()
+                : Set.copyOf(definition.groups());
     }
 
     /**

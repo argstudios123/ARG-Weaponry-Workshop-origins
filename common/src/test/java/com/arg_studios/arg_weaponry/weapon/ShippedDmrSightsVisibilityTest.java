@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
+import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
+import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
 import com.arg_studios.arg_weaponry.core.PackDiagnostic.Severity;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.HiddenBones;
@@ -12,19 +15,31 @@ import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisi
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.RenderState;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.RenderStates;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
+import com.arg_studios.arg_weaponry.pack.ContentPack;
+import com.arg_studios.arg_weaponry.pack.ContentPackSource;
+import com.arg_studios.arg_weaponry.pack.PackMetadata;
+import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.model.BedrockGeometryParser;
+import com.arg_studios.arg_weaponry.weapon.model.BoneMesh;
+import com.arg_studios.arg_weaponry.weapon.model.ModelBone;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The shipped DMR's iron sights, end to end: the real weapon document, the real geometry and the real resolver.
@@ -104,6 +119,84 @@ class ShippedDmrSightsVisibilityTest {
                 () -> "the shipped rule must be usable as written: " + report.diagnostics());
     }
 
+    @Test
+    void everyDescendantOfTheSightsIsHiddenWithAScopeAndVisibleWithoutOne(@TempDir Path root) throws Exception {
+        // The whole rule, on the real content: the shipped weapon document, the shipped geometry and the shipped
+        // attachment definitions, resolved through the same RenderStates the renderer uses.
+        ContentPack pack = copyInto(root);
+        AttachmentRepository.load(List.of(pack), new ValidationReport());
+        WeaponModel model = model();
+        assertNotNull(model.bone("sights"));
+
+        ValidationReport report = new ValidationReport();
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.gunFromDocument(
+                document(packRoot().resolve(WEAPON_DOCUMENT)), "arg_default_pack", "m100_dmr.json", report);
+        assertNotNull(feature);
+        assertEquals(0, report.count(Severity.WARNING), () -> report.diagnostics().toString());
+        ModelPartVisibilityResolver resolver = ModelPartVisibilityResolver.compile(feature, model, part -> {
+        });
+
+        AttachmentInstall scope = new AttachmentInstall(new ResourceId("arg_pack", "dmr_default_scope"),
+                List.of("scope"));
+        Set<String> subtree = subtreeOf(model, "sights");
+        assertEquals(Set.of("sights", "frontsight", "flip_", "glowing_part", "bone",
+                "fredointhecutthatsascaryrearsight", "octagon78", "flip"), subtree,
+                "the real geometry's sights subtree, three levels deep, including a cube child");
+
+        // 1. The scope is fitted: every bone of the subtree, hence every cube and every poly mesh it carries, is hidden.
+        HiddenBones fitted = resolver.resolve(RenderStates.ofGun(
+                AttachmentTree.of(List.of(scope)), RenderState.UNKNOWN_AMMO_COUNT));
+        assertSubtreeHidden(model, fitted, subtree, "fitted scope");
+
+        // 2. Nothing is fitted: nothing is hidden, so every cube and mesh draws as before.
+        HiddenBones bare = resolver.resolve(RenderStates.ofGun(
+                AttachmentTree.EMPTY, RenderState.UNKNOWN_AMMO_COUNT));
+        assertTrue(bare.isEmpty(), "with nothing fitted the gun draws exactly as it always did");
+
+        // 3. The customization screen previews the scope (the ghost): it is drawn on the gun, so the sights must hide too.
+        HiddenBones previewed = resolver.resolve(RenderStates.ofGun(AttachmentTree.EMPTY, scope,
+                RenderState.UNKNOWN_AMMO_COUNT));
+        assertSubtreeHidden(model, previewed, subtree, "previewed scope");
+    }
+
+    /**
+     * @param model   the real model
+     * @param hidden  the resolved hidden set
+     * @param subtree every bone of the {@code sights} subtree
+     * @param reason  the configuration being asserted, for the message
+     */
+    private static void assertSubtreeHidden(WeaponModel model, HiddenBones hidden, Set<String> subtree,
+                                            String reason) {
+        for (String bone : subtree) {
+            assertTrue(hidden.contains(bone), "with a " + reason + " the bone '" + bone + "' is hidden");
+            ModelBone found = model.bone(bone);
+            assertNotNull(found);
+            for (BoneMesh mesh : found.meshes()) {
+                assertTrue(hidden.contains(bone), "the " + mesh.source() + " mesh of '" + bone + "' is hidden with it");
+            }
+        }
+    }
+
+    /**
+     * @param model  the real model
+     * @param root   the bone whose descendants are wanted
+     * @return that bone and every descendant at any depth
+     */
+    private static Set<String> subtreeOf(WeaponModel model, String root) {
+        Set<String> subtree = new LinkedHashSet<>();
+        subtree.add(root);
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (ModelBone bone : model.bonesInOrder()) {
+                if (bone.parent() != null && subtree.contains(bone.parent()) && subtree.add(bone.name())) {
+                    grew = true;
+                }
+            }
+        }
+        return subtree;
+    }
+
     private static WeaponModel model() throws Exception {
         Path file = packRoot().resolve(MODEL_DOCUMENT);
         ValidationReport report = new ValidationReport();
@@ -118,6 +211,31 @@ class ShippedDmrSightsVisibilityTest {
         JsonElement root = JsoncReader.parse(Files.readString(file, StandardCharsets.UTF_8));
         assertTrue(root.isJsonObject(), file + " must contain a JSON object");
         return root.getAsJsonObject();
+    }
+
+    /**
+     * @param root a temporary directory
+     * @return the shipped pack, copied so the attachment loader can read it
+     * @throws Exception when the copy fails
+     */
+    private static ContentPack copyInto(Path root) throws Exception {
+        Path source = packRoot();
+        Path target = root.resolve("arg_default_pack");
+        try (Stream<Path> walk = Files.walk(source)) {
+            for (Path path : walk.toList()) {
+                Path destination = target.resolve(source.relativize(path).toString());
+                if (Files.isDirectory(path)) {
+                    Files.createDirectories(destination);
+                } else {
+                    Files.createDirectories(destination.getParent());
+                    try (InputStream in = Files.newInputStream(path)) {
+                        Files.copy(in, destination, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        }
+        return new ContentPack("arg_default_pack", ContentPackSource.BUNDLED,
+                new PackMetadata(null, null, null, "arg_default_pack", null, null), target, List.of("arg_pack"));
     }
 
     private static Path packRoot() throws Exception {

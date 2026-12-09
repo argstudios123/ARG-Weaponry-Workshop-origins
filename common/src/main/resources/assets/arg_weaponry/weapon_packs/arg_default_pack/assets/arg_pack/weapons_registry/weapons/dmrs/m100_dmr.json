@@ -336,7 +336,9 @@
           "part_name" : "sights",
           "visible" : false,
           "when" : {
-            "supports_attachment_tag_groups" : "arg_scope_default"
+            "supports_attachment_tag_groups" : [
+              "arg_scope_default" , "arg_sights_default"
+            ]
           }
         }
 
