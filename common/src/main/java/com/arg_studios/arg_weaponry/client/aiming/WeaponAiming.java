@@ -174,7 +174,9 @@ public final class WeaponAiming {
         }
         animationCurve = aiming.animationCurve();
         zoomCurve = aiming.zoomCurve();
-        animationSpeed = aiming.animationSpeed();
+        // A fitted attachment may make the weapon come up faster or slower; the definition stays as authored.
+        animationSpeed = aiming.animationSpeed()
+                * com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers.of(stack).aimSpeed();
         zoomSpeed = aiming.zoomSpeed();
         reloadZoomConfig = aiming.adsReloadZoom();
     }

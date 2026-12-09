@@ -49,6 +49,9 @@ public final class AttachmentDefinitionParser {
             "attachment_groups", "attachment_tag_groups", "advanced_features", "attachment_description",
             "attachment_model", "attachment_texture", "attachment_icon", "supported_attachments",
             "supported_attachment_tag_groups",
+            // The optional tooltip block. It is read by the attachment tooltip plan, not by this parser, but the block belongs
+            // to the definition: recognising it here keeps a pack that declares one from being warned about its own key.
+            "tooltip",
             // Weapon-style alias: one resource id that names both the model and the texture.
             "display", "attachment_display");
 

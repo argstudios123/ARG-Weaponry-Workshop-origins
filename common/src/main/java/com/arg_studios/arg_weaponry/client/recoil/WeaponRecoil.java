@@ -109,7 +109,10 @@ public final class WeaponRecoil {
         RecoilProfile profile = RecoilProfile.of(item.definition())
                 // A fitted muzzle device scales the recoil of this shot once, before any controller sees it. A weapon the
                 // device does not modify keeps the profile exactly as authored.
-                .scaled(com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.of(stack).recoilMultiplier());
+                .scaled(com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.of(stack).recoilMultiplier()
+                        // ... and the generic weapon_modifiers of every fitted attachment, so a grip or a stock reduces
+                        // recoil exactly like a muzzle device does.
+                        * com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers.of(stack).recoil());
         if (profile.isNeutral()) {
             return;
         }

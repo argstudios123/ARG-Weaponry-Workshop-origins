@@ -36,7 +36,8 @@ public final class AttachmentFeatures {
 
     /** {@code feature_type} values that are documented for this build, in documentation order. */
     public static final List<String> DOCUMENTED_TYPES = List.of(AimingFeature.TYPE, ScopeViewFeature.TYPE,
-            ReticleOverlayFeature.TYPE, MuzzleFeature.TYPE, GripPoseFeature.TYPE, ModelPartVisibilityFeature.TYPE);
+            ReticleOverlayFeature.TYPE, MuzzleFeature.TYPE, GripPoseFeature.TYPE, WeaponModifierFeature.TYPE,
+            ModelPartVisibilityFeature.TYPE);
 
     /**
      * Alternate spellings of a canonical type, mapped onto the canonical key.
@@ -57,6 +58,9 @@ public final class AttachmentFeatures {
         register(ScopeViewFeature.TYPE, ScopeViewFeature::parse);
         register(ReticleOverlayFeature.TYPE, ReticleOverlayFeature::parse);
         register(MuzzleFeature.TYPE, MuzzleFeature::parse);
+        // [weapon_modifiers] The generic per-statistic modifiers, so a grip, a stock or any future category changes the
+        // weapon without a Java branch of its own.
+        register(WeaponModifierFeature.TYPE, WeaponModifierFeature::parse);
         register(GripPoseFeature.TYPE, GripPoseFeature::parse);
         // [model_part_visibility] The first feature that lives in the generic 'features' package: it is read here, for
         // attachments, exactly like the ones above, and by the ammunition and weapon parsers through the same entry point.
