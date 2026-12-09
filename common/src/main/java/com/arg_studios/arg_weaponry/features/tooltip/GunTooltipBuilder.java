@@ -69,7 +69,7 @@ public final class GunTooltipBuilder {
     /** The hint colour. */
     public static final int HINT_RGB = 0x5E5478;
 
-    /** Label of the damage row, e.g. {@code Damage:}. */
+    /** Label of the damage row, e.g. {@code Damage}. */
     public static final String DAMAGE_KEY = "tooltip.arg_weaponry.damage";
 
     /** Label of the magazine row. */
@@ -162,9 +162,11 @@ public final class GunTooltipBuilder {
      * @param packNameKey   the translation key of the pack name, or {@code null}
      * @param packName      the pack id, used when the key is untranslated
      * @param rows          the body rows, in display order
+     * @param shiftDown     whether these rows were planned with Shift held, so a renderer can tell a stale plan from a
+     *                      current one
      */
     public record Plan(String titleKey, String titleFallback, String typeTagKey, String packNameKey, String packName,
-                       List<Row> rows) {
+                       List<Row> rows, boolean shiftDown) {
 
         public Plan {
             rows = rows == null ? List.of() : List.copyOf(rows);
@@ -258,7 +260,7 @@ public final class GunTooltipBuilder {
         // pack_name, exactly what the creative tab shows). Here only the namespace is known, so it is the last resort.
         String packName = ItemDisplayName.humanize(namespace == null ? "" : namespace);
         return new Plan(titleKey(definition, namespace), definition.name(), config.typeTag(), null,
-                packName.isBlank() ? namespace : packName, rows);
+                packName.isBlank() ? namespace : packName, rows, shiftDown);
     }
 
     /**

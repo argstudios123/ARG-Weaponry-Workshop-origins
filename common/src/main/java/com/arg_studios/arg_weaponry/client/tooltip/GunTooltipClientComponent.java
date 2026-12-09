@@ -14,6 +14,8 @@ import com.arg_studios.arg_weaponry.pack.ContentPack;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
+import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -53,18 +55,25 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
     /** The colour of the tracked part of a bar. */
     private static final int TRACK = 0x3A2A55;
 
+    /** Resolves a display name through the game's language file, or {@code null} when the key is untranslated. */
+    private static final GunTooltipBuilder.Names NAMES = (key, fallback) ->
+            Language.getInstance().has(key) ? Component.translatable(key).getString() : null;
+
     private final String title;
 
     private final String typeTag;
 
     private final String packName;
 
-    private final List<Line> lines;
+    private Plan plan;
 
-    /** The measured panel, computed once because a tooltip is measured and drawn from the same instance. */
+    private List<Line> lines;
+
+    /** The measured panel, computed once per plan because a tooltip is measured and drawn from the same instance. */
     private GunTooltipLayout.Layout layout;
 
     public GunTooltipClientComponent(Plan plan) {
+        this.plan = plan;
         this.title = ItemNames.of(plan.titleKey(), plan.titleFallback()).getString();
         this.typeTag = typeTag(plan);
         this.packName = packName(plan);
@@ -86,10 +95,49 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
      * @return the measured panel
      */
     private GunTooltipLayout.Layout layout(Font font) {
+        refresh();
         if (layout == null) {
             layout = GunTooltipLayout.layout(title, typeTag, packName, lines, font::width);
         }
         return layout;
+    }
+
+    /**
+     * Re-plans the tooltip when the Shift key differs from the state the plan was built with.
+     *
+     * <p>The plan is made by the item, which reads Shift when the game asks for the tooltip. A tooltip that is built once
+     * and then reused - a screen that only rebuilds its tooltip when the hovered item changes, or a component caught
+     * between frames - would keep the rows of the state it was built in, which is exactly how the "Hold Shift" hint can
+     * survive the key press. Reading the key here, while drawing, removes that dependency on the caller.</p>
+     */
+    private void refresh() {
+        boolean shift = shiftDown();
+        if (shift == plan.shiftDown()) {
+            return;
+        }
+        WeaponItem weapon = weaponOf(plan);
+        WeaponDefinition definition = weapon == null ? null : weapon.definition();
+        if (definition == null) {
+            return;
+        }
+        Plan replanned = GunTooltipBuilder.plan(definition, shift, Language.getInstance()::has, NAMES);
+        if (replanned == null) {
+            return;
+        }
+        boolean sameRows = replanned.rows().equals(plan.rows());
+        plan = replanned;
+        if (!sameRows) {
+            lines = lines(replanned);
+            layout = null;
+        }
+    }
+
+    /**
+     * @return whether the player is holding either Shift key
+     */
+    private static boolean shiftDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
     }
 
     @Override
@@ -123,8 +171,7 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
         switch (row.kind()) {
             case DIVIDER -> graphics.fill(left + GunTooltipLayout.PAD, rowY + GunTooltipLayout.DIVIDER_OFFSET,
                     right - GunTooltipLayout.PAD, rowY + GunTooltipLayout.DIVIDER_OFFSET + 1, 0xFF000000 | DIVIDER);
-            case SECTION -> graphics.text(font, row.label(), left + GunTooltipLayout.PAD, rowY,
-                    0xFF000000 | row.labelRgb(), false);
+            case SECTION -> drawSection(font, graphics, row, left, rowY);
             case ITEM -> graphics.text(font, row.label(), left + GunTooltipLayout.PAD + GunTooltipLayout.ITEM_INDENT,
                     rowY, 0xFF000000 | row.valueRgb(), false);
             case HINT -> graphics.text(font, row.label(), left + GunTooltipLayout.PAD, rowY,
@@ -137,6 +184,22 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
                 }
             }
             case STAT -> drawStat(font, graphics, panel, row, left, rowY);
+        }
+    }
+
+    /**
+     * Draws a section header one letter at a time, with one extra pixel between the letters.
+     *
+     * <p>A small, airy, non-bold header keeps it below the bold white title in the hierarchy, and the extra pixel of tracking
+     * is what makes it read as a label rather than as another line of text. The width the layout reserved for it is measured
+     * with the same tracking, so it still fits.</p>
+     */
+    private void drawSection(Font font, GuiGraphicsExtractor graphics, Placed row, int left, int rowY) {
+        int x = left + GunTooltipLayout.PAD;
+        for (char letter : row.label().toCharArray()) {
+            String text = String.valueOf(letter);
+            graphics.text(font, text, x, rowY, 0xFF000000 | row.labelRgb(), false);
+            x += font.width(text) + GunTooltipLayout.SECTION_LETTER_SPACING;
         }
     }
 

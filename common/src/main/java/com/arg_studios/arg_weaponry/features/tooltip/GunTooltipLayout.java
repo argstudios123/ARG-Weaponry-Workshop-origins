@@ -16,13 +16,13 @@ import java.util.List;
 public final class GunTooltipLayout {
 
     /** Horizontal padding inside the panel. */
-    public static final int PAD = 7;
+    public static final int PAD = 9;
 
     /** Vertical padding above the title and below the last row. */
-    public static final int PAD_Y = 5;
+    public static final int PAD_Y = 7;
 
-    /** The height of one text row. */
-    public static final int LINE = 10;
+    /** The distance between two text rows: the font height plus two pixels of breathing room. */
+    public static final int LINE = 12;
 
     /** The gap between two columns. */
     public static final int GAP = 6;
@@ -36,11 +36,11 @@ public final class GunTooltipLayout {
     /** How far the bar sits above the baseline of its row. */
     public static final int BAR_OFFSET = 4;
 
-    /** The height of a divider row, including the space around the 1px line. */
-    public static final int DIVIDER_HEIGHT = 5;
+    /** The height of a divider row: four pixels above the 1px line and four below it. */
+    public static final int DIVIDER_HEIGHT = 9;
 
     /** How far the divider line sits below the top of its row. */
-    public static final int DIVIDER_OFFSET = 2;
+    public static final int DIVIDER_OFFSET = 4;
 
     /** A value wider than this wraps under the value column instead of widening the panel. */
     public static final int MAX_VALUE_WIDTH = 200;
@@ -54,8 +54,11 @@ public final class GunTooltipLayout {
     /** The space between the header and the first row. */
     public static final int HEADER_GAP = 3;
 
-    /** The extra indent of a section item. */
-    public static final int ITEM_INDENT = 2;
+    /** The fixed indent of a section item, in pixels. */
+    public static final int ITEM_INDENT = 8;
+
+    /** The extra advance between the letters of a section header, which keeps it small and airy. */
+    public static final int SECTION_LETTER_SPACING = 1;
 
     /** Measures one string, e.g. {@code Font::width} on the client. */
     @FunctionalInterface
@@ -152,35 +155,38 @@ public final class GunTooltipLayout {
         String heading = title == null ? "" : title;
         List<Line> rows = lines == null ? List.of() : lines;
         int labelColumn = 0;
-        int valueColumn = 0;
+        int barValueColumn = 0;
         boolean anyBar = false;
         for (Line line : rows) {
             if (line.kind() != Kind.STAT) {
                 continue;
             }
             labelColumn = Math.max(labelColumn, widths.of(text(line.label())));
-            if (line.value() != null) {
-                valueColumn = Math.max(valueColumn, Math.min(widths.of(line.value()), MAX_VALUE_WIDTH));
+            if (line.barFilled() >= 0 && line.value() != null) {
+                // Only the values that actually carry a bar may push the bar column right; a long value without one (the
+                // ammunition a gun uses) is free to run past it instead of leaving a gap after every other bar.
+                barValueColumn = Math.max(barValueColumn, Math.min(widths.of(line.value()), MAX_VALUE_WIDTH));
             }
             anyBar |= line.barFilled() >= 0;
         }
         int valueX = PAD + labelColumn + GAP;
-        int barX = valueX + valueColumn + GAP;
+        int barX = anyBar ? valueX + barValueColumn + GAP : valueX;
         int width = MIN_WIDTH;
         width = Math.max(width, PAD + widths.of(heading) + (typeTag == null ? 0 : GAP + widths.of(typeTag)) + PAD);
         if (packName != null) {
             width = Math.max(width, PAD + widths.of(packName) + PAD);
         }
         if (!rows.isEmpty()) {
-            int rowWidth = valueColumn == 0 && labelColumn == 0 ? 0
-                    : valueX + valueColumn + (anyBar ? GAP + BAR_WIDTH : 0) + PAD;
+            int rowWidth = 0;
             for (Line line : rows) {
                 rowWidth = Math.max(rowWidth, switch (line.kind()) {
                     case DIVIDER -> 0;
-                    case STAT -> valueX + valueColumn + (line.barFilled() >= 0 ? GAP + BAR_WIDTH : 0) + PAD;
+                    case STAT -> line.barFilled() >= 0 ? barX + BAR_WIDTH + PAD
+                            : valueX + Math.min(widths.of(text(line.value())), MAX_VALUE_WIDTH) + PAD;
                     case ITEM -> PAD + ITEM_INDENT + widths.of(text(line.label())) + PAD;
                     case DESCRIPTION -> PAD + widths.of(widest(line.lines(), widths)) + PAD;
-                    case SECTION, HINT -> PAD + widths.of(text(line.label())) + PAD;
+                    case SECTION -> PAD + sectionWidth(line.label(), widths) + PAD;
+                    case HINT -> PAD + widths.of(text(line.label())) + PAD;
                 });
             }
             width = Math.max(width, rowWidth);
@@ -257,6 +263,18 @@ public final class GunTooltipLayout {
             lines.add(current.toString());
         }
         return lines.isEmpty() ? List.of("") : List.copyOf(lines);
+    }
+
+    /**
+     * Measures a section header, which is drawn letter by letter with one extra pixel between the letters.
+     *
+     * @param label  the header text
+     * @param widths measures one string
+     * @return the width the drawn header needs
+     */
+    public static int sectionWidth(String label, Widths widths) {
+        String value = text(label);
+        return widths.of(value) + SECTION_LETTER_SPACING * Math.max(0, value.length() - 1);
     }
 
     /**

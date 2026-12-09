@@ -175,6 +175,23 @@ class GunTooltipTest {
     }
 
     @Test
+    void thePlanRecordsTheShiftStateItWasBuiltWith() {
+        WeaponDefinition definition = weapon("""
+                {"tooltip": [{"damage": true}],
+                 "supported_attachment_tag_groups": ["arg_pack:optics"]}
+                """);
+        Plan hidden = plan(definition, false);
+        Plan shown = plan(definition, true);
+
+        assertFalse(hidden.shiftDown());
+        assertTrue(shown.shiftDown(), "the plan remembers the key state, so a renderer can spot a stale one");
+        assertEquals(Kind.HINT, hidden.rows().get(hidden.rows().size() - 1).kind());
+        assertFalse(shown.rows().stream().anyMatch(row -> row.kind() == Kind.HINT),
+                "the details replace the hint");
+        assertEquals(List.of("arg_pack:optics"), rows(shown, Kind.ITEM).stream().map(Row::text).toList());
+    }
+
+    @Test
     void aMissingTooltipBlockPlansNothing() {
         assertNull(GunTooltipBuilder.plan(weapon("{\"damage\": 8.0}"), false, ALL_TRANSLATED),
                 "a gun without the block keeps the vanilla tooltip");
