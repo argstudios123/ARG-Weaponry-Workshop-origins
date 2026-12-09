@@ -7,6 +7,7 @@ import com.arg_studios.arg_weaponry.item.AttachmentItem;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.pack.ContentPackResources;
+import com.arg_studios.arg_weaponry.pack.DevPackSource;
 import com.arg_studios.arg_weaponry.platform.Services;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.google.gson.Gson;
@@ -82,12 +83,19 @@ public final class DisplayPackExporter {
         try {
             Files.createDirectories(target.getParent());
             JsonObject document = withDisplayViews(readOrEmpty(target), views);
-            if (Files.isRegularFile(target)) {
+            // A timestamped backup protects an installed pack that only exists on this machine. The repository's source
+            // pack is under version control already, so a '.bak' there would only litter the working tree.
+            if (Files.isRegularFile(target) && !DevPackSource.isInsideSourcePack(target)) {
                 Path backup = target.resolveSibling(target.getFileName() + "." + STAMP.format(LocalDateTime.now())
                         + ".bak");
                 Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
             }
             Files.writeString(target, toPretty(document), StandardCharsets.UTF_8);
+            // [development only] The game reads the installed copy of the pack, not the source tree, so the file just
+            // written is mirrored there: the export is visible on the next resource reload instead of after a restart.
+            // In a released jar the source pack does not exist and this does nothing.
+            DevPackSource.copyWrittenFile(Services.GAME_DIRECTORY.getGameDirectory(),
+                    packIdOf(editor), target);
             return new DisplayEditor.ExportOutcome(true, target, "Display JSON exported",
                     editor.displayName() + "\n" + target.toAbsolutePath());
         } catch (IOException exception) {
@@ -159,7 +167,28 @@ public final class DisplayPackExporter {
         Path bundled = cwd.resolve("common/src/main/resources/assets/arg_weaponry/weapon_packs")
                 .resolve(pack.id()).resolve("assets").resolve(displayId.namespace())
                 .resolve(WeaponDisplayLoader.DISPLAY_DIRECTORY).resolve(displayId.path() + ".json");
-        return Files.isRegularFile(bundled) ? bundled : null;
+        if (Files.isRegularFile(bundled)) {
+            return bundled;
+        }
+        // A development client is started from its run directory, so the repository is found from the game directory
+        // instead of the current working directory. Outside a checkout this resolves to null and the installed copy is
+        // used, exactly as before.
+        Path sourcePack = DevPackSource.findSourcePack(Services.GAME_DIRECTORY.getGameDirectory(), pack.id());
+        if (sourcePack == null) {
+            return null;
+        }
+        Path fromGameDirectory = sourcePack.resolve("assets").resolve(displayId.namespace())
+                .resolve(WeaponDisplayLoader.DISPLAY_DIRECTORY).resolve(displayId.path() + ".json");
+        return Files.isRegularFile(fromGameDirectory) ? fromGameDirectory : null;
+    }
+
+    /**
+     * @param editor the editor
+     * @return the id of the content pack the edited item belongs to, or {@code null}
+     */
+    private static String packIdOf(DisplayEditor editor) {
+        ContentPack pack = packOf(editor);
+        return pack == null ? null : pack.id();
     }
 
     private static ContentPack packOf(DisplayEditor editor) {

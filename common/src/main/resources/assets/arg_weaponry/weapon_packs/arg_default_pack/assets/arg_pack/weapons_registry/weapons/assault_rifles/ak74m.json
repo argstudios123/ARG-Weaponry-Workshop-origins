@@ -25,6 +25,16 @@
       "type": "random"
     }
   },
+  "tooltip":{
+    "show_damage" : true,
+    "show_ammo_capacity" : true,
+    "show_max_range": true,
+    "show_which_ammo_it_uses" : true,
+    "show_supported_attachments": false, // Optional , use this if you want to show only supported attachments
+    "show_supported_attachment_tag_groups" : true,
+    "description" : "arg_pack:ak74m.tooltip.desc" // go to us_lang to translate it
+  },
+
   "recoil": {
     "vertical_recoil": 2.4,
     "horizontal_recoil_left": 0.1, //Goes to left direction

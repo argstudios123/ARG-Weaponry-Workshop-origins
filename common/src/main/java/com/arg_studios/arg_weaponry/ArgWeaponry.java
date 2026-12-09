@@ -4,6 +4,7 @@ import com.arg_studios.arg_weaponry.compat.WeaponManifestSnapshot;
 import com.arg_studios.arg_weaponry.core.PackDiagnostic.Severity;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.install.BundledPackInstaller;
+import com.arg_studios.arg_weaponry.pack.DevPackSource;
 import com.arg_studios.arg_weaponry.item.AmmunitionRegistration;
 import com.arg_studios.arg_weaponry.item.AttachmentItemRegistration;
 import com.arg_studios.arg_weaponry.item.WeaponRegistration;
@@ -63,6 +64,11 @@ public final class ArgWeaponry {
 
         Path installRoot = BundledPackInstaller.install(Services.GAME_DIRECTORY.getGameDirectory(), contentRoots, report);
         Constants.LOG.info("[ARG] Content pack install root: {}", installRoot);
+        // [development only] The installer never overwrites a folder that was edited locally, so in a checkout the
+        // installed copy would drift from common/src/main/resources and an edit in the source tree would never reach the
+        // game. Outside a checkout this is a no-op, so a released jar behaves exactly as before.
+        DevPackSource.syncIntoInstalled(Services.GAME_DIRECTORY.getGameDirectory(),
+                BundledPackInstaller.DEFAULT_PACK_ID);
 
         contentPacks = ContentPackScanner.scan(installRoot, contentRoots, report);
 
