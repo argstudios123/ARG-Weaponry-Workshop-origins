@@ -33,72 +33,36 @@
 //      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
 //    },
 
-    //now the rest of the entries
     {
-      "show_damage" : true,
-      "icon" : "arg_weaponry:textures/gui/tooltip/damage.png",
-      "show_bar" : true,
-      "bar_max" : 20,
-      "color" : "#A070FF",
-      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
-      // Bold , bolt_itatic , italic , none
+      "type_tag" : "arg_pack:ak74m.type_tag", // shown right-aligned in the header
+      "max_characters_per_line" : 40
     },
     {
-      "show_rpm" : true,
-      "color" : "#A070FF",
-      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
-      // Bold , bolt_itatic , italic , none
+      "damage" : true,
+      "bar_max" : 20
     },
     {
       "show_ammo_capacity" : true,
-      "icon" : "arg_weaponry:textures/gui/tooltip/ammo.png",
-      "show_bar" : true,
-      "bar_max" : 100,
-      "color" : "#A070FF", // this is also optional
-      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
-      // Bold , bolt_itatic , italic , none
+      "bar_max" : 100
     },
     {
       "show_max_range" : true,
-      "icon" : "arg_weaponry:textures/gui/tooltip/range.png",
-      "show_bar" : true,
       "bar_max" : 300
     },
     {
-      "show_which_ammo_it_uses" : true,
-      "icon" : "arg_weaponry:textures/gui/tooltip/uses.png",
-      "spacer_after" : true, // blank line after the ammo list
-      "color" : "#A070FF", // this is also optional
-      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
-      // Bold , bolt_itatic , italic , none
+      "show_which_ammo_it_uses" : true
     },
     {
       "show_supported_attachments" : true, //completely optional
-      "icon" : "arg_weaponry:textures/gui/tooltip/attachments.png",
-      "spacer_after" : true, // blank line after the attachment list
-      "color" : "#A070FF", // this is also optional
-      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
-      // Bold , bolt_itatic , italic , none
-    },
-    {
-      "show_supported_attachment_tag_groups" : true, //completely optional
-      "icon" : "arg_weaponry:textures/gui/tooltip/attachments.png",
-      "color" : "#A070FF", // this is also optional
-      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
-      // Bold , bolt_itatic , italic , none
+      "show_supported_attachment_tag_groups" : true //completely optional
     },
     {
       "description" : true, //completely optional
-      "hold_shift_for_description": true,
-      "max_characters_per_line" : 40,
-      "text" : "arg_pack:ak74m.tooltip.desc",
-      "color" : "#A070FF", // this is also optional
-      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
-      // Bold , bolt_itatic , italic , none
+      "hold_shift_for_description" : false, // true = only while Shift is held
+      "text" : "arg_pack:ak74m.tooltip.desc"
     }
 
   ],
-
 
   "recoil": {
     "vertical_recoil": 2.4,

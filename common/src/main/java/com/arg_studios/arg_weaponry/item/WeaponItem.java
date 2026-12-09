@@ -95,32 +95,28 @@ public class WeaponItem extends Item {
     }
 
     /**
-     * Adds the data-driven tooltip lines of this weapon, when its definition declares a {@code tooltip} block.
+     * Hands the client the planned gun tooltip, which it draws as one flat picture: background, header, columns, bars,
+     * dividers, attachments and description.
      *
-     * <p>The lines themselves come from {@link GunTooltipBuilder}: the block decides which of them appear, and every value
-     * is read from the definition. A weapon that declares no block adds nothing here, so its tooltip stays exactly the
-     * vanilla one. Shift expands the long attachment lists, which is why the state of that key is read here, on the client,
-     * where a tooltip is actually drawn.</p>
+     * <p>A weapon without a {@code tooltip} block returns nothing here and adds no line in {@code appendHoverText}, so its
+     * tooltip stays exactly the vanilla one.</p>
      *
-     * @param stack   the stack being hovered
-     * @param context the tooltip context
-     * @param display the player's tooltip display settings
-     * @param tooltip where the lines are added
-     * @param flag    the tooltip flags
+     * @param stack the stack being hovered
+     * @return the tooltip image, or empty when the weapon declares no tooltip block
      */
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
-                                Consumer<Component> tooltip, TooltipFlag flag) {
-        if (definition == null || tooltip == null || (display != null && display.hideTooltip())) {
-            return;
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack) {
+        if (definition == null) {
+            return java.util.Optional.empty();
         }
-        for (Component line : GunTooltipBuilder.build(definition, shiftDown())) {
-            tooltip.accept(line);
-        }
+        GunTooltipBuilder.Plan plan = GunTooltipBuilder.plan(definition, shiftDown(),
+                net.minecraft.locale.Language.getInstance()::has, (key, fallback) -> ItemNames.of(key, fallback).getString());
+        return plan == null ? java.util.Optional.empty()
+                : java.util.Optional.of(new com.arg_studios.arg_weaponry.features.tooltip.GunTooltipImage(plan));
     }
 
     /**
-     * @return whether the player is holding either Shift key; the long attachment lists are only expanded then
+     * @return whether the player is holding either Shift key; it reveals the tooltip's extra details
      */
     private static boolean shiftDown() {
         return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)

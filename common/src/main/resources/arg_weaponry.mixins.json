@@ -12,6 +12,8 @@
     "client.BakedSheetGlyphGeometryMixin",
     "client.BakedSheetGlyphStyleMixin",
     "client.CameraMixin",
+    "client.ClientTooltipComponentMixin",
+    "client.ItemStackTooltipMixin",
     "client.CameraFovMixin",
     "client.ClientLevelBulletHoleMixin",
     "client.EntitySprintAimMixin",

@@ -95,7 +95,7 @@
   "tooltip.arg_weaponry.ammo.unlimited": "Unlimited",
   "tooltip.arg_weaponry.range": "Range:",
   "tooltip.arg_weaponry.ammo_uses": "Uses:",
-  "tooltip.arg_weaponry.supported_attachments": "Supported attachments:",
-  "tooltip.arg_weaponry.supported_attachment_tag_groups": "Supported attachment groups:",
-  "tooltip.arg_weaponry.hold_shift": "Hold Shift for attachments"
+  "tooltip.arg_weaponry.section.attachments": "ATTACHMENTS",
+  "tooltip.arg_weaponry.section.groups": "ATTACHMENT GROUPS",
+  "tooltip.arg_weaponry.hold_shift": "Hold Shift for more details"
 }
