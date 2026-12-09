@@ -156,7 +156,8 @@ class GunTooltipTest {
                 "a short tooltip hides nothing");
 
         WeaponDefinition groups = weapon("""
-                {"tooltip": [{"damage": true}], "supported_attachment_tag_groups": ["arg_pack:optics"]}
+                {"tooltip": [{"damage": true}, {"show_supported_attachment_tag_groups": true}],
+                 "supported_attachment_tag_groups": ["arg_pack:optics"]}
                 """);
         Plan hidden = plan(groups, false);
         assertEquals(Kind.HINT, hidden.rows().get(hidden.rows().size() - 1).kind(),
@@ -180,7 +181,7 @@ class GunTooltipTest {
     @Test
     void thePlanRecordsTheShiftStateItWasBuiltWith() {
         WeaponDefinition definition = weapon("""
-                {"tooltip": [{"damage": true}],
+                {"tooltip": [{"damage": true}, {"show_supported_attachment_tag_groups": true}],
                  "supported_attachment_tag_groups": ["arg_pack:optics"]}
                 """);
         Plan hidden = plan(definition, false);
@@ -269,6 +270,65 @@ class GunTooltipTest {
     }
 
     @Test
+    void bothAttachmentKeysFalseDrawNothingEvenWhileShiftIsHeld() {
+        WeaponDefinition definition = weapon("""
+                {"tooltip": [{"damage": true},
+                             {"show_supported_attachments": false,
+                              "show_supported_attachment_tag_groups": false}],
+                 "supported_attachments": ["arg_pack:scope", "arg_pack:grip", "arg_pack:suppressor",
+                                           "arg_pack:laser"],
+                 "supported_attachment_tag_groups": ["arg_pack:optics"]}
+                """);
+
+        for (boolean shiftDown : new boolean[] {false, true}) {
+            Plan plan = plan(definition, shiftDown);
+            assertTrue(rows(plan, Kind.SECTION).isEmpty(), "a false key draws no section, Shift or not");
+            assertTrue(rows(plan, Kind.ITEM).isEmpty(), "and no attachment line either");
+            assertTrue(rows(plan, Kind.HINT).isEmpty(), "nothing switched on is hidden, so there is no hint");
+            assertEquals(List.of(Kind.DIVIDER, Kind.STAT), plan.rows().stream().map(Row::kind).toList());
+        }
+    }
+
+    @Test
+    void aKeyThatIsNotInTheBlockDrawsNothingEvenWhenTheWeaponDeclaresTheData() {
+        WeaponDefinition definition = weapon("""
+                {"tooltip": [{"damage": true}],
+                 "supported_attachments": ["arg_pack:scope", "arg_pack:grip", "arg_pack:suppressor",
+                                           "arg_pack:laser"],
+                 "supported_attachment_tag_groups": ["arg_pack:optics"]}
+                """);
+
+        for (boolean shiftDown : new boolean[] {false, true}) {
+            Plan plan = plan(definition, shiftDown);
+            assertTrue(rows(plan, Kind.SECTION).isEmpty(),
+                    "the weapon's compatibility lists are not tooltip settings, so they add nothing");
+            assertTrue(rows(plan, Kind.ITEM).isEmpty());
+            assertTrue(rows(plan, Kind.HINT).isEmpty(), "and nothing enabled is hidden");
+        }
+    }
+
+    @Test
+    void theHintAppearsOnlyWhenSomethingEnabledIsActuallyHidden() {
+        WeaponDefinition shortList = weapon("""
+                {"tooltip": [{"damage": true}, {"show_supported_attachments": true}],
+                 "supported_attachments": ["arg_pack:scope"]}
+                """);
+        assertTrue(rows(plan(shortList, false), Kind.HINT).isEmpty(),
+                "one attachment fits without Shift, so nothing is hidden");
+
+        WeaponDefinition longList = weapon("""
+                {"tooltip": [{"damage": true}, {"show_supported_attachments": true}],
+                 "supported_attachments": ["arg_pack:scope", "arg_pack:grip", "arg_pack:suppressor",
+                                           "arg_pack:laser"]}
+                """);
+        assertEquals(Kind.HINT, plan(longList, false).rows().stream()
+                .filter(row -> row.kind() == Kind.HINT).findFirst().orElseThrow().kind(),
+                "the fourth attachment only shows on Shift, so the hint is due");
+        assertTrue(rows(plan(longList, true), Kind.HINT).isEmpty());
+        assertEquals(4, rows(plan(longList, true), Kind.ITEM).size());
+    }
+
+    @Test
     void theShippedAk74mTooltipBlockParsesAsAuthored() throws Exception {
         WeaponDefinition definition = weapon(shipped("assets/arg_weaponry/weapon_packs/arg_default_pack/assets/"
                 + "arg_pack/weapons_registry/weapons/assault_rifles/ak74m.json"));
@@ -285,13 +345,18 @@ class GunTooltipTest {
         // The two settings entries draw no line, and every group opens with its own divider. The Uses row is absent here
         // because it names the ammunition the gun accepts, and those names come from the ammunition registry, which a
         // headless test does not load.
-        List<Kind> kinds = plan.rows().stream().map(Row::kind).toList();
-        assertEquals(Kind.DIVIDER, kinds.get(0));
-        assertEquals(3, rows(plan, Kind.STAT).size(), "damage, magazine and range");
-        assertTrue(kinds.contains(Kind.SECTION), "the attachment section is declared by the block");
-        assertTrue(kinds.contains(Kind.DESCRIPTION));
-        assertEquals(Kind.HINT, kinds.get(kinds.size() - 1),
-                "the AK declares tag groups, so the Shift hint closes the body");
+        // The block switches both attachment keys off, so neither the section nor the hint may appear - not even on Shift,
+        // and not because the weapon itself still declares the attachments and groups it accepts.
+        for (boolean shiftDown : new boolean[] {false, true}) {
+            Plan state = plan(definition, shiftDown);
+            List<Kind> kinds = state.rows().stream().map(Row::kind).toList();
+            assertEquals(Kind.DIVIDER, kinds.get(0));
+            assertEquals(3, rows(state, Kind.STAT).size(), "damage, magazine and range");
+            assertTrue(rows(state, Kind.SECTION).isEmpty(), "no attachment or tag-group header");
+            assertTrue(rows(state, Kind.ITEM).isEmpty(), "and no attachment line");
+            assertTrue(rows(state, Kind.HINT).isEmpty(), "nothing switched on is hidden, so no Shift hint");
+            assertEquals(1, rows(state, Kind.DESCRIPTION).size());
+        }
     }
 
     @Test

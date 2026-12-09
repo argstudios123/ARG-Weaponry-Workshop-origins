@@ -93,9 +93,6 @@ public final class GunTooltipBuilder {
     /** The line shown below the body while details are hidden. */
     public static final String HOLD_SHIFT_KEY = "tooltip.arg_weaponry.hold_shift";
 
-    /** The older spelling some packs still use for the supported attachment groups. */
-    public static final String LEGACY_SUPPORTED_GROUPS = "supported_attachment_groups";
-
     /** The suffix of the range value. */
     public static final String RANGE_UNIT = "m";
 
@@ -236,13 +233,14 @@ public final class GunTooltipBuilder {
             rows.add(divider());
             rows.addAll(stats);
         }
-        List<String> attachments = values(definition, WeaponAttachmentCompatibility.SUPPORTED_ATTACHMENTS);
-        List<String> groups = values(definition, WeaponAttachmentCompatibility.SUPPORTED_GROUPS);
-        if (groups.isEmpty()) {
-            // Older packs wrote the same intent as supported_attachment_groups; a tooltip should not hide the groups of a
-            // weapon that still accepts them through that spelling.
-            groups = values(definition, LEGACY_SUPPORTED_GROUPS);
-        }
+        // Everything the body shows is opt-in: the block has to switch a section on by carrying a true entry for it, and only
+        // then is the weapon's own data read. A weapon that declares the attachments it accepts but does not ask the tooltip
+        // to list them draws nothing - the declaration is a compatibility rule, not a tooltip setting.
+        boolean showAttachments = hasEntry(config, GunTooltip.Type.SUPPORTED_ATTACHMENTS);
+        boolean showGroups = hasEntry(config, GunTooltip.Type.SUPPORTED_TAG_GROUPS);
+        List<String> attachments = showAttachments
+                ? values(definition, WeaponAttachmentCompatibility.SUPPORTED_ATTACHMENTS) : List.of();
+        List<String> groups = showGroups ? values(definition, WeaponAttachmentCompatibility.SUPPORTED_GROUPS) : List.of();
         List<GunTooltip.Entry> descriptionEntries = new ArrayList<>();
         boolean holdsDescription = false;
         for (GunTooltip.Entry entry : config.entries()) {
@@ -254,9 +252,9 @@ public final class GunTooltipBuilder {
                 holdsDescription |= entry.holdShift();
             }
         }
-        boolean hiddenAttachments = attachments.size() > VISIBLE_ATTACHMENTS;
-        boolean holdsDetails = hiddenAttachments || !groups.isEmpty() || holdsDescription;
-        if (!attachments.isEmpty() && known.test(ATTACHMENTS_KEY)) {
+        boolean hiddenAttachments = showAttachments && attachments.size() > VISIBLE_ATTACHMENTS;
+        boolean holdsDetails = hiddenAttachments || (showGroups && !groups.isEmpty()) || holdsDescription;
+        if (showAttachments && !attachments.isEmpty() && known.test(ATTACHMENTS_KEY)) {
             rows.add(divider());
             rows.add(new Row(Kind.SECTION, ATTACHMENTS_KEY, null, null, SECTION_RGB, VALUE_RGB, -1, 0, 0));
             int shown = shiftDown ? attachments.size() : Math.min(VISIBLE_ATTACHMENTS, attachments.size());
@@ -265,7 +263,7 @@ public final class GunTooltipBuilder {
                         VALUE_RGB, VALUE_RGB, -1, 0, 0));
             }
         }
-        if (shiftDown && !groups.isEmpty() && known.test(GROUPS_KEY)) {
+        if (shiftDown && showGroups && !groups.isEmpty() && known.test(GROUPS_KEY)) {
             rows.add(divider());
             rows.add(new Row(Kind.SECTION, GROUPS_KEY, null, null, SECTION_RGB, VALUE_RGB, -1, 0, 0));
             for (String group : groups) {
@@ -615,6 +613,20 @@ public final class GunTooltipBuilder {
      * @param definition a weapon definition
      * @return the resource namespace of its pack, or {@code null}
      */
+    /**
+     * @param config the parsed block
+     * @param type   a line type
+     * @return whether the block carries an entry of that type, i.e. whether the pack switched that line on
+     */
+    private static boolean hasEntry(GunTooltip config, GunTooltip.Type type) {
+        for (GunTooltip.Entry entry : config.entries()) {
+            if (entry.type() == type) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * @param value an authored string, may be {@code null}
      * @return the trimmed value, or {@code null} when it is empty
