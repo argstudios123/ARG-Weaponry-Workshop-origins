@@ -1,5 +1,8 @@
 package com.arg_studios.arg_weaponry.client.recoil.preview;
 
+import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreviewSettingsPanel.Bounds;
+import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreviewSettingsPanel.Layer;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -10,31 +13,14 @@ import java.util.function.Consumer;
 /**
  * Overlay dropdown for the recoil previewer's opacity sliders.
  *
- * <p>It is drawn last, so it sits above the rest of the window, and it never resizes the window rectangle. Clicking
- * outside it is the screen's job; this class only owns the panel, the four sliders and the action buttons.</p>
+ * <p>The dropdown is drawn last, so it sits above every widget it covers, and while it is open it claims the mouse
+ * before the rest of the window: the screen offers {@code mouseClicked}, {@code mouseDragged}, {@code mouseReleased}
+ * and {@code mouseScrolled} to this class first, so a click on the panel can never reach the weapon list, the mode
+ * toggles or the recoil sliders underneath it. Its geometry, hit testing and slider-to-percent rule live in the pure
+ * {@link RecoilPreviewSettingsPanel}. Clicking outside it is the screen's job; this class only owns the panel, the four
+ * sliders and the action buttons.</p>
  */
 final class RecoilPreviewSettingsMenu {
-
-    static final int WIDTH = 252;
-    static final int PAD = 8;
-    static final int ROW = 16;
-    static final int GAP = 4;
-    static final int LABEL_WIDTH = 108;
-    static final int BOX_WIDTH = 36;
-
-    private static final String[] LABELS = {
-            "Global opacity",
-            "Background opacity",
-            "Element opacity",
-            "Text opacity"
-    };
-
-    enum Layer {
-        GLOBAL,
-        BACKGROUND,
-        ELEMENT,
-        TEXT
-    }
 
     private final Font font;
     private final RecoilPreviewField[] boxes;
@@ -49,11 +35,7 @@ final class RecoilPreviewSettingsMenu {
     private boolean showExport;
     private boolean syncing;
     private Layer dragging;
-
-    private int x;
-    private int y;
-    private int width = WIDTH;
-    private int height;
+    private Bounds panel;
 
     RecoilPreviewSettingsMenu(Font font, RecoilPreviewField[] boxes, RecoilPreviewButton saveButton,
                               RecoilPreviewButton resetButton, RecoilPreviewButton exportButton,
@@ -80,8 +62,14 @@ final class RecoilPreviewSettingsMenu {
         return values;
     }
 
+    /** @return whether the dropdown is open and has been given a rectangle. */
     boolean isOpen() {
-        return open;
+        return open && panel != null;
+    }
+
+    /** @return the panel rectangle, {@code null} until the dropdown has been laid out. */
+    Bounds bounds() {
+        return panel;
     }
 
     void toggle() {
@@ -98,42 +86,48 @@ final class RecoilPreviewSettingsMenu {
 
     void setShowExport(boolean showExport) {
         this.showExport = showExport;
-        applyVisibility();
-    }
-
-    /**
-     * Places the panel under the settings button without moving any other widget.
-     *
-     * @param anchorX      button left
-     * @param anchorY      button bottom
-     * @param screenWidth  GUI width
-     * @param screenHeight GUI height
-     */
-    void layout(int anchorX, int anchorY, int screenWidth, int screenHeight) {
-        width = WIDTH;
-        int rows = 4;
-        int actions = showExport ? 2 : 1;
-        height = PAD + rows * ROW + (rows - 1) * GAP + GAP + actions * ROW + (actions - 1) * GAP + PAD;
-        x = Math.max(0, Math.min(anchorX, Math.max(0, screenWidth - width)));
-        y = anchorY + 2;
-        if (y + height > screenHeight) {
-            y = Math.max(0, anchorY - 2 - height);
-        }
-        y = Math.max(0, Math.min(y, Math.max(0, screenHeight - height)));
         layoutControls();
         applyVisibility();
     }
 
-    boolean contains(double mouseX, double mouseY) {
-        return open && mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+    /**
+     * Places the panel under the settings button, right-aligned with the button so it stays inside the screen, without
+     * moving any other widget.
+     *
+     * @param anchorRight  right edge of the settings button
+     * @param anchorBottom bottom edge of the settings button
+     * @param anchorTop    top edge of the settings button, used when there is no room below
+     * @param screenWidth  GUI width
+     * @param screenHeight GUI height
+     */
+    void layout(int anchorRight, int anchorBottom, int anchorTop, int screenWidth, int screenHeight) {
+        panel = RecoilPreviewSettingsPanel.layout(anchorRight, anchorBottom, anchorTop, screenWidth, screenHeight,
+                showExport);
+        layoutControls();
+        applyVisibility();
     }
 
+    // --- input: the open dropdown is served before anything underneath it ---
+
+    /**
+     * Handles a press that landed on the open panel.
+     *
+     * @param event       the press
+     * @param doubleClick vanilla double-click flag, forwarded to the action buttons
+     * @return {@code true} when the panel owns the press, which is always the case inside its rectangle
+     */
     boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (!open || event == null || event.button() != 0) {
+        if (!isOpen() || event == null) {
             return false;
         }
-        double mouseX = event.x();
-        double mouseY = event.y();
+        if (!panel.contains(event.x(), event.y())) {
+            // Outside the panel: the screen closes the dropdown, so nothing here takes the press.
+            return false;
+        }
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+            // Right and middle presses inside the panel are swallowed so they cannot reach the widgets behind it.
+            return true;
+        }
         if (saveButton.mouseClicked(event, doubleClick)) {
             focus(null);
             return true;
@@ -152,46 +146,58 @@ final class RecoilPreviewSettingsMenu {
                 return true;
             }
         }
-        Layer layer = sliderAt(mouseX, mouseY);
+        Layer layer = RecoilPreviewSettingsPanel.sliderAt(panel, event.x(), event.y());
         if (layer != null) {
             dragging = layer;
             focus(null);
-            applySlider(layer, mouseX);
+            applySlider(layer, event.x());
             return true;
         }
-        if (contains(mouseX, mouseY)) {
-            focus(null);
-            return true;
-        }
-        return false;
+        focus(null);
+        return true;
     }
 
+    /**
+     * Continues a slider drag. The cursor x alone decides the value, so the thumb follows the mouse even when the
+     * pointer leaves the rail.
+     *
+     * @param event the drag event
+     * @return {@code true} while a slider is being dragged
+     */
     boolean mouseDragged(MouseButtonEvent event) {
-        if (!open || dragging == null || event == null) {
+        if (!isOpen() || dragging == null || event == null) {
             return false;
         }
         applySlider(dragging, event.x());
         return true;
     }
 
+    /** @return {@code true} when this release ends a slider drag. */
     boolean mouseReleased() {
-        if (dragging != null) {
-            dragging = null;
-            return true;
+        if (dragging == null) {
+            return false;
         }
-        return false;
+        dragging = null;
+        return true;
     }
 
+    /** @return whether the open dropdown must consume the scroll wheel so the weapon list never sees it. */
+    boolean mouseScrolled() {
+        return isOpen();
+    }
+
+    // --- drawing ---
+
     void extract(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        if (!open) {
+        if (!isOpen()) {
             return;
         }
-        RecoilPreviewTheme.dropdown(graphics, x, y, width, height);
-        for (int index = 0; index < Layer.values().length; index++) {
-            int rowY = rowY(index);
-            RecoilPreviewTheme.leftMiddle(graphics, font, LABELS[index], x + PAD, rowY, LABEL_WIDTH, ROW,
-                    RecoilPreviewTheme.TEXT_MUTED);
-            drawSlider(graphics, index, Layer.values()[index]);
+        RecoilPreviewTheme.dropdown(graphics, panel.x(), panel.y(), panel.width(), panel.height());
+        for (Layer layer : Layer.values()) {
+            Bounds label = RecoilPreviewSettingsPanel.label(layer.ordinal(), panel);
+            RecoilPreviewTheme.leftMiddle(graphics, font, layer.label(), label.x(), label.y(), label.width(),
+                    label.height(), RecoilPreviewTheme.TEXT_MUTED);
+            drawSlider(graphics, layer.ordinal(), layer);
         }
         for (RecoilPreviewField box : boxes) {
             if (box.visible) {
@@ -210,72 +216,49 @@ final class RecoilPreviewSettingsMenu {
     }
 
     private void drawSlider(GuiGraphicsExtractor graphics, int index, Layer layer) {
-        int sliderX = sliderX();
-        int sliderY = rowY(index);
-        int sliderW = sliderWidth();
+        Bounds rail = RecoilPreviewSettingsPanel.slider(index, panel);
         int railH = 3;
-        int railY = sliderY + Math.max(0, (ROW - railH) / 2);
+        int railY = rail.y() + Math.max(0, (rail.height() - railH) / 2);
         RecoilPreviewTextures.stretch(graphics, RecoilPreviewTextures.SLIDER_TRACK,
-                sliderX, railY, sliderW, railH, RecoilPreviewTheme.elementTint());
+                rail.x(), railY, rail.width(), railH, RecoilPreviewTheme.elementTint());
         double t = (percent(layer) - RecoilPreviewSettings.MIN_PERCENT)
                 / (double) (RecoilPreviewSettings.MAX_PERCENT - RecoilPreviewSettings.MIN_PERCENT);
-        int thumb = sliderX + (int) (t * Math.max(0, sliderW - 8));
-        if (thumb > sliderX) {
-            RecoilPreviewTheme.fillElement(graphics, sliderX, railY, thumb + 4 - sliderX, railH,
+        int thumb = rail.x() + (int) (t * Math.max(0, rail.width() - 8));
+        if (thumb > rail.x()) {
+            RecoilPreviewTheme.fillElement(graphics, rail.x(), railY, thumb + 4 - rail.x(), railH,
                     RecoilPreviewTheme.ACCENT);
         }
         RecoilPreviewTextures.stretch(graphics, RecoilPreviewTextures.SLIDER_THUMB,
-                thumb, sliderY + Math.max(0, (ROW - 8) / 2), 8, 8, RecoilPreviewTheme.elementTint());
+                thumb, rail.y() + Math.max(0, (rail.height() - 8) / 2), 8, 8, RecoilPreviewTheme.elementTint());
     }
 
     private void layoutControls() {
-        int sliderX = sliderX();
-        int sliderW = sliderWidth();
-        int boxX = sliderX + sliderW + GAP;
-        for (int index = 0; index < boxes.length; index++) {
-            boxes[index].setRectangle(BOX_WIDTH, ROW, boxX, rowY(index));
+        if (panel == null) {
+            return;
         }
-        int actionY = rowY(4);
-        int half = Math.max(1, (width - 2 * PAD - GAP) / 2);
-        saveButton.setRectangle(half, ROW, x + PAD, actionY);
-        resetButton.setRectangle(width - 2 * PAD - half - GAP, ROW, x + PAD + half + GAP, actionY);
-        exportButton.setRectangle(width - 2 * PAD, ROW, x + PAD, actionY + ROW + GAP);
-    }
-
-    private int rowY(int index) {
-        return y + PAD + index * (ROW + GAP);
-    }
-
-    private int sliderX() {
-        return x + PAD + LABEL_WIDTH + GAP;
-    }
-
-    private int sliderWidth() {
-        return Math.max(40, width - 2 * PAD - LABEL_WIDTH - BOX_WIDTH - 2 * GAP);
-    }
-
-    private Layer sliderAt(double mouseX, double mouseY) {
-        int sliderX = sliderX();
-        int sliderW = sliderWidth();
-        for (int index = 0; index < Layer.values().length; index++) {
-            int rowY = rowY(index);
-            if (mouseX >= sliderX && mouseX < sliderX + sliderW && mouseY >= rowY && mouseY < rowY + ROW) {
-                return Layer.values()[index];
-            }
+        for (Layer layer : Layer.values()) {
+            Bounds box = RecoilPreviewSettingsPanel.box(layer.ordinal(), panel);
+            boxes[layer.ordinal()].setRectangle(box.width(), box.height(), box.x(), box.y());
         }
-        return null;
+        place(saveButton, RecoilPreviewSettingsPanel.action(0, panel));
+        place(resetButton, RecoilPreviewSettingsPanel.action(1, panel));
+        place(exportButton, RecoilPreviewSettingsPanel.action(2, panel));
+    }
+
+    private static void place(AbstractWidget widget, Bounds bounds) {
+        if (widget != null) {
+            widget.setRectangle(bounds.width(), bounds.height(), bounds.x(), bounds.y());
+        }
     }
 
     private void applySlider(Layer layer, double mouseX) {
-        int sliderX = sliderX();
-        int sliderW = sliderWidth();
-        double t = (mouseX - sliderX) / (double) Math.max(1, sliderW - 8);
-        t = Math.max(0.0, Math.min(1.0, t));
-        int percent = RecoilPreviewSettings.clampPercent(RecoilPreviewSettings.MIN_PERCENT
-                + (int) Math.round(t * (RecoilPreviewSettings.MAX_PERCENT - RecoilPreviewSettings.MIN_PERCENT)));
-        setPercent(layer, percent);
+        setPercent(layer, RecoilPreviewSettingsPanel.percentAt(panel, mouseX));
     }
 
+    /**
+     * Applies a typed value. Out-of-range input is clamped to {@code 1}-{@code 100} rather than rejected, so the
+     * number box and the slider always agree.
+     */
     private void onBox(Layer layer, String text) {
         if (syncing) {
             return;
@@ -285,28 +268,14 @@ final class RecoilPreviewSettingsMenu {
             return;
         }
         try {
-            int parsed = Integer.parseInt(trimmed);
-            if (parsed < RecoilPreviewSettings.MIN_PERCENT || parsed > RecoilPreviewSettings.MAX_PERCENT) {
-                return;
-            }
-            setPercent(layer, parsed);
+            setPercent(layer, Integer.parseInt(trimmed));
         } catch (NumberFormatException ignored) {
             // Partial input while typing is not an error; the last valid value remains active.
         }
     }
 
     private void setPercent(Layer layer, int percent) {
-        int clamped = RecoilPreviewSettings.clampPercent(percent);
-        RecoilPreviewSettings.Values next = switch (layer) {
-            case GLOBAL -> new RecoilPreviewSettings.Values(clamped, values.backgroundOpacity(),
-                    values.elementOpacity(), values.textOpacity());
-            case BACKGROUND -> new RecoilPreviewSettings.Values(values.globalOpacity(), clamped,
-                    values.elementOpacity(), values.textOpacity());
-            case ELEMENT -> new RecoilPreviewSettings.Values(values.globalOpacity(), values.backgroundOpacity(),
-                    clamped, values.textOpacity());
-            case TEXT -> new RecoilPreviewSettings.Values(values.globalOpacity(), values.backgroundOpacity(),
-                    values.elementOpacity(), clamped);
-        };
+        RecoilPreviewSettings.Values next = layer.withPercent(values, percent);
         if (next.equals(values)) {
             syncBoxes();
             return;
@@ -314,6 +283,7 @@ final class RecoilPreviewSettingsMenu {
         values = next;
         syncBoxes();
         if (onLive != null) {
+            // The screen pushes these three alphas into the theme immediately, so a drag is visible while it happens.
             onLive.accept(values);
         }
     }
@@ -331,16 +301,11 @@ final class RecoilPreviewSettingsMenu {
     }
 
     private int percent(Layer layer) {
-        return switch (layer) {
-            case GLOBAL -> values.globalOpacity();
-            case BACKGROUND -> values.backgroundOpacity();
-            case ELEMENT -> values.elementOpacity();
-            case TEXT -> values.textOpacity();
-        };
+        return layer.percent(values);
     }
 
     private void applyVisibility() {
-        boolean content = open;
+        boolean content = isOpen();
         for (RecoilPreviewField box : boxes) {
             box.visible = content;
             if (!content && box.isFocused()) {
@@ -359,7 +324,7 @@ final class RecoilPreviewSettingsMenu {
 
     /** @return whether a settings field currently owns keyboard focus. */
     boolean editingText() {
-        if (!open) {
+        if (!isOpen()) {
             return false;
         }
         for (RecoilPreviewField box : boxes) {
@@ -376,3 +341,4 @@ final class RecoilPreviewSettingsMenu {
         }
     }
 }
+

@@ -23,6 +23,29 @@
       "aperture_bone": "scope_aperture", // Must add this or else you wont be seeing through the scope
       "aperture_ring_bone": "scope_aperture_ring",
       "parallax": true
+    },
+
+    {
+      "feature_type": "model_part_visibility",
+      "model_parts": [
+        {
+          "part_name" : "reticle",
+          "visible" : false,
+          "when" : {
+            "is_attached_to_the_weapon" : false
+          }
+        },
+        {
+          "part_name" : "scope_overlay",
+          "visible" : false,
+          "when" : {
+            "is_attached_to_the_weapon" : false
+          }
+        }
+
+      ]
     }
+
+
   ]
 }

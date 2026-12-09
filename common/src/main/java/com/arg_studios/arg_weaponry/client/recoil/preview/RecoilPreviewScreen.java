@@ -47,6 +47,9 @@ public final class RecoilPreviewScreen extends Screen {
     private static final int SECTION_HEADER = 18;
     private static final long SETTINGS_SAVE_DEBOUNCE_NANOS = 400_000_000L;
 
+    /** A cursor position that is inside no widget, used to suppress hover feedback behind the open dropdown. */
+    private static final int HIDDEN_MOUSE = -10000;
+
     private static final int TEXT = RecoilPreviewTheme.TEXT;
     private static final int TEXT_DIM = RecoilPreviewTheme.TEXT_MUTED;
     private static final int TEXT_GOOD = RecoilPreviewTheme.SUCCESS;
@@ -147,7 +150,7 @@ public final class RecoilPreviewScreen extends Screen {
         RecoilPreviewTheme.setOpacities(settings.backgroundAlpha(), settings.elementAlpha(), settings.textAlpha());
         settingsButton = addRenderableWidget(new RecoilPreviewButton(0, 0, SETTINGS_SIZE, SETTINGS_SIZE,
                 Component.literal("Settings"), button -> toggleSettings())
-                .icon(RecoilPreviewTextures.SETTINGS, RecoilPreviewTextures.SETTINGS_HOVER)
+                .icon(RecoilPreviewTextures.MENU, RecoilPreviewTextures.MENU_HOVER)
                 .selected(() -> settingsMenu != null && settingsMenu.isOpen()));
         RecoilPreviewField[] opacityBoxes = new RecoilPreviewField[4];
         for (int index = 0; index < opacityBoxes.length; index++) {
@@ -245,10 +248,6 @@ public final class RecoilPreviewScreen extends Screen {
         if (layoutResetButton != null) {
             layoutResetButton.setRectangle(30, TITLE_BUTTON_HEIGHT, right - 58, y + 4);
         }
-        if (settingsButton != null) {
-            settingsButton.setRectangle(SETTINGS_SIZE, SETTINGS_SIZE, x + PADDING,
-                    y + RecoilPreviewWindowLayout.TITLE_HEIGHT + 2);
-        }
         if (minimized || !panelVisible) {
             if (settingsMenu != null) {
                 settingsMenu.setOpen(false);
@@ -284,10 +283,13 @@ public final class RecoilPreviewScreen extends Screen {
             configRowsY = contentTop + SECTION_HEADER;
             layoutRows(rightX, configRowsY, rightWidth, propertyRowHeight);
         } else if (compactLayout) {
+            // No captions in a short window, so the hamburger gets its own strip above the list.
+            int headerStrip = SETTINGS_SIZE + GAP;
             listLabelY = -1;
-            listHeight = Math.max(24, contentHeight - (CONTROL_HEIGHT + GAP + propertyRows * propertyRowHeight + GAP));
-            weaponList.updateSizeAndPosition(contentWidth, listHeight, contentLeft, contentTop);
-            modeY = contentTop + listHeight + GAP;
+            listHeight = Math.max(24, contentHeight
+                    - (headerStrip + CONTROL_HEIGHT + GAP + propertyRows * propertyRowHeight + GAP));
+            weaponList.updateSizeAndPosition(contentWidth, listHeight, contentLeft, contentTop + headerStrip);
+            modeY = contentTop + headerStrip + listHeight + GAP;
             hipY = modeY;
             configLabelY = -1;
             configRowsY = modeY + CONTROL_HEIGHT + GAP;
@@ -347,9 +349,15 @@ public final class RecoilPreviewScreen extends Screen {
             place(closeButton, contentLeft + 2 * (buttonWidth + GAP), secondY,
                     contentWidth - 2 * (buttonWidth + GAP), CONTROL_HEIGHT);
         }
+        if (settingsButton != null) {
+            // The hamburger sits at the far right of the caption row, against the panel's inner right edge.
+            int headerRowY = listLabelY >= 0 ? listLabelY : contentTop;
+            settingsButton.setRectangle(SETTINGS_SIZE, SETTINGS_SIZE, right - PADDING - SETTINGS_SIZE, headerRowY);
+        }
         if (settingsMenu != null && settingsButton != null) {
-            settingsMenu.layout(settingsButton.getX(), settingsButton.getY() + settingsButton.getHeight(),
-                    this.width, this.height);
+            // Right-aligned with the button, so the dropdown opens towards the panel and never leaves the screen.
+            settingsMenu.layout(settingsButton.getX() + settingsButton.getWidth(),
+                    settingsButton.getY() + settingsButton.getHeight(), settingsButton.getY(), this.width, this.height);
         }
         applyPanelVisibility();
     }
@@ -432,9 +440,9 @@ public final class RecoilPreviewScreen extends Screen {
             return;
         }
         settingsMenu.toggle();
-        if (settingsMenu.isOpen()) {
-            settingsMenu.layout(settingsButton.getX(), settingsButton.getY() + settingsButton.getHeight(),
-                    width, height);
+        if (settingsMenu.isOpen() && settingsButton != null) {
+            settingsMenu.layout(settingsButton.getX() + settingsButton.getWidth(),
+                    settingsButton.getY() + settingsButton.getHeight(), settingsButton.getY(), width, height);
         }
     }
 
@@ -715,18 +723,21 @@ public final class RecoilPreviewScreen extends Screen {
         if (event == null) {
             return false;
         }
-        if (settingsMenu != null && settingsMenu.isOpen() && event.button() == 0) {
-            if (settingsButton != null && settingsButton.isMouseOver(event.x(), event.y())) {
+        // The dropdown is drawn on top of the window, so while it is open it sees every press first. A press on the
+        // panel can never reach the weapon list, the mode toggles or a recoil slider underneath it, and a press outside
+        // it closes the panel instead of activating whatever sits behind.
+        if (settingsMenu != null && settingsMenu.isOpen()) {
+            RecoilPreviewSettingsPanel.Bounds panel = settingsMenu.bounds();
+            if (RecoilPreviewSettingsPanel.ownsPress(panel, true, event.x(), event.y())) {
+                settingsMenu.mouseClicked(event, doubleClick);
+                return true;
+            }
+            if (RecoilPreviewSettingsPanel.closesOn(panel, true, event.x(), event.y())) {
                 settingsMenu.setOpen(false);
-                return true;
             }
-            if (settingsMenu.mouseClicked(event, doubleClick)) {
-                return true;
-            }
-            settingsMenu.setOpen(false);
             return true;
         }
-        if (event.button() != 0 || !panelVisible || window == null) {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !panelVisible || window == null) {
             return super.mouseClicked(event, doubleClick);
         }
 
@@ -762,6 +773,10 @@ public final class RecoilPreviewScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (settingsMenu != null && settingsMenu.mouseDragged(event)) {
+            return true;
+        }
+        if (settingsMenu != null && settingsMenu.isOpen()) {
+            // The open dropdown owns every drag, so a slider pull can never move or resize the window behind it.
             return true;
         }
         if (event != null && (dragging || resizing) && gestureStart != null) {
@@ -811,7 +826,8 @@ public final class RecoilPreviewScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (settingsMenu != null && settingsMenu.contains(mouseX, mouseY)) {
+        if (settingsMenu != null && settingsMenu.mouseScrolled()) {
+            // The dropdown has no scrollable content, but an open dropdown must never scroll the weapon list.
             return true;
         }
         if (panelVisible && !minimized && weaponList != null && weaponList.isMouseOver(mouseX, mouseY)) {
@@ -831,7 +847,13 @@ public final class RecoilPreviewScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         tooltip = "";
+        // The theme alphas are refreshed every frame, so dragging a slider recolours the panel immediately.
         RecoilPreviewTheme.setOpacities(settings.backgroundAlpha(), settings.elementAlpha(), settings.textAlpha());
+        boolean dropdownOpen = settingsMenu != null && settingsMenu.isOpen();
+        // While the dropdown covers the window its widgets are drawn by the dropdown itself, so the widgets underneath
+        // must not react to the cursor: they are rendered with a position that is inside none of them.
+        int widgetMouseX = dropdownOpen ? HIDDEN_MOUSE : mouseX;
+        int widgetMouseY = dropdownOpen ? HIDDEN_MOUSE : mouseY;
         if (!panelVisible) {
             drawHiddenHint(graphics);
             return;
@@ -839,14 +861,15 @@ public final class RecoilPreviewScreen extends Screen {
         if (window != null) {
             drawFrame(graphics);
         }
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, widgetMouseX, widgetMouseY, partialTick);
         if (window != null) {
-            drawWindowText(graphics, mouseX, mouseY, partialTick);
+            drawWindowText(graphics, widgetMouseX, widgetMouseY, partialTick);
         }
+        // Drawn last, so the dropdown sits above every widget it covers.
         if (settingsMenu != null) {
             settingsMenu.extract(graphics, mouseX, mouseY, partialTick);
         }
-        if (!tooltip.isBlank()) {
+        if (!tooltip.isBlank() && !dropdownOpen) {
             graphics.text(getFont(), tooltip, mouseX + 8, mouseY - 10, RecoilPreviewTheme.text(RecoilPreviewTheme.TEXT),
                     true);
         }
@@ -872,14 +895,16 @@ public final class RecoilPreviewScreen extends Screen {
         }
 
         if (listLabelY >= 0) {
-            int headerX = contentLeft + SETTINGS_SIZE + GAP;
-            RecoilPreviewTheme.header(graphics, font, "WEAPON / LIVE PREVIEW", headerX, listLabelY,
-                    Math.max(1, leftWidthOrContent() - SETTINGS_SIZE - GAP));
+            // In a two-column layout the hamburger lives at the far right of the right column's caption row, so only
+            // the single-column caption has to make room for it.
+            int captionWidth = leftWidthOrContent() - (twoColumn ? 0 : SETTINGS_SIZE + GAP);
+            RecoilPreviewTheme.header(graphics, font, "WEAPON / LIVE PREVIEW", contentLeft, listLabelY,
+                    Math.max(1, captionWidth));
         }
         int rightColumnX = contentLeft + leftWidth + COLUMN_GAP;
         if (twoColumn) {
             RecoilPreviewTheme.header(graphics, font, "SUSTAINED RECOIL", rightColumnX, configLabelY,
-                    Math.max(1, contentWidth - leftWidth - COLUMN_GAP));
+                    Math.max(1, contentWidth - leftWidth - COLUMN_GAP - SETTINGS_SIZE - GAP));
             RecoilPreviewTheme.fillBackground(graphics, contentLeft + leftWidth + COLUMN_GAP / 2, contentTop, 1,
                     Math.max(0, footerTop - GAP - contentTop), RecoilPreviewTheme.DIVIDER);
         } else if (configLabelY >= 0) {
@@ -1027,6 +1052,12 @@ public final class RecoilPreviewScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        // Escape closes the dropdown first; only a second Escape closes the screen.
+        if (settingsMenu != null && settingsMenu.isOpen() && event.isEscape()) {
+            settingsMenu.setOpen(false);
+            clearFocus();
+            return true;
+        }
         boolean editingText = getFocused() instanceof EditBox
                 || (settingsMenu != null && settingsMenu.editingText());
         if (!editingText && event.key() == InputConstants.KEY_H) {

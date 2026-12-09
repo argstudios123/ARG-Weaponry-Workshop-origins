@@ -21,8 +21,8 @@ final class RecoilPreviewTextures {
     static final Identifier SLIDER_TRACK = id("slider_track");
     static final Identifier SLIDER_THUMB = id("slider_thumb");
     static final Identifier LIST_HIGHLIGHT = id("list_highlight");
-    static final Identifier SETTINGS = id("settings");
-    static final Identifier SETTINGS_HOVER = id("settings_hover");
+    static final Identifier MENU = id("menu");
+    static final Identifier MENU_HOVER = id("menu_hover");
 
     private RecoilPreviewTextures() {
     }
