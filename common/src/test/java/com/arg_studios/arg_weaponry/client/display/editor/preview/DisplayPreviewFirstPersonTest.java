@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.client.display.editor.preview;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arg_studios.arg_weaponry.client.display.DisplayTransform;
@@ -88,6 +89,24 @@ class DisplayPreviewFirstPersonTest {
         float[] screen = gizmo.axes()[2];
         float delta = DisplayPreviewGizmo.moveDelta(screen[0], screen[1], screen);
         assertTrue(delta > 0.0F, "dragging along +Z increases TZ, delta=" + delta);
+    }
+
+    @Test
+    void defaultFirstPersonSitsInTheLowerHalfWithYArrowUpAndXHit() {
+        DisplayPreviewProjection.Camera camera = letterboxedFirstPerson();
+        DisplayPreviewProjection.Projected gizmo = DisplayPreviewProjection.project(camera,
+                "firstperson_righthand", DisplayTransform.IDENTITY, false);
+        float midY = camera.y0() + camera.height() / 2.0F;
+        assertTrue(gizmo.y() > midY, "default 1st Right centre is in the lower half, y="
+                + gizmo.y() + " mid=" + midY);
+        assertTrue(gizmo.axes()[1][1] < 0.0F, "Y arrow tip is above the origin in GUI Y-down, dy="
+                + gizmo.axes()[1][1]);
+        DisplayPreviewGizmo.Axis hit = DisplayPreviewGizmo.hit(
+                gizmo.x() + gizmo.axes()[0][0], gizmo.y() + gizmo.axes()[0][1],
+                gizmo.x(), gizmo.y(), gizmo.axes());
+        assertSame(DisplayPreviewGizmo.Axis.X, hit, "hit-test at the projected X-arrow tip");
+        assertEquals(1.0F, DisplayPreviewFirstPerson.BLIT_V0, 0.0F);
+        assertEquals(0.0F, DisplayPreviewFirstPerson.BLIT_V1, 0.0F);
     }
 
     @Test

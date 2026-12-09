@@ -33,6 +33,16 @@ public final class DisplayPreviewFirstPerson {
      */
     public static final float FAR = 16.0F;
 
+    /**
+     * Blit V at the top of the GUI rectangle. Vanilla PIP uses {@code v0=1, v1=0}:
+     * GL/Vulkan textures store Y=0 at the bottom, GUI Y=0 is the top, so dest-top
+     * must sample V=1 or the hand pass is shown upside down.
+     */
+    public static final float BLIT_V0 = 1.0F;
+
+    /** Blit V at the bottom of the GUI rectangle. */
+    public static final float BLIT_V1 = 0.0F;
+
     private DisplayPreviewFirstPerson() {
     }
 
@@ -83,7 +93,7 @@ public final class DisplayPreviewFirstPerson {
 
     /**
      * GUI-pixel projection of a point through the captured (or reconstructed) hand
-     * {@code P * pose}. NDC is Y-up; GUI is Y-down.
+     * {@code P * pose}. NDC is Y-up; GUI is Y-down, matching {@link #BLIT_V0}/{@link #BLIT_V1}.
      *
      * @param projection vanilla hand projection
      * @param pose       camera-space pose

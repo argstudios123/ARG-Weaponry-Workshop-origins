@@ -1,35 +1,54 @@
 {
-  "model" : "arg_pack:attachments/scopes/reflex_sight",
-  "texture" : "arg_pack:attachments/scopes/reflex_sight",
+  "model": "arg_pack:attachments/scopes/reflex_sight",
+  "texture": "arg_pack:attachments/scopes/reflex_sight",
   "slot": "arg_pack:gui/attachments/slots/reflex_sight",
   "display_views": {
+    "firstperson_righthand": {
+      "translation": [
+        -4.6052427,
+        10.565988,
+        6.0498924
+      ],
+      "scale": [
+        0.71999997,
+        0.71999997,
+        0.71999997
+      ]
+    },
+    "firstperson_lefthand": {
+      "translation": [
+        -4.6052427,
+        10.565988,
+        6.0498924
+      ],
+      "scale": [
+        0.71999997,
+        0.71999997,
+        0.71999997
+      ]
+    },
     "thirdperson_righthand": {
       "translation": [
         0.02,
-        1.19,
-        -3.33
+        6.4445295,
+        1.5681709
       ],
       "scale": [
-        0.59,
-        0.59,
-        0.59
+        0.83,
+        0.83,
+        0.83
       ]
     },
     "thirdperson_lefthand": {
       "translation": [
-        0,
-        -2.5,
-        2.75
-      ],
-      "rotation": [
-        -90,
-        0,
-        0
+        0.02,
+        6.4445295,
+        1.5681709
       ],
       "scale": [
-        0.3,
-        0.3,
-        0.3
+        0.83,
+        0.83,
+        0.83
       ]
     },
     "gui": {
@@ -52,30 +71,30 @@
     "ground": {
       "translation": [
         0,
-        5.16,
-        0
+        5.5557942,
+        1.5179908
       ],
       "scale": [
-        1.25,
-        1.25,
-        1.25
+        1.68,
+        1.68,
+        1.68
       ]
     },
     "fixed": {
       "translation": [
-        14.01,
-        0.88,
-        0.76
+        2.1347742,
+        14.734726,
+        -3.2702076
       ],
       "rotation": [
         0.93,
-        -89.44,
+        100.880005,
         0
       ],
       "scale": [
-        2.1,
-        2.1,
-        2.1
+        2.33,
+        2.33,
+        2.33
       ]
     },
     "head": {
@@ -86,17 +105,21 @@
       ]
     },
     "on_shelf": {
+      "translation": [
+        3.6687555,
+        8.587249,
+        6.329306
+      ],
       "rotation": [
         8.55,
         44.15,
         4.01
       ],
       "scale": [
-        0.4,
-        0.4,
-        0.4
+        2.71,
+        2.71,
+        2.71
       ]
     }
   }
-
 }

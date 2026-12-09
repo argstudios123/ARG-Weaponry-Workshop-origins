@@ -16,8 +16,8 @@ class RecoilPreviewAssetsTest {
 
     private static final String ROOT = "assets/arg_weaponry/textures/gui/recoil_previewer/";
     private static final String[] NAMES = {
-            "panel", "button", "button_hover", "button_selected", "button_disabled",
-            "slider_track", "slider_thumb", "list_highlight"
+            "panel", "dropdown", "button", "button_hover", "button_selected", "button_disabled",
+            "slider_track", "slider_thumb", "list_highlight", "settings", "settings_hover"
     };
 
     @Test

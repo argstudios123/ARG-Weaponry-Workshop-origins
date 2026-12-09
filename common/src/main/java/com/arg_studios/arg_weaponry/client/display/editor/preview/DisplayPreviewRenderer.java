@@ -210,8 +210,8 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                 state.y1(),
                 0.0F,
                 1.0F,
-                0.0F,
-                1.0F,
+                DisplayPreviewFirstPerson.BLIT_V0,
+                DisplayPreviewFirstPerson.BLIT_V1,
                 -1,
                 state.scissorArea(),
                 null

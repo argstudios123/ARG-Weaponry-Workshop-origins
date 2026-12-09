@@ -17,6 +17,8 @@ import java.util.function.BooleanSupplier;
 final class RecoilPreviewButton extends Button {
 
     private BooleanSupplier selected = () -> false;
+    private Identifier icon;
+    private Identifier iconHover;
 
     RecoilPreviewButton(int x, int y, int width, int height, Component message, OnPress onPress) {
         super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
@@ -25,6 +27,16 @@ final class RecoilPreviewButton extends Button {
     RecoilPreviewButton selected(BooleanSupplier selected) {
         this.selected = selected == null ? () -> false : selected;
         return this;
+    }
+
+    RecoilPreviewButton icon(Identifier idle, Identifier hover) {
+        this.icon = idle;
+        this.iconHover = hover == null ? idle : hover;
+        return this;
+    }
+
+    void paint(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        extractContents(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
@@ -46,7 +58,16 @@ final class RecoilPreviewButton extends Button {
             texture = RecoilPreviewTextures.BUTTON;
             text = RecoilPreviewTheme.TEXT;
         }
-        RecoilPreviewTextures.stretch(graphics, texture, getX(), getY(), getWidth(), getHeight());
+        RecoilPreviewTextures.stretch(graphics, texture, getX(), getY(), getWidth(), getHeight(),
+                RecoilPreviewTheme.elementTint());
+        if (icon != null) {
+            Identifier glyph = hover && iconHover != null ? iconHover : icon;
+            int size = Math.max(8, Math.min(getWidth(), getHeight()) - 4);
+            int ix = getX() + Math.max(0, (getWidth() - size) / 2);
+            int iy = getY() + Math.max(0, (getHeight() - size) / 2);
+            RecoilPreviewTextures.stretch(graphics, glyph, ix, iy, size, size, RecoilPreviewTheme.elementTint());
+            return;
+        }
         Font font = Minecraft.getInstance().font;
         RecoilPreviewTheme.centered(graphics, font,
                 RecoilPreviewTheme.trim(font, getMessage().getString(), Math.max(1, getWidth() - 6)),

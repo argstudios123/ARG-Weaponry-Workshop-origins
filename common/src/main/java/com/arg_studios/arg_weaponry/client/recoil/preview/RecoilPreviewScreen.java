@@ -43,6 +43,9 @@ public final class RecoilPreviewScreen extends Screen {
     private static final int WEAPON_ENTRY_HEIGHT = 12;
     private static final int FOOTER_BUTTON_GAP = 3;
     private static final int COLUMN_GAP = 8;
+    private static final int SETTINGS_SIZE = 16;
+    private static final int SECTION_HEADER = 18;
+    private static final long SETTINGS_SAVE_DEBOUNCE_NANOS = 400_000_000L;
 
     private static final int TEXT = RecoilPreviewTheme.TEXT;
     private static final int TEXT_DIM = RecoilPreviewTheme.TEXT_MUTED;
@@ -65,6 +68,12 @@ public final class RecoilPreviewScreen extends Screen {
     private Button closeButton;
     private Button minimizeButton;
     private Button layoutResetButton;
+    private RecoilPreviewButton settingsButton;
+    private RecoilPreviewSettingsMenu settingsMenu;
+    private RecoilPreviewSettings.Values settings = RecoilPreviewSettings.Values.fallback();
+    private boolean settingsLoaded;
+    private long settingsDirtyAtNanos;
+    private String displayedHeldId;
 
     private RecoilPreviewWindowLayout.Bounds window;
     private RecoilPreviewWindowLayout.Bounds normalWindow;
@@ -131,6 +140,31 @@ public final class RecoilPreviewScreen extends Screen {
                 minimizeLabel(), button -> toggleMinimized()));
         layoutResetButton = addRenderableWidget(new RecoilPreviewButton(0, 0, 30, TITLE_BUTTON_HEIGHT,
                 Component.literal("DEF"), button -> resetLayout()));
+        if (!settingsLoaded) {
+            settings = RecoilPreviewSettings.load(gameDirectory());
+            settingsLoaded = true;
+        }
+        RecoilPreviewTheme.setOpacities(settings.backgroundAlpha(), settings.elementAlpha(), settings.textAlpha());
+        settingsButton = addRenderableWidget(new RecoilPreviewButton(0, 0, SETTINGS_SIZE, SETTINGS_SIZE,
+                Component.literal("Settings"), button -> toggleSettings())
+                .icon(RecoilPreviewTextures.SETTINGS, RecoilPreviewTextures.SETTINGS_HOVER)
+                .selected(() -> settingsMenu != null && settingsMenu.isOpen()));
+        RecoilPreviewField[] opacityBoxes = new RecoilPreviewField[4];
+        for (int index = 0; index < opacityBoxes.length; index++) {
+            opacityBoxes[index] = addWidget(new RecoilPreviewField(getFont(),
+                    Component.literal("opacity-" + index)));
+        }
+        RecoilPreviewButton saveSettings = addWidget(new RecoilPreviewButton(0, 0, 80, CONTROL_HEIGHT,
+                Component.literal("Save"), button -> saveSettingsNow()));
+        RecoilPreviewButton resetSettings = addWidget(new RecoilPreviewButton(0, 0, 80, CONTROL_HEIGHT,
+                Component.literal("Reset to default"), button -> resetSettingsToShipped()));
+        RecoilPreviewButton exportSettings = addWidget(new RecoilPreviewButton(0, 0, 80, CONTROL_HEIGHT,
+                Component.literal("Save as shipped default"), button -> exportShippedSettings()));
+        settingsMenu = new RecoilPreviewSettingsMenu(getFont(), opacityBoxes, saveSettings, resetSettings,
+                exportSettings, this::onSettingsLive, this::setFocused);
+        settingsMenu.setShowExport(Services.PLATFORM.isDevelopmentEnvironment());
+        settingsMenu.setValues(settings);
+        settingsMenu.setOpen(false);
 
         weaponList = new WeaponList(minecraft, 100, 60);
         addRenderableWidget(weaponList);
@@ -211,7 +245,14 @@ public final class RecoilPreviewScreen extends Screen {
         if (layoutResetButton != null) {
             layoutResetButton.setRectangle(30, TITLE_BUTTON_HEIGHT, right - 58, y + 4);
         }
+        if (settingsButton != null) {
+            settingsButton.setRectangle(SETTINGS_SIZE, SETTINGS_SIZE, x + PADDING,
+                    y + RecoilPreviewWindowLayout.TITLE_HEIGHT + 2);
+        }
         if (minimized || !panelVisible) {
+            if (settingsMenu != null) {
+                settingsMenu.setOpen(false);
+            }
             applyPanelVisibility();
             return;
         }
@@ -235,12 +276,12 @@ public final class RecoilPreviewScreen extends Screen {
             int rightX = contentLeft + leftWidth + COLUMN_GAP;
             int rightWidth = Math.max(1, contentWidth - leftWidth - COLUMN_GAP);
             listLabelY = contentTop;
-            listHeight = Math.max(24, contentHeight - (12 + GAP + CONTROL_HEIGHT + GAP + CONTROL_HEIGHT));
-            weaponList.updateSizeAndPosition(leftWidth, listHeight, contentLeft, contentTop + 12);
-            modeY = contentTop + 12 + listHeight + GAP;
+            listHeight = Math.max(24, contentHeight - (SECTION_HEADER + GAP + CONTROL_HEIGHT + GAP + CONTROL_HEIGHT));
+            weaponList.updateSizeAndPosition(leftWidth, listHeight, contentLeft, contentTop + SECTION_HEADER);
+            modeY = contentTop + SECTION_HEADER + listHeight + GAP;
             hipY = modeY + CONTROL_HEIGHT + GAP;
             configLabelY = contentTop;
-            configRowsY = contentTop + 12;
+            configRowsY = contentTop + SECTION_HEADER;
             layoutRows(rightX, configRowsY, rightWidth, propertyRowHeight);
         } else if (compactLayout) {
             listLabelY = -1;
@@ -253,14 +294,14 @@ public final class RecoilPreviewScreen extends Screen {
             layoutRows(contentLeft, configRowsY, contentWidth, propertyRowHeight);
         } else {
             listLabelY = contentTop;
-            int nonList = 12 + GAP + CONTROL_HEIGHT + GAP + CONTROL_HEIGHT + GAP + 4 + 12
+            int nonList = SECTION_HEADER + GAP + CONTROL_HEIGHT + GAP + CONTROL_HEIGHT + GAP + 4 + SECTION_HEADER
                     + propertyRows * propertyRowHeight;
             listHeight = Math.max(30, contentHeight - nonList);
-            weaponList.updateSizeAndPosition(contentWidth, listHeight, contentLeft, contentTop + 12);
-            modeY = contentTop + 12 + listHeight + GAP;
+            weaponList.updateSizeAndPosition(contentWidth, listHeight, contentLeft, contentTop + SECTION_HEADER);
+            modeY = contentTop + SECTION_HEADER + listHeight + GAP;
             hipY = modeY + CONTROL_HEIGHT + GAP;
             configLabelY = hipY + CONTROL_HEIGHT + GAP + 4;
-            configRowsY = configLabelY + 12;
+            configRowsY = configLabelY + SECTION_HEADER;
             layoutRows(contentLeft, configRowsY, contentWidth, propertyRowHeight);
         }
 
@@ -306,6 +347,10 @@ public final class RecoilPreviewScreen extends Screen {
             place(closeButton, contentLeft + 2 * (buttonWidth + GAP), secondY,
                     contentWidth - 2 * (buttonWidth + GAP), CONTROL_HEIGHT);
         }
+        if (settingsMenu != null && settingsButton != null) {
+            settingsMenu.layout(settingsButton.getX(), settingsButton.getY() + settingsButton.getHeight(),
+                    this.width, this.height);
+        }
         applyPanelVisibility();
     }
 
@@ -348,10 +393,12 @@ public final class RecoilPreviewScreen extends Screen {
         if (weaponList == null) {
             return;
         }
-        int index = RecoilPreview.instance().selectedIndex();
         initialising = true;
-        if (index >= 0 && index < weaponList.children().size()) {
-            weaponList.setSelected(weaponList.children().get(index));
+        RecoilPreview.Weapon held = RecoilPreview.instance().heldWeapon();
+        RecoilPreview.Weapon selected = RecoilPreview.instance().selectedWeapon();
+        if (held != null && selected != null && held.itemId().equals(selected.itemId())
+                && !weaponList.children().isEmpty()) {
+            weaponList.setSelected(weaponList.children().get(0));
         } else {
             weaponList.setSelected(null);
         }
@@ -377,7 +424,56 @@ public final class RecoilPreviewScreen extends Screen {
 
     private String labelOf(int index) {
         var weapons = RecoilPreview.instance().weapons();
-        return index < 0 || index >= weapons.size() ? "" : weapons.get(index).label();
+        return index < 0 || index >= weapons.size() ? "" : weapons.get(index).displayName();
+    }
+
+    private void toggleSettings() {
+        if (settingsMenu == null || !panelVisible || minimized) {
+            return;
+        }
+        settingsMenu.toggle();
+        if (settingsMenu.isOpen()) {
+            settingsMenu.layout(settingsButton.getX(), settingsButton.getY() + settingsButton.getHeight(),
+                    width, height);
+        }
+    }
+
+    private void onSettingsLive(RecoilPreviewSettings.Values values) {
+        settings = values;
+        RecoilPreviewTheme.setOpacities(settings.backgroundAlpha(), settings.elementAlpha(), settings.textAlpha());
+        settingsDirtyAtNanos = System.nanoTime();
+    }
+
+    private void saveSettingsNow() {
+        RecoilPreviewSettings.save(gameDirectory(), settings);
+        settingsDirtyAtNanos = 0L;
+        setStatus("Previewer settings saved", TEXT_GOOD);
+    }
+
+    private void resetSettingsToShipped() {
+        settings = RecoilPreviewSettings.shipped();
+        if (settingsMenu != null) {
+            settingsMenu.setValues(settings);
+        }
+        RecoilPreviewTheme.setOpacities(settings.backgroundAlpha(), settings.elementAlpha(), settings.textAlpha());
+        RecoilPreviewSettings.save(gameDirectory(), settings);
+        settingsDirtyAtNanos = 0L;
+        setStatus("Previewer settings restored to shipped defaults", TEXT_GOOD);
+    }
+
+    private void exportShippedSettings() {
+        java.nio.file.Path written = RecoilPreviewSettings.exportShipped(gameDirectory(), settings);
+        RecoilPreviewSettings.save(gameDirectory(), settings);
+        settingsDirtyAtNanos = 0L;
+        setStatus(written == null ? "Could not write shipped previewer defaults"
+                : "Shipped previewer defaults written to " + written.getFileName(), TEXT_GOOD);
+    }
+
+    private void flushSettings() {
+        if (settingsDirtyAtNanos != 0L) {
+            RecoilPreviewSettings.save(gameDirectory(), settings);
+            settingsDirtyAtNanos = 0L;
+        }
     }
 
     // --- actions ---
@@ -567,6 +663,17 @@ public final class RecoilPreviewScreen extends Screen {
             statusMessage = "";
             statusExpiryNanos = 0L;
         }
+        RecoilPreview.Weapon held = RecoilPreview.instance().heldWeapon();
+        String heldId = held == null ? "" : held.itemId();
+        if (!heldId.equals(displayedHeldId)) {
+            displayedHeldId = heldId;
+            populateWeaponList();
+            syncListSelection();
+        }
+        if (settingsDirtyAtNanos != 0L && now - settingsDirtyAtNanos >= SETTINGS_SAVE_DEBOUNCE_NANOS) {
+            RecoilPreviewSettings.save(gameDirectory(), settings);
+            settingsDirtyAtNanos = 0L;
+        }
         updateButtons();
     }
 
@@ -575,6 +682,10 @@ public final class RecoilPreviewScreen extends Screen {
         boolean content = panelVisible && !minimized;
         setVisible(minimizeButton, panelVisible);
         setVisible(layoutResetButton, panelVisible);
+        setVisible(settingsButton, content);
+        if (!content && settingsMenu != null) {
+            settingsMenu.setOpen(false);
+        }
         setVisible(weaponList, content);
         setVisible(followButton, content);
         setVisible(manualButton, content);
@@ -603,6 +714,17 @@ public final class RecoilPreviewScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event == null) {
             return false;
+        }
+        if (settingsMenu != null && settingsMenu.isOpen() && event.button() == 0) {
+            if (settingsButton != null && settingsButton.isMouseOver(event.x(), event.y())) {
+                settingsMenu.setOpen(false);
+                return true;
+            }
+            if (settingsMenu.mouseClicked(event, doubleClick)) {
+                return true;
+            }
+            settingsMenu.setOpen(false);
+            return true;
         }
         if (event.button() != 0 || !panelVisible || window == null) {
             return super.mouseClicked(event, doubleClick);
@@ -639,6 +761,9 @@ public final class RecoilPreviewScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (settingsMenu != null && settingsMenu.mouseDragged(event)) {
+            return true;
+        }
         if (event != null && (dragging || resizing) && gestureStart != null) {
             int dx = (int) Math.round(event.x()) - gestureMouseX;
             int dy = (int) Math.round(event.y()) - gestureMouseY;
@@ -660,6 +785,9 @@ public final class RecoilPreviewScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (settingsMenu != null && settingsMenu.mouseReleased()) {
+            return true;
+        }
         if (dragging || resizing) {
             boolean wasResizing = resizing;
             cancelWindowGesture();
@@ -683,6 +811,9 @@ public final class RecoilPreviewScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (settingsMenu != null && settingsMenu.contains(mouseX, mouseY)) {
+            return true;
+        }
         if (panelVisible && !minimized && weaponList != null && weaponList.isMouseOver(mouseX, mouseY)) {
             return weaponList.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }
@@ -700,6 +831,7 @@ public final class RecoilPreviewScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         tooltip = "";
+        RecoilPreviewTheme.setOpacities(settings.backgroundAlpha(), settings.elementAlpha(), settings.textAlpha());
         if (!panelVisible) {
             drawHiddenHint(graphics);
             return;
@@ -711,8 +843,12 @@ public final class RecoilPreviewScreen extends Screen {
         if (window != null) {
             drawWindowText(graphics, mouseX, mouseY, partialTick);
         }
+        if (settingsMenu != null) {
+            settingsMenu.extract(graphics, mouseX, mouseY, partialTick);
+        }
         if (!tooltip.isBlank()) {
-            graphics.text(getFont(), tooltip, mouseX + 8, mouseY - 10, RecoilPreviewTheme.TEXT, true);
+            graphics.text(getFont(), tooltip, mouseX + 8, mouseY - 10, RecoilPreviewTheme.text(RecoilPreviewTheme.TEXT),
+                    true);
         }
     }
 
@@ -727,26 +863,24 @@ public final class RecoilPreviewScreen extends Screen {
         Font font = getFont();
         int x = window.x();
         int y = window.y();
-        RecoilPreview.Weapon selected = RecoilPreview.instance().selectedWeapon();
-        String selectedLabel = selected == null ? "No weapon selected" : selected.label();
         int titleWidth = Math.max(40, window.width() - 72);
-
-        RecoilPreviewTheme.leftMiddle(graphics, font, getTitle().getString(), x + 8, y + 2, titleWidth, 10, TEXT);
-        RecoilPreviewTheme.leftMiddle(graphics, font, selectedLabel, x + 8, y + 12, titleWidth, 10, TEXT_DIM);
+        RecoilPreviewTheme.leftMiddle(graphics, font, getTitle().getString(), x + 8, y,
+                titleWidth, RecoilPreviewWindowLayout.TITLE_HEIGHT, TEXT);
 
         if (minimized) {
             return;
         }
 
         if (listLabelY >= 0) {
-            RecoilPreviewTheme.header(graphics, font, "WEAPON / LIVE PREVIEW", contentLeft, listLabelY,
-                    leftWidthOrContent());
+            int headerX = contentLeft + SETTINGS_SIZE + GAP;
+            RecoilPreviewTheme.header(graphics, font, "WEAPON / LIVE PREVIEW", headerX, listLabelY,
+                    Math.max(1, leftWidthOrContent() - SETTINGS_SIZE - GAP));
         }
         int rightColumnX = contentLeft + leftWidth + COLUMN_GAP;
         if (twoColumn) {
             RecoilPreviewTheme.header(graphics, font, "SUSTAINED RECOIL", rightColumnX, configLabelY,
                     Math.max(1, contentWidth - leftWidth - COLUMN_GAP));
-            RecoilPreviewTheme.fill(graphics, contentLeft + leftWidth + COLUMN_GAP / 2, contentTop, 1,
+            RecoilPreviewTheme.fillBackground(graphics, contentLeft + leftWidth + COLUMN_GAP / 2, contentTop, 1,
                     Math.max(0, footerTop - GAP - contentTop), RecoilPreviewTheme.DIVIDER);
         } else if (configLabelY >= 0) {
             RecoilPreviewTheme.header(graphics, font, "SUSTAINED RECOIL", contentLeft, configLabelY, contentWidth);
@@ -793,19 +927,20 @@ public final class RecoilPreviewScreen extends Screen {
         int bottom = window.bottom();
         int length = 8;
         int thickness = 2;
+        int accent = RecoilPreviewTheme.element(RecoilPreviewTheme.ACCENT_LIGHT);
         if (edge.left()) {
-            graphics.fill(x, y + 2, x + thickness, bottom - 2, RecoilPreviewTheme.ACCENT_LIGHT);
+            graphics.fill(x, y + 2, x + thickness, bottom - 2, accent);
         }
         if (edge.right()) {
-            graphics.fill(right - thickness, y + 2, right, bottom - 2, RecoilPreviewTheme.ACCENT_LIGHT);
+            graphics.fill(right - thickness, y + 2, right, bottom - 2, accent);
         }
         if (edge.top()) {
             graphics.fill(x + (edge.left() ? length : 2), y, right - (edge.right() ? length : 2),
-                    y + thickness, RecoilPreviewTheme.ACCENT_LIGHT);
+                    y + thickness, accent);
         }
         if (edge.bottom()) {
             graphics.fill(x + (edge.left() ? length : 2), bottom - thickness,
-                    right - (edge.right() ? length : 2), bottom, RecoilPreviewTheme.ACCENT_LIGHT);
+                    right - (edge.right() ? length : 2), bottom, accent);
         }
     }
 
@@ -815,7 +950,7 @@ public final class RecoilPreviewScreen extends Screen {
         int x = contentLeft;
         int width = contentWidth;
         if (session == null) {
-            graphics.text(font, "No preview selected", x, statusY, TEXT_WARN);
+            graphics.text(font, "No preview selected", x, statusY, RecoilPreviewTheme.text(TEXT_WARN));
             return;
         }
         SustainedRecoilController.Offsets raw = session.rawSample(partialTick);
@@ -825,7 +960,7 @@ public final class RecoilPreviewScreen extends Screen {
         graphics.text(font, fit(font, String.format(Locale.ROOT,
                         "Shots %d   state %s   aim %.0f%%   strength %.3f", session.shotsFired(), state,
                         session.easedAimProgress(partialTick) * 100.0, session.effectiveStrength(partialTick)), width),
-                x, statusY, stateColor);
+                x, statusY, RecoilPreviewTheme.text(stateColor));
         String rawLine = String.format(Locale.ROOT,
                 "Raw back %.4f / %.4f%s   up %.3f / %.3f%s   pitch %.2f / %.2f%s",
                 raw.backwardBlocks(), session.config().positionZCap(), session.backwardAtCap() ? " CAP" : "",
@@ -841,10 +976,10 @@ public final class RecoilPreviewScreen extends Screen {
                     : rawLine;
             int color = !firstPerson ? TEXT_WARN
                     : statusMessage != null && !statusMessage.isEmpty() ? statusColor : TEXT_DIM;
-            graphics.text(font, fit(font, line, width), x, statusY + 10, color);
+            graphics.text(font, fit(font, line, width), x, statusY + 10, RecoilPreviewTheme.text(color));
             return;
         }
-        graphics.text(font, fit(font, rawLine, width), x, statusY + 10, TEXT_DIM);
+        graphics.text(font, fit(font, rawLine, width), x, statusY + 10, RecoilPreviewTheme.text(TEXT_DIM));
         String thirdLine;
         if (!firstPerson) {
             thirdLine = "First-person view required for the weapon preview: press F5";
@@ -858,7 +993,7 @@ public final class RecoilPreviewScreen extends Screen {
         }
         int thirdColor = !firstPerson ? TEXT_WARN
                 : statusMessage != null && !statusMessage.isEmpty() ? statusColor : TEXT_DIM;
-        graphics.text(font, fit(font, thirdLine, width), x, statusY + 20, thirdColor);
+        graphics.text(font, fit(font, thirdLine, width), x, statusY + 20, RecoilPreviewTheme.text(thirdColor));
     }
 
     private void drawResizeHandle(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
@@ -867,8 +1002,8 @@ public final class RecoilPreviewScreen extends Screen {
         }
         int right = window.right();
         int bottom = window.bottom();
-        int color = RecoilPreviewWindowLayout.isInResizeHandle(window, mouseX, mouseY)
-                ? RecoilPreviewTheme.ACCENT_LIGHT : RecoilPreviewTheme.ACCENT_DARK;
+        int color = RecoilPreviewTheme.element(RecoilPreviewWindowLayout.isInResizeHandle(window, mouseX, mouseY)
+                ? RecoilPreviewTheme.ACCENT_LIGHT : RecoilPreviewTheme.ACCENT_DARK);
         for (int index = 0; index < 3; index++) {
             int offset = 3 + index * 3;
             graphics.horizontalLine(right - offset - 4, right - 2, bottom - offset, color);
@@ -880,19 +1015,20 @@ public final class RecoilPreviewScreen extends Screen {
         String line = "Sustained Recoil Previewer  |  H: show panel  |  Space: test fire  |  Esc: close";
         int width = Math.min(this.width - 12, font.width(line) + 8);
         RecoilPreviewTheme.panel(graphics, 4, 4, width, 22);
-        graphics.text(font, RecoilPreviewTheme.trim(font, line, width - 8), 8, 8, TEXT, false);
+        graphics.text(font, RecoilPreviewTheme.trim(font, line, width - 8), 8, 8, RecoilPreviewTheme.text(TEXT), false);
         RecoilPreviewSession session = RecoilPreview.instance().session();
         if (session != null) {
             graphics.text(font, RecoilPreviewTheme.trim(font, String.format(Locale.ROOT, "%d shots   %s",
                     session.shotsFired(),
                     session.isFiring() ? "FIRING" : session.isRecovering() ? "RECOVERING" : "SETTLED"),
-                    width - 8), 8, 18, TEXT_DIM, false);
+                    width - 8), 8, 18, RecoilPreviewTheme.text(TEXT_DIM), false);
         }
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        boolean editingText = getFocused() instanceof EditBox;
+        boolean editingText = getFocused() instanceof EditBox
+                || (settingsMenu != null && settingsMenu.editingText());
         if (!editingText && event.key() == InputConstants.KEY_H) {
             togglePanel();
             return true;
@@ -913,6 +1049,7 @@ public final class RecoilPreviewScreen extends Screen {
     public void removed() {
         cancelWindowGesture();
         saveWindow();
+        flushSettings();
         RecoilPreview.instance().deactivate();
         super.removed();
     }
@@ -921,6 +1058,7 @@ public final class RecoilPreviewScreen extends Screen {
     public void onClose() {
         cancelWindowGesture();
         saveWindow();
+        flushSettings();
         RecoilPreview.instance().deactivate();
         super.onClose();
     }
@@ -1078,14 +1216,15 @@ public final class RecoilPreviewScreen extends Screen {
             int railH = 3;
             int railY = getY() + Math.max(0, (height - railH) / 2);
             RecoilPreviewTextures.stretch(graphics, RecoilPreviewTextures.SLIDER_TRACK,
-                    getX(), railY, getWidth(), railH);
+                    getX(), railY, getWidth(), railH, RecoilPreviewTheme.elementTint());
             int thumb = getX() + (int) (value * Math.max(0, width - 8));
             if (thumb > getX()) {
-                graphics.fill(getX(), railY, thumb + 4, railY + railH, RecoilPreviewTheme.ACCENT);
+                graphics.fill(getX(), railY, thumb + 4, railY + railH, RecoilPreviewTheme.element(RecoilPreviewTheme.ACCENT));
             }
             int thumbSize = Math.min(8, Math.max(6, height));
             RecoilPreviewTextures.stretch(graphics, RecoilPreviewTextures.SLIDER_THUMB,
-                    thumb, getY() + Math.max(0, (height - thumbSize) / 2), 8, thumbSize);
+                    thumb, getY() + Math.max(0, (height - thumbSize) / 2), 8, thumbSize,
+                    RecoilPreviewTheme.elementTint());
             handleCursor(graphics);
         }
     }
@@ -1102,14 +1241,20 @@ public final class RecoilPreviewScreen extends Screen {
 
         private void populate() {
             clearEntries();
-            int index = 0;
-            for (RecoilPreview.Weapon weapon : RecoilPreview.instance().weapons()) {
-                addEntry(new WeaponEntry(weapon, index++));
+            RecoilPreview.Weapon held = RecoilPreview.instance().heldWeapon();
+            if (held == null) {
+                addEntry(new WeaponEntry(null, -1));
+                return;
             }
+            addEntry(new WeaponEntry(held, RecoilPreview.instance().weapons().indexOf(held)));
         }
 
         @Override
         public void setSelected(WeaponEntry entry) {
+            if (entry != null && entry.weapon == null) {
+                super.setSelected(null);
+                return;
+            }
             super.setSelected(entry);
             if (!initialising && entry != null) {
                 selectWeapon(entry.index);
@@ -1123,7 +1268,8 @@ public final class RecoilPreviewScreen extends Screen {
 
         @Override
         protected void extractListBackground(GuiGraphicsExtractor graphics) {
-            RecoilPreviewTheme.fill(graphics, getX(), getY(), getWidth(), getHeight(), RecoilPreviewTheme.PANEL_DEEP);
+            RecoilPreviewTheme.fillBackground(graphics, getX(), getY(), getWidth(), getHeight(),
+                    RecoilPreviewTheme.PANEL_DEEP);
         }
 
         @Override
@@ -1133,7 +1279,8 @@ public final class RecoilPreviewScreen extends Screen {
         @Override
         protected void extractSelection(GuiGraphicsExtractor graphics, WeaponEntry entry, int outlineColor) {
             RecoilPreviewTextures.stretch(graphics, RecoilPreviewTextures.LIST_HIGHLIGHT,
-                    entry.getX(), entry.getY(), entry.getWidth(), entry.getHeight());
+                    entry.getX(), entry.getY(), entry.getWidth(), entry.getHeight(),
+                    RecoilPreviewTheme.elementTint());
         }
 
         @Override
@@ -1142,8 +1289,8 @@ public final class RecoilPreviewScreen extends Screen {
                 return;
             }
             int laneX = scrollBarX() + Math.max(0, scrollbarWidth() - 2);
-            RecoilPreviewTheme.fill(graphics, laneX, getY(), 2, getHeight(), RecoilPreviewTheme.SCROLL_LANE);
-            RecoilPreviewTheme.fill(graphics, laneX, scrollBarY(), 2, scrollerHeight(),
+            RecoilPreviewTheme.fillElement(graphics, laneX, getY(), 2, getHeight(), RecoilPreviewTheme.SCROLL_LANE);
+            RecoilPreviewTheme.fillElement(graphics, laneX, scrollBarY(), 2, scrollerHeight(),
                     isOverScrollbar(mouseX, mouseY) ? RecoilPreviewTheme.ACCENT : RecoilPreviewTheme.ACCENT_DARK);
         }
     }
@@ -1162,24 +1309,27 @@ public final class RecoilPreviewScreen extends Screen {
         @Override
         public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovering,
                                    float partialTick) {
-            boolean chosen = weaponList.getSelected() == this;
-            if (hovering && !chosen) {
-                RecoilPreviewTheme.fill(graphics, getContentX(), getContentY(), getContentWidth(), getHeight(),
+            boolean empty = weapon == null;
+            boolean chosen = !empty && weaponList.getSelected() == this;
+            if (hovering && !chosen && !empty) {
+                RecoilPreviewTheme.fillElement(graphics, getContentX(), getContentY(), getContentWidth(), getHeight(),
                         RecoilPreviewTheme.BUTTON_HOVER);
             }
-            RecoilPreviewTheme.leftMiddle(graphics, getFont(), weapon.label(), getContentX() + 4, getContentY(),
+            String name = empty ? "No weapon held" : weapon.displayName();
+            RecoilPreviewTheme.leftMiddle(graphics, getFont(), name, getContentX() + 4, getContentY(),
                     Math.max(8, getContentWidth() - 8), getHeight(),
-                    hovering || chosen ? RecoilPreviewTheme.TEXT : RecoilPreviewTheme.TEXT_MUTED);
+                    empty ? RecoilPreviewTheme.TEXT_FAINT
+                            : hovering || chosen ? RecoilPreviewTheme.TEXT : RecoilPreviewTheme.TEXT_MUTED);
         }
 
         @Override
         public Component getNarration() {
-            return Component.literal(weapon.label());
+            return Component.literal(weapon == null ? "No weapon held" : weapon.displayName());
         }
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            if (event.button() == 0) {
+            if (event.button() == 0 && weapon != null) {
                 weaponList.setSelected(this);
                 return true;
             }

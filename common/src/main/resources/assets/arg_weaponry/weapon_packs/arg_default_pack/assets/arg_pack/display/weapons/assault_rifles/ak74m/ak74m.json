@@ -1,7 +1,7 @@
 {
   "animations": "arg_pack:weapons/assault_rifles/ak74m/ak74m",
-  "model" : "arg_pack:weapons/assault_rifles/ak74m/ak74m",
-  "texture" : "arg_pack:weapons/assault_rifles/ak74m/ak74m",
+  "model": "arg_pack:weapons/assault_rifles/ak74m/ak74m",
+  "texture": "arg_pack:weapons/assault_rifles/ak74m/ak74m",
   "slot": "arg_pack:gui/hud/slots/ak74m",
   "display_views": {
     "thirdperson_righthand": {
@@ -18,55 +18,33 @@
     },
     "thirdperson_lefthand": {
       "translation": [
-        0,
-        -2.5,
-        2.75
-      ],
-      "rotation": [
-        -90,
-        0,
-        0
+        0.02,
+        1.19,
+        -3.33
       ],
       "scale": [
-        0.3,
-        0.3,
-        0.3
-      ]
-    },
-    "gui": {
-      "translation": [
-        1.25,
-        -1.75,
-        0
-      ],
-      "rotation": [
-        -160.55,
-        25.38,
-        179.66
-      ],
-      "scale": [
-        0.3,
-        0.3,
-        0.3
+        0.59,
+        0.59,
+        0.59
       ]
     },
     "ground": {
       "translation": [
         0,
-        5.16,
+        -3.6380107,
         0
       ],
       "scale": [
-        1.25,
-        1.25,
-        1.25
+        0.63,
+        0.63,
+        0.63
       ]
     },
     "fixed": {
       "translation": [
-        14.01,
+        5.4529605,
         0.88,
-        0.76
+        -0.5702297
       ],
       "rotation": [
         0.93,
@@ -74,9 +52,9 @@
         0
       ],
       "scale": [
-        2.1,
-        2.1,
-        2.1
+        1.27,
+        1.27,
+        1.27
       ]
     },
     "head": {
@@ -87,17 +65,21 @@
       ]
     },
     "on_shelf": {
+      "translation": [
+        0,
+        -3.633838,
+        1.373437
+      ],
       "rotation": [
-        8.55,
+        66.9157,
         44.15,
         4.01
       ],
       "scale": [
-        0.4,
-        0.4,
-        0.4
+        0.69,
+        0.69,
+        0.69
       ]
     }
   }
-
 }

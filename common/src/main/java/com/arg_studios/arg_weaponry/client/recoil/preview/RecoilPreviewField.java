@@ -36,7 +36,10 @@ final class RecoilPreviewField extends EditBox {
         if (!visible) {
             return;
         }
-        RecoilPreviewTheme.fill(graphics, getX(), getY(), getWidth(), getHeight(), RecoilPreviewTheme.FIELD);
+        RecoilPreviewTheme.fillElement(graphics, getX(), getY(), getWidth(), getHeight(), RecoilPreviewTheme.FIELD);
+        int glyphs = RecoilPreviewTheme.text(RecoilPreviewTheme.TEXT);
+        setTextColor(glyphs);
+        setTextColorUneditable(RecoilPreviewTheme.text(RecoilPreviewTheme.TEXT_FAINT));
         if (isFocused()) {
             int offsetY = Math.max(0, (height - 8) / 2);
             graphics.pose().pushMatrix();

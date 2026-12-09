@@ -1,7 +1,7 @@
 {
   "animations": "arg_pack:weapons/shotguns/spas12/spas12",
-  "model" : "arg_pack:weapons/shotguns/spas12/spas12",
-  "texture" : "arg_pack:weapons/shotguns/spas12/spas12",
+  "model": "arg_pack:weapons/shotguns/spas12/spas12",
+  "texture": "arg_pack:weapons/shotguns/spas12/spas12",
   "slot": "arg_pack:gui/hud/slots/spas12",
   "display_views": {
     "thirdperson_righthand": {
@@ -19,38 +19,21 @@
     "thirdperson_lefthand": {
       "translation": [
         0,
-        -2.5,
-        2.75
-      ],
-      "rotation": [
-        -90,
-        0,
-        0
+        3.6,
+        -6.35
       ],
       "scale": [
-        0.3,
-        0.3,
-        0.3
-      ]
-    },
-    "gui": {
-      "translation": [
-        1.25,
-        -1.75,
-        0
-      ],
-      "rotation": [
-        -160.55,
-        25.38,
-        179.66
-      ],
-      "scale": [
-        0.3,
-        0.3,
-        0.3
+        0.79,
+        0.79,
+        0.79
       ]
     },
     "ground": {
+      "translation": [
+        0,
+        -2.4640782,
+        0
+      ],
       "scale": [
         0.69,
         0.69,
@@ -60,18 +43,18 @@
     "fixed": {
       "translation": [
         0,
-        -3.25,
-        -2
+        3.4816606,
+        -2.166121
       ],
       "rotation": [
         0,
-        77.65,
+        90.634315,
         0
       ],
       "scale": [
-        1.68,
-        1.68,
-        1.68
+        1.37,
+        1.37,
+        1.37
       ]
     },
     "head": {
@@ -82,15 +65,20 @@
       ]
     },
     "on_shelf": {
+      "translation": [
+        -3.401592,
+        -3.708761,
+        0
+      ],
       "rotation": [
-        82.03,
-        -43.72,
-        84.47
+        0,
+        -93.42632,
+        67.05475
       ],
       "scale": [
-        0.4,
-        0.4,
-        0.4
+        1,
+        1,
+        1
       ]
     }
   }
