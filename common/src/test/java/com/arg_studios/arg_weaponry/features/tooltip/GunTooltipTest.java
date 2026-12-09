@@ -151,6 +151,71 @@ class GunTooltipTest {
     }
 
     @Test
+    void theLabelIsWhiteAndTheValueKeepsTheEntryColour() {
+        WeaponDefinition coloured = weapon("""
+                {"tooltip": [{"damage": true, "color": "#A070FF"}]}
+                """);
+        List<PlannedLine> colouredLines = GunTooltipBuilder.plan(GunTooltip.of(coloured), coloured, false,
+                ALL_TRANSLATED);
+        assertEquals(1, colouredLines.size());
+        assertEquals(GunTooltip.WHITE, colouredLines.get(0).labelRgb(), "the label is white by default");
+        assertEquals(0xA070FF, colouredLines.get(0).rgb(), "the value keeps the entry colour");
+
+        WeaponDefinition plain = weapon("{\"tooltip\": [{\"damage\": true}]}");
+        List<PlannedLine> plainLines = GunTooltipBuilder.plan(GunTooltip.of(plain), plain, false, ALL_TRANSLATED);
+        assertEquals(GunTooltip.WHITE, plainLines.get(0).labelRgb(), "white is the label default");
+        assertEquals(GunTooltip.GRAY, plainLines.get(0).rgb(), "gray stays the value default");
+    }
+
+    @Test
+    void labelColourChangesOnlyTheLabel() {
+        WeaponDefinition definition = weapon("""
+                {"tooltip": [{"damage": true, "color": "#A070FF", "label_color": "#00FF00"}]}
+                """);
+
+        List<PlannedLine> lines = GunTooltipBuilder.plan(GunTooltip.of(definition), definition, false,
+                ALL_TRANSLATED);
+
+        assertEquals(0x00FF00, lines.get(0).labelRgb(), "'label_color' colours the label");
+        assertEquals(0xA070FF, lines.get(0).rgb(), "and the value is unchanged");
+    }
+
+    @Test
+    void theDefaultLabelColourFillsInLabelsWithoutOne() {
+        WeaponDefinition definition = weapon("""
+                {
+                  "tooltip": [
+                    { "default_color_for_all_entries": "A070FF",
+                      "default_label_color_for_all_entries": "#123456" },
+                    { "damage": true },
+                    { "show_ammo_capacity": true, "label_color": "red" }
+                  ]
+                }
+                """);
+
+        List<PlannedLine> lines = GunTooltipBuilder.plan(GunTooltip.of(definition), definition, false,
+                ALL_TRANSLATED);
+
+        assertEquals(2, lines.size());
+        assertEquals(0x123456, lines.get(0).labelRgb(), "the label inherits the default label colour");
+        assertEquals(0xA070FF, lines.get(0).rgb(), "the value keeps the default value colour");
+        assertEquals(0xFF5555, lines.get(1).labelRgb(), "an entry's own label colour wins");
+        assertEquals(0xA070FF, lines.get(1).rgb());
+    }
+
+    @Test
+    void formattingAppliesToBothParts() {
+        WeaponDefinition definition = weapon("""
+                {"tooltip": [{"damage": true, "formatting": ["bold"]}]}
+                """);
+
+        List<PlannedLine> lines = GunTooltipBuilder.plan(GunTooltip.of(definition), definition, false,
+                ALL_TRANSLATED);
+
+        assertTrue(lines.get(0).bold());
+    }
+
+    @Test
     void withoutADefaultColourTheEntriesAreGray() {
         WeaponDefinition definition = weapon("{\"tooltip\": [{\"damage\": true}]}");
 
