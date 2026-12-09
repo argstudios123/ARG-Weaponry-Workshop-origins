@@ -35,7 +35,13 @@
 
     //now the rest of the entries
     {
-      "damage" : true,
+      "show_damage" : true,
+      "color" : "#A070FF",
+      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
+      // Bold , bolt_itatic , italic , none
+    },
+    {
+      "show_rpm" : true,
       "color" : "#A070FF",
       "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
       // Bold , bolt_itatic , italic , none
@@ -67,6 +73,7 @@
     {
       "description" : true, //completely optional
       "hold_shift_for_description": true,
+      "max_characters_per_line" : 40,
       "text" : "arg_pack:ak74m.tooltip.desc",
       "color" : "#A070FF", // this is also optional
       "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
