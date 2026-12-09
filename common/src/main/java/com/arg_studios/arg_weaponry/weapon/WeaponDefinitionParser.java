@@ -1,6 +1,8 @@
 package com.arg_studios.arg_weaponry.weapon;
 
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.weapon.aiming.AimZoom;
 import com.arg_studios.arg_weaponry.weapon.aiming.ZoomCurve;
@@ -204,6 +206,10 @@ public final class WeaponDefinitionParser {
         // through allowFiringWhenSprinting(). A wrongly typed value is reported and the documented default (true) applies.
         readAllowFiringWhenSprinting(root);
         readShellAmountReload(root);
+        // [model_part_visibility] Read for validation only, exactly like the two properties above: the rules stay in the
+        // retained source document and the renderer resolves them from there through ModelPartVisibilityResolver. A
+        // weapon has no "attached to the weapon" state, so such a rule is reported once here and dropped.
+        readModelPartVisibility(root);
 
         WeaponDefinition.Recoil recoil = readRecoil(root);
         WeaponDefinition.Aiming aiming = readAiming(root);
@@ -1324,6 +1330,25 @@ public final class WeaponDefinitionParser {
                     (path, message) -> report.warning(packId, sourceName, path, message));
         }
         return found;
+    }
+
+    /**
+     * Reads the optional {@code model_part_visibility} entry of the weapon's {@code advanced_features} array.
+     *
+     * <p>The rules are read from the retained source document by the renderer
+     * ({@code ModelPartVisibilityResolver} compiles them once per weapon and model), so this reader exists to report the
+     * problems once, at content load, instead of on the first frame that draws the gun. It is the same seam shape as
+     * the bullet-hole and sway readers, so the schema can be tested without a full weapon document.</p>
+     *
+     * <p>A gun is never drawn as part of another gun's attachment stack, so a rule conditioned on
+     * {@code is_attached_to_the_weapon} is reported once and dropped; a rule without that condition applies to the
+     * gun's own model.</p>
+     *
+     * @param root the weapon document
+     * @return the rules a weapon can evaluate, or {@code null} when the weapon declares none
+     */
+    ModelPartVisibilityFeature readModelPartVisibility(JsonObject root) {
+        return ModelPartVisibilityParser.gunFromDocument(root, packId, sourceName, report);
     }
 
     /**

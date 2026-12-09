@@ -1,6 +1,8 @@
 package com.arg_studios.arg_weaponry.weapon.ammo;
 
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.google.gson.JsonElement;
@@ -18,10 +20,14 @@ import java.util.Set;
  *
  * <p>The four field names are the ones the packs already use and are not renamed. Unknown properties are
  * reported as informational and preserved, because the schema is meant to grow.</p>
+ *
+ * <p>{@code advanced_features} is read for the one feature this build implements for ammunition,
+ * {@code model_part_visibility}; every other entry is preserved untouched in the retained source document.</p>
  */
 public final class AmmunitionDefinitionParser {
 
-    private static final Set<String> KNOWN_PROPERTIES = Set.of("ammo_name", "ammo_id", "type", "display");
+    private static final Set<String> KNOWN_PROPERTIES =
+            Set.of("ammo_name", "ammo_id", "type", "display", "advanced_features");
 
     /** Upper bound for a logical ammunition name, generous but bounded for diagnostics and logs. */
     private static final int MAX_NAME_LENGTH = 64;
@@ -65,11 +71,27 @@ public final class AmmunitionDefinitionParser {
         ResourceId ammoId = readAmmoId(root);
         String type = readType(root);
         ResourceId display = readDisplay(root);
+        ModelPartVisibilityFeature modelPartVisibility = readModelPartVisibility(root);
 
         if (rejected) {
             return null;
         }
-        return new AmmunitionDefinition(fileIdentity, ammoName, ammoId, type, display);
+        return new AmmunitionDefinition(fileIdentity, ammoName, ammoId, type, display, modelPartVisibility);
+    }
+
+    /**
+     * Reads the optional {@code advanced_features → model_part_visibility} entry.
+     *
+     * <p>Parsing is the same one attachments use ({@link ModelPartVisibilityParser#fromDocument}); the result travels
+     * with the definition so no renderer ever re-reads the document. An ammunition definition that declares no such
+     * entry - every definition written before the feature existed - keeps {@code null} here and renders exactly as it
+     * always did.</p>
+     *
+     * @param root the ammunition document
+     * @return the parsed feature, or {@code null} when none is declared or none is usable
+     */
+    ModelPartVisibilityFeature readModelPartVisibility(JsonObject root) {
+        return ModelPartVisibilityParser.fromDocument(root, packId, sourceName, report);
     }
 
     private String readName(JsonObject root) {

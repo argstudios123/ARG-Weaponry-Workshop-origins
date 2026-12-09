@@ -1,6 +1,8 @@
 package com.arg_studios.arg_weaponry.attachment.definition.feature;
 
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -34,7 +36,7 @@ public final class AttachmentFeatures {
 
     /** {@code feature_type} values that are documented for this build, in documentation order. */
     public static final List<String> DOCUMENTED_TYPES = List.of(AimingFeature.TYPE, ScopeViewFeature.TYPE,
-            ReticleOverlayFeature.TYPE, MuzzleFeature.TYPE, GripPoseFeature.TYPE);
+            ReticleOverlayFeature.TYPE, MuzzleFeature.TYPE, GripPoseFeature.TYPE, ModelPartVisibilityFeature.TYPE);
 
     /**
      * Alternate spellings of a canonical type, mapped onto the canonical key.
@@ -56,6 +58,9 @@ public final class AttachmentFeatures {
         register(ReticleOverlayFeature.TYPE, ReticleOverlayFeature::parse);
         register(MuzzleFeature.TYPE, MuzzleFeature::parse);
         register(GripPoseFeature.TYPE, GripPoseFeature::parse);
+        // [model_part_visibility] The first feature that lives in the generic 'features' package: it is read here, for
+        // attachments, exactly like the ones above, and by the ammunition and weapon parsers through the same entry point.
+        register(ModelPartVisibilityFeature.TYPE, ModelPartVisibilityParser::parse);
     }
 
     private AttachmentFeatures() {

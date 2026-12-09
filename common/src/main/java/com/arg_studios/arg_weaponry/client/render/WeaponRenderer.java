@@ -7,6 +7,10 @@ import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
 import com.arg_studios.arg_weaponry.client.model.AmmunitionItemModels;
 import com.arg_studios.arg_weaponry.client.model.WeaponItemModels;
 import com.arg_studios.arg_weaponry.client.model.WeaponStaticItemModel;
+import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.RenderState;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.animation.ReusableAnimations;
@@ -356,6 +360,9 @@ public final class WeaponRenderer {
         // pack has to drop them together with the models they were resolved from. The flash render types are bound to the
         // uploaded sprite sheets, which are re-created by the same reload.
         GlowingWeaponParts.invalidate();
+        // [model_part_visibility] The compiled bone-visibility rules are a function of the parsed definition and of the
+        // model they were compiled against, so a reload that re-reads a pack has to drop them with the models.
+        ModelPartVisibilityResolver.invalidate();
         MuzzleFlash.invalidate();
         // Glow and flash pipelines are bound to the uploaded textures, which are re-created by the same reload; dropping
         // them keeps one render type per texture instead of one per texture version.
@@ -481,6 +488,11 @@ public final class WeaponRenderer {
         try {
             // The authored transform only: a world-space weapon carries no pose.
             AnimatedBoneTransform.apply(poseStack, bone, null);
+            // [model_part_visibility] A bone the weapon's own feature hides is not submitted with its children; the
+            // attachments mounted on a hidden connector are part of that subtree and stay hidden with it.
+            if (materials.isHidden(bone.name())) {
+                return false;
+            }
             if (ModelBoneNames.armSideOf(bone.name()) == ArmSide.NONE) {
                 submitted = submitMeshes(bone, poseStack, collector, materials, lightCoords);
             }
@@ -508,6 +520,11 @@ public final class WeaponRenderer {
         try {
             SampledBone animated = AnimatedBoneTransform.poseFor(bone, pose);
             AnimatedBoneTransform.apply(poseStack, bone, animated);
+            // [model_part_visibility] A bone the weapon's own feature hides is not submitted with its children. The
+            // flash and the attachments mounted on a hidden connector belong to that subtree and stay hidden with it.
+            if (materials.isHidden(bone.name())) {
+                return;
+            }
             // One set lookup per bone decides the pipeline: the glowing bone set is the whole descendant closure of the
             // configured parents, so no recursion happens here and every mesh of a glowing bone - cube, poly_mesh or
             // several of either - is drawn with the emissive pipeline.
@@ -609,7 +626,37 @@ public final class WeaponRenderer {
         RenderType glow = glowingBones.isEmpty() ? null : glowRenderType(texture);
         return new Materials(renderTypeFor(texture), glow, glowingBones, flashDraws(item, muzzleFlashes), item, model,
                 attachments == null ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY
-                        : attachments, Float.isFinite(scopeAimProgress) ? scopeAimProgress : 0.0F);
+                        : attachments, Float.isFinite(scopeAimProgress) ? scopeAimProgress : 0.0F,
+                visibility(item, model));
+    }
+
+    /**
+     * Resolves the bones the gun's own model hides.
+     *
+     * <p>The rules are the weapon's {@code advanced_features → model_part_visibility} entry, compiled once per weapon
+     * and model by {@link ModelPartVisibilityResolver} and remembered until the next content reload. A weapon that does
+     * not declare the feature - every weapon written before it existed - gets the empty resolver, so nothing about its
+     * draw changes.</p>
+     *
+     * <p>A gun is never drawn as part of another gun's attachment stack, so the parser has already dropped any
+     * {@code is_attached_to_the_weapon} rule with a warning: what is left applies unconditionally.</p>
+     *
+     * @param item  the weapon being drawn
+     * @param model its parsed model
+     * @return the resolver of this draw, never {@code null}
+     */
+    private static ModelPartVisibilityResolver visibility(WeaponItem item, WeaponModel model) {
+        WeaponDefinition definition = item.definition();
+        if (definition == null || definition.source() == null) {
+            return ModelPartVisibilityResolver.none();
+        }
+        String identity = definition.authoritativeId() == null ? definition.fileIdentity().asString()
+                : definition.authoritativeId().asString();
+        return ModelPartVisibilityResolver.of("weapon|" + identity, model,
+                // The definition parser has already reported this entry's problems at load time; this read is silent,
+                // and it happens at most once per weapon and model.
+                () -> ModelPartVisibilityParser.gunFromDocument(definition.source(), item.packId(), identity,
+                        new ValidationReport()));
     }
 
     /**
@@ -708,7 +755,7 @@ public final class WeaponRenderer {
     private record Materials(RenderType body, RenderType glow, Set<String> glowingBones, List<MuzzleFlashDraw> flashes,
                              WeaponItem item, WeaponModel model,
                              com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
-                             float scopeAimProgress) {
+                             float scopeAimProgress, ModelPartVisibilityResolver visibility) {
 
         /**
          * @param boneName a bone of the model
@@ -716,6 +763,16 @@ public final class WeaponRenderer {
          */
         RenderType renderTypeFor(String boneName) {
             return glow != null && glowingBones.contains(boneName) ? glow : body;
+        }
+
+        /**
+         * @param boneName a bone of the model
+         * @return whether this feature hides that bone - and with it every child bone - in this draw
+         */
+        boolean isHidden(String boneName) {
+            // A gun is never part of another gun's attachment stack, so the state is always standalone here; the parser
+            // has already dropped any rule that tests that state.
+            return !visibility.isBoneVisible(boneName, RenderState.STANDALONE);
         }
     }
 
