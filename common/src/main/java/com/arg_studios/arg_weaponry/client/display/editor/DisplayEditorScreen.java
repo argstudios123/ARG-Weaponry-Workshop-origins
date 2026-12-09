@@ -11,6 +11,7 @@ import com.arg_studios.arg_weaponry.client.display.editor.preview.GuiGraphicsExt
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -54,6 +55,7 @@ public final class DisplayEditorScreen extends Screen {
     private DisplayPreviewProjection.Projected gizmoProjected;
     private double gizmoLastX;
     private double gizmoLastY;
+    private boolean opacityDrag;
 
     private static final String[] TOOLBAR_TIPS = {"Copy", "Paste", "Create Preset", "Presets"};
     private static final Identifier[] TOOLBAR_ICONS = {
@@ -425,9 +427,12 @@ public final class DisplayEditorScreen extends Screen {
                         DisplayPreviewProjection.PIP_SCALE, previewCamera.yaw(), previewCamera.pitch(),
                         previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(),
                         previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
-                        previewCamera.firstPerson(), editor.hasSubject() ? gizmoMode : null, gizmoHover, null));
+                        previewCamera.firstPerson(), editor.hasSubject() ? gizmoMode : null, gizmoHover,
+                        DisplayEditorPrefs.gizmoOpacity(), null));
+
         drawGizmoTools(graphics, mouseX, mouseY);
         if (previewCamera.firstPerson()) {
+            drawFirstPersonFrame(graphics, camera);
             drawCrosshair(graphics, preview);
             DisplayEditorTheme.centered(graphics, font, "LMB gizmo  ·  wheel zoom  ·  orbit locked", layout.hint(),
                     DisplayEditorTheme.TEXT_FAINT);
@@ -451,6 +456,11 @@ public final class DisplayEditorScreen extends Screen {
         return new Rect(move.right() + 4, move.y(), 18, 18);
     }
 
+    private Rect gizmoOpacitySlider() {
+        Rect rotate = gizmoRotateButton();
+        return new Rect(rotate.right() + 6, rotate.y() + 4, 48, 10);
+    }
+
     private DisplayPreviewProjection.Camera sceneCamera() {
         Rect preview = layout.preview();
         return DisplayPreviewProjection.of(previewCamera, preview.x(), preview.y(), preview.width(),
@@ -458,8 +468,8 @@ public final class DisplayEditorScreen extends Screen {
     }
 
     private DisplayPreviewProjection.Projected projectGizmo() {
-        return DisplayPreviewProjection.project(sceneCamera(),
-                DisplayPreviewProjection.itemMatrix(editor.context(), editor.liveTransform(editor.context())));
+        return DisplayPreviewProjection.project(sceneCamera(), editor.context(),
+                editor.liveTransform(editor.context()), gizmoMode == DisplayPreviewGizmo.Mode.ROTATE);
     }
 
     private int gizmoOriginX() {
@@ -491,10 +501,66 @@ public final class DisplayEditorScreen extends Screen {
                 contains(gizmoMoveButton(), mouseX, mouseY), false, true);
         drawButton(graphics, gizmoRotateButton(), "R", gizmoMode == DisplayPreviewGizmo.Mode.ROTATE,
                 contains(gizmoRotateButton(), mouseX, mouseY), false, true);
+        drawOpacitySlider(graphics, contains(gizmoOpacitySlider(), mouseX, mouseY) || opacityDrag);
         if (contains(gizmoMoveButton(), mouseX, mouseY)) {
             tooltip = "Move";
         } else if (contains(gizmoRotateButton(), mouseX, mouseY)) {
             tooltip = "Rotate";
+        } else if (contains(gizmoOpacitySlider(), mouseX, mouseY)) {
+            tooltip = "Gizmo opacity " + Math.round(DisplayEditorPrefs.gizmoOpacity() * 100.0F) + "%";
+        }
+    }
+
+    private void drawOpacitySlider(GuiGraphicsExtractor graphics, boolean active) {
+        Rect track = gizmoOpacitySlider();
+        int midY = track.y() + track.height() / 2;
+        graphics.fill(track.x(), midY - 1, track.right(), midY + 2, 0x44201830);
+        float t = (DisplayEditorPrefs.gizmoOpacity() - DisplayEditorPrefs.MIN_GIZMO_OPACITY)
+                / (DisplayEditorPrefs.MAX_GIZMO_OPACITY - DisplayEditorPrefs.MIN_GIZMO_OPACITY);
+        int knob = track.x() + Math.round(t * track.width());
+        graphics.fill(track.x(), midY - 1, knob, midY + 2, DisplayEditorTheme.ACCENT);
+        graphics.fill(knob - 3, midY - 4, knob + 4, midY + 5,
+                active ? DisplayEditorTheme.ACCENT_LIGHT : DisplayEditorTheme.ACCENT);
+    }
+
+    private void applyOpacitySlider(double mouseX) {
+        Rect track = gizmoOpacitySlider();
+        float t = track.width() <= 0 ? 0.0F : (float) ((mouseX - track.x()) / (double) track.width());
+        t = Math.max(0.0F, Math.min(1.0F, t));
+        DisplayEditorPrefs.setGizmoOpacity(DisplayEditorPrefs.MIN_GIZMO_OPACITY
+                + t * (DisplayEditorPrefs.MAX_GIZMO_OPACITY - DisplayEditorPrefs.MIN_GIZMO_OPACITY));
+    }
+
+
+    private float gameAspect() {
+        if (minecraft == null || minecraft.getWindow() == null) {
+            return 16.0F / 9.0F;
+        }
+        int width = Math.max(1, minecraft.getWindow().getWidth());
+        int height = Math.max(1, minecraft.getWindow().getHeight());
+        return width / (float) height;
+    }
+
+    private void drawFirstPersonFrame(GuiGraphicsExtractor graphics, DisplayPreviewProjection.Camera camera) {
+        int[] frame = DisplayPreviewProjection.gameViewport(camera, gameAspect());
+        int x = frame[0];
+        int y = frame[1];
+        int w = frame[2];
+        int h = frame[3];
+        int colour = 0x88D0D0D0;
+        graphics.fill(x, y, x + w, y + 1, colour);
+        graphics.fill(x, y + h - 1, x + w, y + h, colour);
+        graphics.fill(x, y, x + 1, y + h, colour);
+        graphics.fill(x + w - 1, y, x + w, y + h, colour);
+        int hotbarW = Math.min(182, Math.max(80, w - 16));
+        int hotbarH = Math.max(8, Math.round(hotbarW * 22.0F / 182.0F));
+        int hx = x + (w - hotbarW) / 2;
+        int hy = y + h - hotbarH - 4;
+        try {
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.withDefaultNamespace("hud/hotbar"),
+                    hx, hy, hotbarW, hotbarH, 0.55F);
+        } catch (RuntimeException ignored) {
+            graphics.fill(hx, hy, hx + hotbarW, hy + hotbarH, 0x66FFFFFF);
         }
     }
 
@@ -553,6 +619,11 @@ public final class DisplayEditorScreen extends Screen {
             }
             if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoRotateButton(), mouseX, mouseY)) {
                 gizmoMode = DisplayPreviewGizmo.Mode.ROTATE;
+                return true;
+            }
+            if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoOpacitySlider(), mouseX, mouseY)) {
+                opacityDrag = true;
+                applyOpacitySlider(event.x());
                 return true;
             }
             if (AttachmentMouseInput.isPrimary(event.button()) && editor.hasSubject()) {
@@ -656,6 +727,10 @@ public final class DisplayEditorScreen extends Screen {
             scrollTo((int) event.y());
             return true;
         }
+        if (opacityDrag) {
+            applyOpacitySlider(event.x());
+            return true;
+        }
         if (gizmoAxis != null && editor.hasSubject()) {
             applyGizmoDrag((float) gizmoLastX, (float) gizmoLastY, (float) event.x(), (float) event.y());
             gizmoLastX = event.x();
@@ -691,6 +766,7 @@ public final class DisplayEditorScreen extends Screen {
         pressedAction = -1;
         draggingScroll = false;
         gizmoAxis = null;
+        opacityDrag = false;
         return super.mouseReleased(event);
     }
 

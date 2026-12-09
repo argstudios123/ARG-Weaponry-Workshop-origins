@@ -108,6 +108,37 @@ class DisplayPreviewProjectionTest {
     }
 
     @Test
+    void aPositiveDragAlongEachAxisIncreasesTheMatchingValueForEveryContext() {
+        DisplayTransform transform = new DisplayTransform(new Vec3(-1.93F, -2.80F, 2.75F),
+                new Vec3(-85.0F, 12.0F, 8.0F), new Vec3(0.6F, 0.6F, 0.6F));
+        DisplayPreviewProjection.Camera camera = orbitCamera(328, 8, 900, 700);
+        for (String context : DisplayEditorValues.ITEM_CONTEXTS) {
+            if ("gui".equals(context)) {
+                continue;
+            }
+            DisplayPreviewProjection.Projected gizmo = DisplayPreviewProjection.project(camera, context, transform,
+                    false);
+            for (int axis = 0; axis < 3; axis++) {
+                float[] screen = gizmo.axes()[axis];
+                float delta = DisplayPreviewGizmo.moveDelta(screen[0], screen[1], screen);
+                String message = context + " axis " + axis + " drag along the arrow must increase the value, delta="
+                        + delta + " screen=" + screen[0] + "," + screen[1];
+                assertTrue(delta > 0.0F, message);
+            }
+        }
+    }
+
+    @Test
+    void leftHandTxAxisIsTheNegationOfParentX() {
+        org.joml.Matrix4f parent = DisplayPreviewProjection.itemAnchor("thirdperson_lefthand");
+        org.joml.Vector3f plusTx = DisplayPreviewProjection.valueAxis(parent, 0, true, false);
+        org.joml.Vector3f parentX = parent.transformDirection(1.0F, 0.0F, 0.0F, new org.joml.Vector3f()).normalize();
+        assertEquals(-parentX.x, plusTx.x, 1.0E-4F);
+        assertEquals(-parentX.y, plusTx.y, 1.0E-4F);
+        assertEquals(-parentX.z, plusTx.z, 1.0E-4F);
+    }
+
+    @Test
     void gizmoPoseOriginMatchesTheItemOrigin() {
         DisplayPreviewProjection.Camera camera = orbitCamera(328, 8, 900, 700);
         Matrix4f item = DisplayPreviewProjection.itemMatrix("thirdperson_righthand",

@@ -570,18 +570,20 @@ public final class DisplayEditor {
             status = "No item";
             return;
         }
+        // Load from the same lookup the in-game renderer uses. Presets, arg_display_data
+        // exports and the clipboard are never applied here; those stay on Import / Apply.
         if (kind == DisplayEditorKind.AMMO && item instanceof AmmunitionItem ammo) {
             AmmunitionDisplay display = AmmunitionDisplayCache.instance()
                     .get(ammo.pack(), ammo.definition()).orElse(null);
-            values.loadTransforms(display == null ? null : display::transform);
+            values.loadTransforms(context -> DisplayEditorSource.ammo(display, context));
         } else if (kind == DisplayEditorKind.ATTACHMENT && item instanceof AttachmentItem attachment) {
             ResourceId displayId = attachment.definition().displayDocument();
             WeaponDisplay display = displayId == null ? null
                     : WeaponDisplayCache.instance().get(attachment.pack(), displayId).orElse(null);
-            values.load(display);
+            values.loadTransforms(context -> DisplayEditorSource.attachment(display, context));
         } else if (item instanceof WeaponItem weapon) {
             WeaponDisplay display = WeaponDisplayCache.instance().get(weapon.pack(), weapon.definition()).orElse(null);
-            values.load(display);
+            values.loadTransforms(context -> DisplayEditorSource.weapon(display, context));
         } else {
             values.resetAll();
         }

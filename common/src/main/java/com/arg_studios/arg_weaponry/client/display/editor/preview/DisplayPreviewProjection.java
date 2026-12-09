@@ -154,15 +154,44 @@ public final class DisplayPreviewProjection {
         return Math.max(0.15F, camera.zoom()) * ORBIT_SCALE;
     }
 
+    /** Vanilla default FOV, used when the client options are unavailable. */
+    public static final float DEFAULT_FOV_DEGREES = 70.0F;
+
     /**
-     * 70° FOV pixel scale, divided by {@link #PIP_SCALE} so vanilla's PIP scale does not apply it twice.
-     * One world unit then covers {@code (height / 2) / tan(35°)} GUI pixels, which keeps the hand on screen.
+     * Game-FOV pixel scale, divided by {@link #PIP_SCALE} so vanilla's PIP scale does not apply it twice.
+     * One world unit then covers {@code (height / 2) / tan(fov/2)} GUI pixels, which keeps the hand on screen.
      */
     private static float firstPersonViewScale(Camera camera) {
         int height = Math.max(1, camera.height());
-        float halfFov = (float) Math.tan(Math.toRadians(35.0));
+        float halfFov = (float) Math.tan(Math.toRadians(DEFAULT_FOV_DEGREES * 0.5));
         float pixels = ((height / 2.0F) / Math.max(0.1F, halfFov)) * Math.max(0.15F, camera.zoom());
         return pixels / PIP_SCALE;
+    }
+
+    /**
+     * Letterboxed rectangle inside the PIP that matches the game window's aspect ratio.
+     *
+     * @param camera     the PIP camera
+     * @param gameAspect width/height of the game window
+     * @return {x, y, w, h} in GUI pixels
+     */
+    public static int[] gameViewport(Camera camera, float gameAspect) {
+        int x0 = camera.x0();
+        int y0 = camera.y0();
+        int width = camera.width();
+        int height = camera.height();
+        float aspect = Math.max(0.2F, gameAspect);
+        float pipAspect = width / (float) Math.max(1, height);
+        int frameW;
+        int frameH;
+        if (pipAspect > aspect) {
+            frameH = height;
+            frameW = Math.max(1, Math.round(height * aspect));
+        } else {
+            frameW = width;
+            frameH = Math.max(1, Math.round(width / aspect));
+        }
+        return new int[] {x0 + (width - frameW) / 2, y0 + (height - frameH) / 2, frameW, frameH};
     }
 
     /**
@@ -214,17 +243,15 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * Mannequin placement times vanilla {@code ItemInHandLayer} hand offset, matching the preview's
-     * third-person item submit.
+     * Mannequin placement times the vanilla entity-renderer chain, matching the preview's
+     * third-person item submit and {@code ItemInHandLayer}.
      */
     public static Matrix4f thirdPersonAnchor(boolean leftHand) {
-        float side = leftHand ? 1.0F : -1.0F;
         Matrix4f m = new Matrix4f()
                 .translate(0.0F, -0.95F, 0.0F)
                 .rotateY((float) Math.PI)
-                .scale(1.6F)
-                .translate(side * 0.35F, 0.55F, -0.25F);
-        m.mul(DisplayPreviewHand.itemPlacement(leftHand));
+                .scale(1.6F);
+        m.mul(DisplayPreviewHand.entityItemPlacement(leftHand));
         return m;
     }
 
@@ -241,20 +268,35 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * Pose of a constant-size local-axis gizmo sitting on the item's transformed pivot.
+     * Pose of a constant-size gizmo sitting on the item's transformed pivot.
      *
-     * <p>Translation matches the item origin. The basis follows the item's local axes with scale
-     * stripped so a unit arrow stays {@link DisplayPreviewGizmo#ARM} pixels long at any zoom.</p>
+     * <p>Translation matches the item origin after the full display transform. The basis follows
+     * the parent (hand) axes along which TX/TY/TZ actually change, including vanilla left-hand X
+     * negation, with scale stripped so a unit arrow stays {@link DisplayPreviewGizmo#ARM} pixels
+     * long at any zoom.</p>
      *
      * @param item   the item world matrix
      * @param camera the camera
      * @return the gizmo world matrix
      */
     public static Matrix4f gizmoPose(Matrix4f item, Camera camera) {
+        return gizmoPose(item, item, false, false, camera);
+    }
+
+    /**
+     * @param item     the item world matrix (origin)
+     * @param parent   the parent/hand matrix, before display_views rotation
+     * @param leftHand whether vanilla negates translation X and rotation Y/Z
+     * @param rotate   whether the axes are RX/RY/RZ rather than TX/TY/TZ
+     * @param camera   the camera
+     * @return the gizmo world matrix
+     */
+    public static Matrix4f gizmoPose(Matrix4f item, Matrix4f parent, boolean leftHand, boolean rotate,
+                                     Camera camera) {
         Vector3f origin = item.transformPosition(0.0F, 0.0F, 0.0F, new Vector3f());
-        Vector3f x = axis(item, 1.0F, 0.0F, 0.0F);
-        Vector3f y = axis(item, 0.0F, 1.0F, 0.0F);
-        Vector3f z = axis(item, 0.0F, 0.0F, 1.0F);
+        Vector3f x = valueAxis(parent, 0, leftHand, rotate);
+        Vector3f y = valueAxis(parent, 1, leftHand, rotate);
+        Vector3f z = valueAxis(parent, 2, leftHand, rotate);
         float scale = gizmoWorldScale(camera);
         Matrix4f pose = new Matrix4f();
         pose.m00(x.x * scale);
@@ -274,14 +316,41 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * Projects the item origin and the constant-size local gizmo into the PIP rectangle.
+     * Projects the item origin and the constant-size value-space gizmo into the PIP rectangle.
      *
      * @param camera the camera, including the PIP viewport
      * @param item   the item world matrix
      * @return the projected gizmo
      */
     public static Projected project(Camera camera, Matrix4f item) {
-        Matrix4f pip = pipView(camera).mul(gizmoPose(item, camera));
+        return project(camera, item, item, false, false);
+    }
+
+    /**
+     * @param camera    the camera
+     * @param context   the serialized context
+     * @param transform the live display_views transform
+     * @param rotate    whether the gizmo is in rotate mode
+     * @return the projected gizmo at the transformed item origin
+     */
+    public static Projected project(Camera camera, String context, DisplayTransform transform, boolean rotate) {
+        boolean left = context != null && context.endsWith("_lefthand");
+        Matrix4f parent = itemAnchor(context);
+        Matrix4f item = new Matrix4f(parent).mul(StaticWeaponPlacement.localTransform(transform, left));
+        return project(camera, item, parent, left, rotate);
+    }
+
+    /**
+     * @param camera   the camera
+     * @param item     the item world matrix
+     * @param parent   the parent/hand matrix
+     * @param leftHand whether this is a left-hand context
+     * @param rotate   whether the axes are rotation axes
+     * @return the projected gizmo
+     */
+    public static Projected project(Camera camera, Matrix4f item, Matrix4f parent, boolean leftHand,
+                                    boolean rotate) {
+        Matrix4f pip = pipView(camera).mul(gizmoPose(item, parent, leftHand, rotate, camera));
         float[] origin = projectPoint(pip, 0.0F, 0.0F, 0.0F, camera);
         float[][] axes = new float[3][2];
         float[][][] rings = new float[3][RING_SAMPLES][2];
@@ -321,8 +390,36 @@ public final class DisplayPreviewProjection {
         return new float[] {sx, sy};
     }
 
-    private static Vector3f axis(Matrix4f item, float x, float y, float z) {
-        Vector3f dir = item.transformDirection(x, y, z, new Vector3f());
+    /**
+     * World-space direction of a positive TX/TY/TZ or RX/RY/RZ change in the parent frame.
+     *
+     * <p>Vanilla's left-hand item transform negates translation X and rotation Y/Z, so a positive
+     * editor value moves along {@code -parent.X} for TX and along {@code -parent.Y/-parent.Z} for
+     * RY/RZ.</p>
+     *
+     * @param parent   the parent/hand matrix
+     * @param axis     0=X, 1=Y, 2=Z
+     * @param leftHand whether vanilla treats the context as left-handed
+     * @param rotate   whether this is a rotation axis
+     * @return a unit vector
+     */
+    public static Vector3f valueAxis(Matrix4f parent, int axis, boolean leftHand, boolean rotate) {
+        float x = axis == 0 ? 1.0F : 0.0F;
+        float y = axis == 1 ? 1.0F : 0.0F;
+        float z = axis == 2 ? 1.0F : 0.0F;
+        if (leftHand) {
+            if (rotate) {
+                if (axis == 1) {
+                    y = -1.0F;
+                } else if (axis == 2) {
+                    z = -1.0F;
+                }
+            } else if (axis == 0) {
+                x = -1.0F;
+            }
+        }
+        Matrix4f frame = parent == null ? new Matrix4f() : parent;
+        Vector3f dir = frame.transformDirection(x, y, z, new Vector3f());
         if (dir.lengthSquared() < 1.0E-8F) {
             dir.set(x, y, z);
         } else {

@@ -4,7 +4,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Vanilla third-person held-item placement, copied from {@code ItemInHandLayer}.
+ * Vanilla third-person held-item placement, copied from {@code ItemInHandLayer} and the
+ * standing {@code HumanoidModel} ITEM pose.
  *
  * <p>After the arm's {@code translateAndRotate}, vanilla does {@code rotateX(-90)}, {@code rotateY(180)},
  * then {@code translate(±1/16, 0.125, -0.625)}. The display_views transform is applied on top of that,
@@ -20,6 +21,24 @@ public final class DisplayPreviewHand {
 
     /** Vanilla {@code ItemInHandLayer} Z offset, in blocks. */
     public static final float HAND_Z = -0.625F;
+
+    /** {@code HumanoidModel} right-arm X offset, in blocks (left is the negation). */
+    public static final float ARM_PIVOT_X = 5.0F / 16.0F;
+
+    /** {@code HumanoidModel} arm Y offset, in blocks. */
+    public static final float ARM_PIVOT_Y = 2.0F / 16.0F;
+
+    /**
+     * Standing {@code ArmPose.ITEM} X rotation: {@code xRot * 0.5 - PI/10} with walk xRot 0,
+     * in degrees.
+     */
+    public static final float ITEM_POSE_X_DEGREES = (float) Math.toDegrees(-Math.PI / 10.0);
+
+    /** {@code AvatarRenderer#scale}: 15/16. */
+    public static final float AVATAR_SCALE = 0.9375F;
+
+    /** {@code LivingEntityRenderer} model-space Y after the Y-flip. */
+    public static final float MODEL_Y = -1.501F;
 
     private DisplayPreviewHand() {
     }
@@ -54,5 +73,29 @@ public final class DisplayPreviewHand {
     public static Matrix4f itemPlacement(boolean leftHand) {
         Vector3f offset = itemOffset(leftHand);
         return itemRotation().translate(offset.x, offset.y, offset.z);
+    }
+
+    /**
+     * Entity-renderer chain from a standing player (bodyRot 0) to the item origin, before
+     * {@code display_views}.
+     *
+     * <p>{@code LivingEntityRenderer.submit} does {@code Ry(180 - bodyRot)}, {@code S(-1,-1,1)},
+     * {@code AvatarRenderer} {@code S(0.9375)}, {@code T(0, -1.501, 0)}, then the ITEM-posed arm
+     * and {@link #itemPlacement}.</p>
+     *
+     * @param leftHand whether this is the left hand
+     * @return the matrix
+     */
+    public static Matrix4f entityItemPlacement(boolean leftHand) {
+        float armX = leftHand ? ARM_PIVOT_X : -ARM_PIVOT_X;
+        Matrix4f m = new Matrix4f();
+        m.rotateY((float) Math.toRadians(180.0F));
+        m.scale(-1.0F, -1.0F, 1.0F);
+        m.scale(AVATAR_SCALE);
+        m.translate(0.0F, MODEL_Y, 0.0F);
+        m.translate(armX, ARM_PIVOT_Y, 0.0F);
+        m.rotateX((float) Math.toRadians(ITEM_POSE_X_DEGREES));
+        m.mul(itemPlacement(leftHand));
+        return m;
     }
 }

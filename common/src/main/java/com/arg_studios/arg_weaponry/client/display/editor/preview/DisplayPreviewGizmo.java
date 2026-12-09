@@ -22,6 +22,12 @@ public final class DisplayPreviewGizmo {
     /** Hit slop around an axis or ring, in pixels. */
     public static final float HIT = 10.0F;
 
+    /** Extra hit radius at an arrow tip, so a foreshortened axis stays grabbable. */
+    public static final float TIP_HIT = 18.0F;
+
+    /** Screen-length below which an axis is treated as pointing at the camera. */
+    public static final float FORESHORTEN = 8.0F;
+
     /** ARGB colours for X, Y, Z. */
     public static final int[] COLOURS = {0xFFE04040, 0xFF40E040, 0xFF4080FF};
 
@@ -124,12 +130,24 @@ public final class DisplayPreviewGizmo {
      */
     public static Axis hit(float mx, float my, float ox, float oy, float[][] axes) {
         Axis best = null;
-        float bestDist = HIT;
+        float bestScore = Float.MAX_VALUE;
         Axis[] order = Axis.values();
         for (int i = 0; i < order.length; i++) {
-            float dist = distanceToSegment(mx, my, ox, oy, ox + axes[i][0], oy + axes[i][1]);
-            if (dist < bestDist) {
-                bestDist = dist;
+            float ax = axes[i][0];
+            float ay = axes[i][1];
+            float tipX = ox + ax;
+            float tipY = oy + ay;
+            float len = length(ax, ay);
+            float dist = distanceToSegment(mx, my, ox, oy, tipX, tipY);
+            float tipDist = length(mx - tipX, my - tipY);
+            if (tipDist < TIP_HIT) {
+                dist = Math.min(dist, tipDist * (HIT / TIP_HIT));
+            }
+            if (len < FORESHORTEN) {
+                dist = Math.min(dist, length(mx - ox, my - oy) * (HIT / TIP_HIT));
+            }
+            if (dist <= HIT && dist < bestScore) {
+                bestScore = dist;
                 best = order[i];
             }
         }
@@ -171,8 +189,10 @@ public final class DisplayPreviewGizmo {
      */
     public static float moveDelta(float dx, float dy, float[] axisScreen) {
         float len = length(axisScreen[0], axisScreen[1]);
-        if (len < 1.0E-3F) {
-            return 0.0F;
+        if (len < FORESHORTEN) {
+            // Axis points at the camera: Blockbench / TransformControls map vertical mouse
+            // movement onto it so the handle stays usable.
+            return -dy * 8.0F / ARM;
         }
         float t = (dx * axisScreen[0] + dy * axisScreen[1]) / (len * len);
         return t * 8.0F;

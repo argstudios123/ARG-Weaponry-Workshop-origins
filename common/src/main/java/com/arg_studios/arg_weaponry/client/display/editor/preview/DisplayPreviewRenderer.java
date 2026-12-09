@@ -133,7 +133,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     }
 
     /**
-     * Item-local gizmo at the same pivot the subject was submitted with, constant on-screen size.
+     * Value-space gizmo at the transformed item origin, constant on-screen size.
      */
     private void submitGizmo(PoseStack poseStack, SubmitNodeCollector collector, DisplayPreviewState state) {
         if (state.gizmoMode() == null) {
@@ -143,10 +143,15 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         if (!editor.hasSubject()) {
             return;
         }
-        Matrix4f item = DisplayPreviewProjection.itemMatrix(editor.context(), editor.liveTransform(editor.context()));
+        String context = editor.context();
+        boolean left = context != null && context.endsWith("_lefthand");
+        boolean rotate = state.gizmoMode() == DisplayPreviewGizmo.Mode.ROTATE;
+        Matrix4f parent = DisplayPreviewProjection.itemAnchor(context);
+        Matrix4f item = DisplayPreviewProjection.itemMatrix(context, editor.liveTransform(context));
         poseStack.pushPose();
-        poseStack.mulPose(DisplayPreviewProjection.gizmoPose(item, cameraOf(state)));
-        DisplayPreviewGizmoDraw.submitGizmo(poseStack, collector, state.gizmoMode(), state.gizmoHover());
+        poseStack.mulPose(DisplayPreviewProjection.gizmoPose(item, parent, left, rotate, cameraOf(state)));
+        DisplayPreviewGizmoDraw.submitGizmo(poseStack, collector, state.gizmoMode(), state.gizmoHover(),
+                state.gizmoOpacity());
         poseStack.popPose();
     }
 
@@ -167,15 +172,12 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     }
 
     /**
-     * First-person camera view: a private arm copy in the vanilla hand slot, item using the live transform.
-     *
-     * <p>Gameplay {@link com.arg_studios.arg_weaponry.client.render.PlayerArmModels} are never posed here.</p>
+     * First-person camera view: the item at the vanilla held-item offset, with no arm.
      */
     private void submitFirstPerson(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
                                    boolean left) {
         String context = left ? "firstperson_lefthand" : "firstperson_righthand";
-        DisplayPreviewArms.submitFirstPerson(poseStack, collector, LIGHT, left,
-                () -> submitSubject(poseStack, collector, editor, context, new Matrix4f()));
+        submitSubject(poseStack, collector, editor, context, DisplayPreviewProjection.itemAnchor(context));
     }
 
     // --- contexts ---
@@ -249,12 +251,18 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         avatar.heldOnHead.clear();
         avatar.rightHandItemStack = ItemStack.EMPTY;
         avatar.leftHandItemStack = ItemStack.EMPTY;
+        stabilizeStandingPose(avatar);
 
         boolean head = "head".equals(context);
         boolean leftHand = "thirdperson_lefthand".equals(context);
         poseHoldingArms(avatar, head, leftHand);
+        boolean placed;
         if (head) {
-            fillSubject(avatar.headItem, editor, context, false);
+            placed = fillSubject(avatar.headItem, editor, context, false);
+        } else if (leftHand) {
+            placed = fillSubject(avatar.leftHandItemState, editor, context, true);
+        } else {
+            placed = fillSubject(avatar.rightHandItemState, editor, context, false);
         }
 
         poseStack.pushPose();
@@ -263,9 +271,27 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         poseStack.scale(1.6F, 1.6F, 1.6F);
         render(renderer, avatar, poseStack, collector);
         poseStack.popPose();
-        if (!head) {
+        if (!placed && !head) {
             submitSubject(poseStack, collector, editor, context, DisplayPreviewProjection.itemAnchor(context));
         }
+    }
+
+    /**
+     * Canonical standing pose so the preview does not inherit the local player's walk yaw.
+     */
+    private static void stabilizeStandingPose(AvatarRenderState avatar) {
+        avatar.bodyRot = 0.0F;
+        avatar.yRot = 0.0F;
+        avatar.xRot = 0.0F;
+        avatar.walkAnimationPos = 0.0F;
+        avatar.walkAnimationSpeed = 0.0F;
+        avatar.ageInTicks = 0.0F;
+        avatar.scale = 1.0F;
+        avatar.isCrouching = false;
+        avatar.isFallFlying = false;
+        avatar.isPassenger = false;
+        avatar.isUsingItem = false;
+        avatar.swimAmount = 0.0F;
     }
 
     /**
@@ -319,15 +345,17 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
      * @param context  the serialized context
      * @param leftHand whether the left hand is used
      */
-    private static void fillSubject(ItemStackRenderState target, DisplayEditor editor, String context,
-                                    boolean leftHand) {
+    private static boolean fillSubject(ItemStackRenderState target, DisplayEditor editor, String context,
+                                       boolean leftHand) {
         target.clear();
         ItemStackRenderState.LayerRenderState layer = target.newLayer();
         layer.setItemTransform(leftHand ? LEFT_HAND_CENTRING : RIGHT_HAND_CENTRING);
         layer.setLocalTransform(StaticWeaponPlacement.localTransform(editor.liveTransform(context), leftHand));
         if (!bindPreviewLayer(layer, editor)) {
             target.clear();
+            return false;
         }
+        return true;
     }
 
     /**

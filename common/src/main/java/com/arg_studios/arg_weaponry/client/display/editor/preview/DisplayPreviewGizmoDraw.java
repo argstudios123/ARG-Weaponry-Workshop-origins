@@ -19,11 +19,12 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
 
 /**
- * Submits the display-editor gizmo and world-axis gnomon as 3D coloured quads in the preview pass.
+ * Submits the display-editor gizmo and the scene grid/axes as 3D coloured quads in the preview pass.
  *
- * <p>The pipeline tests depth with {@code ALWAYS} and does not write it, so the gizmo stays on top of the
- * item while still using the same model-view the item was submitted with. Geometry is unit-sized; the
- * caller places {@link DisplayPreviewProjection#gizmoPose} on the pose stack.</p>
+ * <p>The gizmo pipeline tests depth with {@code ALWAYS} and does not write it, so the gizmo stays on
+ * top. The scene (grid and world axes) uses reversed-Z {@code GREATER_THAN_OR_EQUAL} with depth write,
+ * so the player and item cover them. Geometry is unit-sized; the caller places
+ * {@link DisplayPreviewProjection#gizmoPose} on the pose stack for the gizmo.</p>
  */
 public final class DisplayPreviewGizmoDraw {
 
@@ -49,8 +50,23 @@ public final class DisplayPreviewGizmoDraw {
             .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .build();
 
+    private static final RenderPipeline SCENE_PIPELINE = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/display_preview_scene"))
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withVertexShader("core/position_color")
+            .withFragmentShader("core/position_color")
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withCull(false)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
+            .build();
+
     private static RenderType type;
+    private static RenderType sceneType;
     private static boolean failed;
+    private static boolean sceneFailed;
 
     private DisplayPreviewGizmoDraw() {
     }
@@ -65,25 +81,38 @@ public final class DisplayPreviewGizmoDraw {
      */
     public static void submitGizmo(PoseStack poseStack, SubmitNodeCollector collector, DisplayPreviewGizmo.Mode mode,
                                    DisplayPreviewGizmo.Axis active) {
+        submitGizmo(poseStack, collector, mode, active, 0.70F);
+    }
+
+    /**
+     * @param poseStack the pose stack, already at {@link DisplayPreviewProjection#gizmoPose}
+     * @param collector the PIP submit collector
+     * @param mode      move or rotate
+     * @param active    hovered or dragged axis, or {@code null}
+     * @param opacity   0..1 gizmo opacity
+     */
+    public static void submitGizmo(PoseStack poseStack, SubmitNodeCollector collector, DisplayPreviewGizmo.Mode mode,
+                                   DisplayPreviewGizmo.Axis active, float opacity) {
         RenderType renderType = type();
         if (renderType == null || poseStack == null || collector == null) {
             return;
         }
+        float alpha = Math.max(0.05F, Math.min(1.0F, opacity));
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             if (mode == DisplayPreviewGizmo.Mode.ROTATE) {
                 for (int axis = 0; axis < 3; axis++) {
-                    int colour = DisplayPreviewGizmo.colour(DisplayPreviewGizmo.COLOURS[axis],
-                            active != null && active.ordinal() == axis);
+                    int colour = withAlpha(DisplayPreviewGizmo.colour(DisplayPreviewGizmo.COLOURS[axis],
+                            active != null && active.ordinal() == axis), alpha);
                     ring(pose, buffer, axis, colour);
                 }
             } else {
                 for (int axis = 0; axis < 3; axis++) {
-                    int colour = DisplayPreviewGizmo.colour(DisplayPreviewGizmo.COLOURS[axis],
-                            active != null && active.ordinal() == axis);
+                    int colour = withAlpha(DisplayPreviewGizmo.colour(DisplayPreviewGizmo.COLOURS[axis],
+                            active != null && active.ordinal() == axis), alpha);
                     arrow(pose, buffer, axis, colour);
                 }
             }
-            cube(pose, buffer, -HUB, -HUB, -HUB, HUB, HUB, HUB, DisplayPreviewGizmo.HIGHLIGHT);
+            cube(pose, buffer, -HUB, -HUB, -HUB, HUB, HUB, HUB, withAlpha(DisplayPreviewGizmo.HIGHLIGHT, alpha));
         });
     }
 
@@ -94,7 +123,7 @@ public final class DisplayPreviewGizmoDraw {
      * @param collector the PIP submit collector
      */
     public static void submitWorldAxes(PoseStack poseStack, SubmitNodeCollector collector) {
-        RenderType renderType = type();
+        RenderType renderType = sceneType();
         if (renderType == null || poseStack == null || collector == null) {
             return;
         }
@@ -114,7 +143,7 @@ public final class DisplayPreviewGizmoDraw {
      * @param collector the PIP submit collector
      */
     public static void submitGrid(PoseStack poseStack, SubmitNodeCollector collector) {
-        RenderType renderType = type();
+        RenderType renderType = sceneType();
         if (renderType == null || poseStack == null || collector == null) {
             return;
         }
@@ -149,6 +178,31 @@ public final class DisplayPreviewGizmoDraw {
                     exception.getMessage());
             return RenderTypes.debugQuads();
         }
+    }
+
+    private static synchronized RenderType sceneType() {
+        if (sceneType != null) {
+            return sceneType;
+        }
+        if (sceneFailed) {
+            return type();
+        }
+        try {
+            sceneType = RenderTypeAccessor.argWeaponry$create("arg_display_preview_scene",
+                    RenderSetup.builder(SCENE_PIPELINE).createRenderSetup());
+            return sceneType;
+        } catch (RuntimeException exception) {
+            sceneFailed = true;
+            Constants.LOG.warn("[ARG] Display editor scene pipeline could not be created ({}); gizmo pipeline is used",
+                    exception.getMessage());
+            return type();
+        }
+    }
+
+    private static int withAlpha(int colour, float opacity) {
+        int source = (colour >>> 24) & 0xFF;
+        int alpha = Math.round(source * Math.max(0.0F, Math.min(1.0F, opacity)));
+        return (alpha << 24) | (colour & 0x00FFFFFF);
     }
 
     private static void arrow(PoseStack.Pose pose, VertexConsumer buffer, int axis, int colour) {

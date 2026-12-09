@@ -32,6 +32,24 @@ class DisplayPreviewGizmoTest {
     }
 
     @Test
+    void aForeshortenedAxisMapsVerticalMouseMovement() {
+        float[] intoCamera = {0.5F, 0.2F};
+        assertTrue(DisplayPreviewGizmo.moveDelta(0.0F, -10.0F, intoCamera) > 0.0F,
+                "mouse up increases the foreshortened axis");
+        assertTrue(DisplayPreviewGizmo.moveDelta(0.0F, 10.0F, intoCamera) < 0.0F);
+    }
+
+    @Test
+    void aForeshortenedTipIsStillHittable() {
+        float[][] axes = {
+                {40.0F, 0.0F},
+                {0.0F, -40.0F},
+                {1.0F, 0.5F}
+        };
+        assertEquals(DisplayPreviewGizmo.Axis.Z, DisplayPreviewGizmo.hit(1.0F, 0.5F, 0.0F, 0.0F, axes));
+    }
+
+    @Test
     void xRingLiesInTheYzPlane() {
         float[][] ring = DisplayPreviewGizmo.ring(0, 8);
         for (float[] p : ring) {
