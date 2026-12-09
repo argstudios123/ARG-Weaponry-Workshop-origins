@@ -11,6 +11,9 @@ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
@@ -20,6 +23,8 @@ import net.minecraft.client.resources.model.cuboid.ItemTransform;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -35,8 +40,10 @@ import org.joml.Vector3f;
  *       {@link AvatarRenderState}, so the mannequin is the actual player model with the player's skin and pose; the held-item /
  *       head-slot render states of that temporary state are replaced by the preview weapon, which is why vanilla's own
  *       {@code ItemInHandLayer} and {@code CustomHeadLayer} place it exactly where the game would;</li>
- *   <li>the ground, item-frame and shelf references are vanilla item/block models (stone, item frame, oak shelf),
- *       placed around the weapon;</li>
+ *   <li>the ground, item-frame and shelf references are vanilla block models submitted through
+ *       {@link BlockModelResolver} (stone, white concrete + {@code minecraft:block/item_frame},
+ *       {@code minecraft:block/oak_shelf}), placed with the same parent matrices
+ *       {@code ItemFrameRenderer} and {@code ShelfRenderer} use;</li>
  * </ul>
  *
  * <p>The pose stack handed in is in GUI pixels with the origin at the top-centre of the preview rectangle; the renderer flips it
@@ -200,20 +207,29 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         submitSubject(poseStack, collector, editor, "ground", DisplayPreviewProjection.itemAnchor("ground"));
     }
 
-    /** Fixed reference: vanilla item-frame model and {@code ItemFrameRenderer} item placement. */
+    /**
+     * Fixed reference: white support block, placed {@code minecraft:block/item_frame} on its
+     * north face, and the item via {@code ItemFrameRenderer}.
+     */
     private void submitFrame(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
-        submitBlock(Items.ITEM_FRAME, ItemDisplayContext.NONE, poseStack, collector,
-                DisplayPreviewVanilla.itemFrameModel());
+        submitBlockState(Blocks.CONCRETE.white().defaultBlockState(), poseStack, collector,
+                DisplayPreviewVanilla.blockOnGrid());
+        submitItemFrameBlock(poseStack, collector, DisplayPreviewVanilla.itemFrameModel());
         submitSubject(poseStack, collector, editor, "fixed", DisplayPreviewVanilla.itemFrameItem());
     }
 
-    /** Shelf reference: vanilla oak shelf block and {@code ShelfRenderer} centre-slot item placement. */
+    /**
+     * Shelf reference: placed {@code minecraft:block/oak_shelf} sitting on the grid, with the
+     * item in all three {@code ShelfRenderer} slots. The gizmo uses the centre slot.
+     */
     private void submitShelf(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
-        submitBlock(Items.OAK_SHELF, ItemDisplayContext.NONE, poseStack, collector,
+        submitBlockState(Blocks.OAK_SHELF.defaultBlockState(), poseStack, collector,
                 DisplayPreviewVanilla.shelfBlock());
         float[] box = editor.geometryBounds();
-        submitSubject(poseStack, collector, editor, "on_shelf",
-                DisplayPreviewVanilla.shelfItem(box[1], box[4]));
+        for (int slot = 0; slot < 3; slot++) {
+            submitSubject(poseStack, collector, editor, "on_shelf",
+                    DisplayPreviewVanilla.shelfItem(slot, box[1], box[4]));
+        }
     }
 
     // --- the real player mannequin ---
@@ -412,6 +428,37 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         poseStack.pushPose();
         poseStack.mulPose(placement);
         submitItem(new ItemStack(item), context, poseStack, collector);
+        poseStack.popPose();
+    }
+
+    /**
+     * Submits a placed block model through {@link BlockModelResolver}, using the block atlas
+     * ({@code Sheets.cutoutBlockItemSheet}) so the reference looks like in-game.
+     */
+    private static void submitBlockState(BlockState state, PoseStack poseStack, SubmitNodeCollector collector,
+                                         Matrix4f placement) {
+        Minecraft minecraft = Minecraft.getInstance();
+        BlockModelResolver resolver = new BlockModelResolver(minecraft.getModelManager());
+        BlockModelRenderState renderState = new BlockModelRenderState();
+        resolver.update(renderState, state, BlockDisplayContext.create());
+        poseStack.pushPose();
+        poseStack.mulPose(placement);
+        renderState.submit(poseStack, collector, LIGHT, OverlayTexture.NO_OVERLAY, 0);
+        poseStack.popPose();
+    }
+
+    /**
+     * Submits {@code minecraft:block/item_frame} the way {@code ItemFrameRenderer} does:
+     * {@link BlockModelResolver#updateForItemFrame} then {@code submitWithZOffset}.
+     */
+    private static void submitItemFrameBlock(PoseStack poseStack, SubmitNodeCollector collector, Matrix4f placement) {
+        Minecraft minecraft = Minecraft.getInstance();
+        BlockModelResolver resolver = new BlockModelResolver(minecraft.getModelManager());
+        BlockModelRenderState renderState = new BlockModelRenderState();
+        resolver.updateForItemFrame(renderState, false, false);
+        poseStack.pushPose();
+        poseStack.mulPose(placement);
+        renderState.submitWithZOffset(poseStack, collector, LIGHT, OverlayTexture.NO_OVERLAY, 0);
         poseStack.popPose();
     }
 
