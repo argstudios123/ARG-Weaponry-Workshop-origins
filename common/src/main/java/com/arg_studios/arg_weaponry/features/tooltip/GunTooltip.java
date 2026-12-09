@@ -21,32 +21,30 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Authored as a top-level array, one object per line:</p>
  * <pre>
  * "tooltip": [
- *   { "default_color_for_all_entries": "A070FF" },              // optional, not a line
- *   { "damage": true, "color": "#A070FF", "formatting": ["none"] },
- *   { "show_ammo_capacity": true },
- *   { "description": true, "hold_shift_for_description": true, "text": "arg_pack:ak74m.tooltip.desc" }
+ *   { "default_color_for_all_entries": "A070FF", "max_characters_per_line": 40 },
+ *   { "damage": true, "color": "#A070FF", "icon": "arg_weaponry:textures/gui/tooltip/damage.png",
+ *     "show_bar": true, "bar_max": 20, "spacer_after": true },
+ *   { "description": true, "text": "arg_pack:ak74m.tooltip.desc", "hold_shift_for_description": true },
+ *   { "spacer": true }
  * ]
  * </pre>
  *
  * <p>The key that is {@code true} decides an entry's type - {@code damage} (also accepted as {@code show_damage}),
  * {@code show_ammo_capacity}, {@code show_max_range}, {@code show_which_ammo_it_uses},
- * {@code show_supported_attachments}, {@code show_supported_attachment_tag_groups} and {@code description}. An entry whose
- * key is {@code false}, and an entry with no recognised key, shows nothing. Every value a line displays is read from the
- * weapon's existing data; only a description carries content of its own, as a translation key.</p>
+ * {@code show_supported_attachments}, {@code show_supported_attachment_tag_groups}, {@code description} and the plain
+ * {@code spacer}. An entry whose key is {@code false}, and an entry with no recognised key, shows nothing.</p>
  *
- * <p>An entry may also carry a {@code color} ({@code "#RRGGBB"}, {@code "RRGGBB"} or a vanilla colour name) and a
- * {@code formatting} array ({@code none}, {@code bold}, {@code italic}, {@code bold_italic} - {@code bolt_itatic} is
- * accepted) - both optional. A missing colour inherits the block's default colour and then falls back to gray; an
- * unreadable colour is gray and reported once.</p>
+ * <p>Every entry may also carry a {@code color} and {@code label_color} ({@code "#RRGGBB"}, {@code "RRGGBB"} or a vanilla
+ * colour name), a {@code formatting} array, an {@code icon} texture, a {@code show_bar} with its {@code bar_max} and
+ * {@code bar_color}, and a {@code spacer_after}. The settings entry carries the defaults: {@code default_color_for_all_entries},
+ * {@code default_label_color_for_all_entries} and {@code max_characters_per_line}.</p>
  *
- * <p>The older object form ({@code "tooltip": { "show_damage": true, ... }}) is still read as a fallback, in the order
- * that schema documented.</p>
- *
- * @param defaultRgb the colour entries without their own {@code color} inherit, or {@code null} when none is declared
+ * @param defaultRgb      the colour entries without their own {@code color} inherit, or {@code null} for gray
  * @param defaultLabelRgb the colour labels inherit when they declare no {@code label_color}, or {@code null} for white
- * @param entries    the entries, in authored order; the settings entry is not one of them
+ * @param defaultMaxChars the wrap width descriptions inherit, or {@code null} for the builder's default
+ * @param entries         the entries, in authored order; the settings entry is not one of them
  */
-public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry> entries) {
+public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, Integer defaultMaxChars, List<Entry> entries) {
 
     /** The top-level property of a weapon document this class reads. */
     public static final String PROPERTY = "tooltip";
@@ -56,6 +54,9 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
 
     /** The settings entry that sets the label colour of every entry without its own {@code label_color}. */
     public static final String DEFAULT_LABEL_COLOR = "default_label_color_for_all_entries";
+
+    /** The wrap width of a description, in the settings entry and in a description entry. */
+    public static final String MAX_CHARS = "max_characters_per_line";
 
     /** The damage line key. */
     public static final String DAMAGE = "damage";
@@ -81,6 +82,9 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
     /** The description line key. */
     public static final String DESCRIPTION = "description";
 
+    /** A blank line. */
+    public static final String SPACER = "spacer";
+
     /** The translation key of a description line. */
     public static final String TEXT = "text";
 
@@ -95,6 +99,21 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
 
     /** The formatting list of one entry. */
     public static final String FORMATTING = "formatting";
+
+    /** The icon texture of one entry. */
+    public static final String ICON = "icon";
+
+    /** Whether one entry draws a bar after its value. */
+    public static final String SHOW_BAR = "show_bar";
+
+    /** The value a full bar represents. */
+    public static final String BAR_MAX = "bar_max";
+
+    /** The colour of a bar's filled segments. */
+    public static final String BAR_COLOR = "bar_color";
+
+    /** Whether a blank line follows the entry. */
+    public static final String SPACER_AFTER = "spacer_after";
 
     /** The colour an unreadable {@code color} falls back to. */
     public static final int GRAY = 0xAAAAAA;
@@ -129,7 +148,9 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
         /** The attachment tag groups it supports. */
         SUPPORTED_TAG_GROUPS,
         /** A description line. */
-        DESCRIPTION
+        DESCRIPTION,
+        /** A blank line. */
+        SPACER
     }
 
     /** How one entry is drawn. */
@@ -147,15 +168,22 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
     /**
      * One line: what it shows, and how.
      *
-     * @param type       what the line shows
-     * @param text       the translation key of a description, {@code null} for every other type
-     * @param holdShift  whether a description is only shown while Shift is held
-     * @param rgb        the colour, or {@code null} to inherit the block's default (and then gray)
-     * @param labelRgb   the label's colour, or {@code null} to inherit the block's default (and then white)
-     * @param formatting how the line is drawn
+     * @param type        what the line shows
+     * @param text        the translation key of a description, {@code null} for every other type
+     * @param holdShift   whether a description is only shown while Shift is held
+     * @param rgb         the value colour, or {@code null} to inherit the block's default (and then gray)
+     * @param labelRgb    the label colour, or {@code null} to inherit the block's default (and then white)
+     * @param formatting  how the line is drawn
+     * @param icon        the icon texture, or {@code null}
+     * @param showBar     whether a bar follows the value
+     * @param barMax      what a full bar represents, or {@code null} when not declared
+     * @param barColor    the colour of the filled segments, or {@code null} to use the value colour
+     * @param spacerAfter whether a blank line follows the entry
+     * @param maxChars    the wrap width of a description, or {@code null} to inherit the default
      */
     public record Entry(Type type, String text, boolean holdShift, Integer rgb, Integer labelRgb,
-                        Formatting formatting) {
+                        Formatting formatting, String icon, boolean showBar, Double barMax, Integer barColor,
+                        boolean spacerAfter, Integer maxChars) {
 
         public Entry {
             formatting = formatting == null ? Formatting.NONE : formatting;
@@ -220,28 +248,33 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
         List<Entry> entries = new ArrayList<>();
         Integer defaultRgb = null;
         Integer defaultLabelRgb = null;
+        Integer defaultMaxChars = null;
         for (JsonElement element : array) {
             if (!element.isJsonObject()) {
                 continue;
             }
             JsonObject entry = element.getAsJsonObject();
-            // One settings entry may set both defaults, so both keys are read before it is skipped as a line.
-            boolean settings = false;
-            if (entry.has(DEFAULT_COLOR)) {
-                Integer parsed = color(text(entry, DEFAULT_COLOR));
-                if (parsed != null) {
-                    defaultRgb = parsed;
-                    settings = true;
+            // A settings entry is the one that declares no line type: only then are its defaults read, so a description
+            // may carry its own 'max_characters_per_line' without turning into a settings entry.
+            if (!hasType(entry)) {
+                if (entry.has(DEFAULT_COLOR)) {
+                    Integer parsed = color(text(entry, DEFAULT_COLOR));
+                    if (parsed != null) {
+                        defaultRgb = parsed;
+                    }
                 }
-            }
-            if (entry.has(DEFAULT_LABEL_COLOR)) {
-                Integer parsed = color(text(entry, DEFAULT_LABEL_COLOR));
-                if (parsed != null) {
-                    defaultLabelRgb = parsed;
-                    settings = true;
+                if (entry.has(DEFAULT_LABEL_COLOR)) {
+                    Integer parsed = color(text(entry, DEFAULT_LABEL_COLOR));
+                    if (parsed != null) {
+                        defaultLabelRgb = parsed;
+                    }
                 }
-            }
-            if (settings) {
+                if (entry.has(MAX_CHARS)) {
+                    Integer parsed = positive(entry.get(MAX_CHARS));
+                    if (parsed != null) {
+                        defaultMaxChars = parsed;
+                    }
+                }
                 continue;
             }
             Entry line = entry(entry);
@@ -249,7 +282,7 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
                 entries.add(line);
             }
         }
-        return new GunTooltip(defaultRgb, defaultLabelRgb, entries);
+        return new GunTooltip(defaultRgb, defaultLabelRgb, defaultMaxChars, entries);
     }
 
     /**
@@ -262,29 +295,47 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
         Integer rgb = color(text(object, COLOR));
         Integer labelRgb = color(text(object, LABEL_COLOR));
         Formatting formatting = formatting(object.get(FORMATTING));
+        if (flag(object, SPACER)) {
+            return line(Type.SPACER, object, rgb, labelRgb, formatting);
+        }
         if (flag(object, DAMAGE) || flag(object, SHOW_DAMAGE)) {
-            return new Entry(Type.DAMAGE, null, false, rgb, labelRgb, formatting);
+            return line(Type.DAMAGE, object, rgb, labelRgb, formatting);
         }
         if (flag(object, SHOW_AMMO_CAPACITY)) {
-            return new Entry(Type.AMMO_CAPACITY, null, false, rgb, labelRgb, formatting);
+            return line(Type.AMMO_CAPACITY, object, rgb, labelRgb, formatting);
         }
         if (flag(object, SHOW_MAX_RANGE)) {
-            return new Entry(Type.MAX_RANGE, null, false, rgb, labelRgb, formatting);
+            return line(Type.MAX_RANGE, object, rgb, labelRgb, formatting);
         }
         if (flag(object, SHOW_WHICH_AMMO_IT_USES)) {
-            return new Entry(Type.AMMO_USES, null, false, rgb, labelRgb, formatting);
+            return line(Type.AMMO_USES, object, rgb, labelRgb, formatting);
         }
         if (flag(object, SHOW_SUPPORTED_ATTACHMENTS)) {
-            return new Entry(Type.SUPPORTED_ATTACHMENTS, null, false, rgb, labelRgb, formatting);
+            return line(Type.SUPPORTED_ATTACHMENTS, object, rgb, labelRgb, formatting);
         }
         if (flag(object, SHOW_SUPPORTED_ATTACHMENT_TAG_GROUPS)) {
-            return new Entry(Type.SUPPORTED_TAG_GROUPS, null, false, rgb, labelRgb, formatting);
+            return line(Type.SUPPORTED_TAG_GROUPS, object, rgb, labelRgb, formatting);
         }
         if (flag(object, DESCRIPTION)) {
-            return new Entry(Type.DESCRIPTION, text(object, TEXT), flag(object, HOLD_SHIFT_FOR_DESCRIPTION), rgb,
-                    labelRgb, formatting);
+            return line(Type.DESCRIPTION, object, rgb, labelRgb, formatting);
         }
         return null;
+    }
+
+    /**
+     * @param type       the line's type
+     * @param object     the authored entry
+     * @param rgb        the value colour
+     * @param labelRgb   the label colour
+     * @param formatting the formatting
+     * @return the entry with every optional decoration read
+     */
+    private static Entry line(Type type, JsonObject object, Integer rgb, Integer labelRgb, Formatting formatting) {
+        boolean description = type == Type.DESCRIPTION;
+        return new Entry(type, description ? text(object, TEXT) : null,
+                description && flag(object, HOLD_SHIFT_FOR_DESCRIPTION), rgb, labelRgb, formatting,
+                text(object, ICON), flag(object, SHOW_BAR), decimal(object.get(BAR_MAX)), color(text(object, BAR_COLOR)),
+                flag(object, SPACER_AFTER), positive(object.get(MAX_CHARS)));
     }
 
     /**
@@ -296,28 +347,48 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
     private static GunTooltip legacy(JsonObject object) {
         List<Entry> entries = new ArrayList<>();
         if (flag(object, SHOW_DAMAGE)) {
-            entries.add(new Entry(Type.DAMAGE, null, false, null, null, Formatting.NONE));
+            entries.add(plain(Type.DAMAGE));
         }
         if (flag(object, SHOW_AMMO_CAPACITY)) {
-            entries.add(new Entry(Type.AMMO_CAPACITY, null, false, null, null, Formatting.NONE));
+            entries.add(plain(Type.AMMO_CAPACITY));
         }
         if (flag(object, SHOW_MAX_RANGE)) {
-            entries.add(new Entry(Type.MAX_RANGE, null, false, null, null, Formatting.NONE));
+            entries.add(plain(Type.MAX_RANGE));
         }
         if (flag(object, SHOW_WHICH_AMMO_IT_USES)) {
-            entries.add(new Entry(Type.AMMO_USES, null, false, null, null, Formatting.NONE));
+            entries.add(plain(Type.AMMO_USES));
         }
         if (flag(object, SHOW_SUPPORTED_ATTACHMENTS)) {
-            entries.add(new Entry(Type.SUPPORTED_ATTACHMENTS, null, false, null, null, Formatting.NONE));
+            entries.add(plain(Type.SUPPORTED_ATTACHMENTS));
         }
         if (flag(object, SHOW_SUPPORTED_ATTACHMENT_TAG_GROUPS)) {
-            entries.add(new Entry(Type.SUPPORTED_TAG_GROUPS, null, false, null, null, Formatting.NONE));
+            entries.add(plain(Type.SUPPORTED_TAG_GROUPS));
         }
         String description = text(object, DESCRIPTION);
         if (description != null && !description.isBlank()) {
-            entries.add(new Entry(Type.DESCRIPTION, description, false, null, null, Formatting.NONE));
+            entries.add(new Entry(Type.DESCRIPTION, description, false, null, null, Formatting.NONE, null, false, null,
+                    null, false, null));
         }
-        return new GunTooltip(null, null, entries);
+        return new GunTooltip(null, null, null, entries);
+    }
+
+    /**
+     * @param type a line type
+     * @return that line with no decoration at all
+     */
+    private static Entry plain(Type type) {
+        return new Entry(type, null, false, null, null, Formatting.NONE, null, false, null, null, false, null);
+    }
+
+    /**
+     * @param object an entry
+     * @return whether the entry declares a line type at all
+     */
+    private static boolean hasType(JsonObject object) {
+        return flag(object, SPACER) || flag(object, DAMAGE) || flag(object, SHOW_DAMAGE)
+                || flag(object, SHOW_AMMO_CAPACITY) || flag(object, SHOW_MAX_RANGE)
+                || flag(object, SHOW_WHICH_AMMO_IT_USES) || flag(object, SHOW_SUPPORTED_ATTACHMENTS)
+                || flag(object, SHOW_SUPPORTED_ATTACHMENT_TAG_GROUPS) || flag(object, DESCRIPTION);
     }
 
     /**
@@ -333,6 +404,28 @@ public record GunTooltip(Integer defaultRgb, Integer defaultLabelRgb, List<Entry
     private static String text(JsonObject object, String key) {
         JsonElement element = object.get(key);
         return JsonValues.isString(element) ? element.getAsString().trim() : null;
+    }
+
+    /**
+     * @param element an authored number, may be {@code null}
+     * @return its value, or {@code null} when it is not a usable number
+     */
+    private static Double decimal(JsonElement element) {
+        Double value = JsonValues.asDouble(element);
+        return value == null || !Double.isFinite(value) || value <= 0.0 ? null : value;
+    }
+
+    /**
+     * @param element an authored number, may be {@code null}
+     * @return it as a positive whole number, or {@code null} when it is not one
+     */
+    private static Integer positive(JsonElement element) {
+        Double value = decimal(element);
+        if (value == null) {
+            return null;
+        }
+        int whole = (int) Math.floor(value);
+        return whole < 1 ? null : whole;
     }
 
     /**

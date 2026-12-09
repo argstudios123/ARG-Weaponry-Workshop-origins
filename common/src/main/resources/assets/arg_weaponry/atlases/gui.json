@@ -1,0 +1,9 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:directory",
+      "prefix": "gui/tooltip/",
+      "source": "gui/tooltip"
+    }
+  ]
+}

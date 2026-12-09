@@ -36,6 +36,9 @@
     //now the rest of the entries
     {
       "show_damage" : true,
+      "icon" : "arg_weaponry:textures/gui/tooltip/damage.png",
+      "show_bar" : true,
+      "bar_max" : 20,
       "color" : "#A070FF",
       "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
       // Bold , bolt_itatic , italic , none
@@ -48,24 +51,38 @@
     },
     {
       "show_ammo_capacity" : true,
+      "icon" : "arg_weaponry:textures/gui/tooltip/ammo.png",
+      "show_bar" : true,
+      "bar_max" : 100,
       "color" : "#A070FF", // this is also optional
       "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
       // Bold , bolt_itatic , italic , none
     },
     {
+      "show_max_range" : true,
+      "icon" : "arg_weaponry:textures/gui/tooltip/range.png",
+      "show_bar" : true,
+      "bar_max" : 300
+    },
+    {
       "show_which_ammo_it_uses" : true,
+      "icon" : "arg_weaponry:textures/gui/tooltip/uses.png",
+      "spacer_after" : true, // blank line after the ammo list
       "color" : "#A070FF", // this is also optional
       "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
       // Bold , bolt_itatic , italic , none
     },
     {
       "show_supported_attachments" : true, //completely optional
+      "icon" : "arg_weaponry:textures/gui/tooltip/attachments.png",
+      "spacer_after" : true, // blank line after the attachment list
       "color" : "#A070FF", // this is also optional
       "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
       // Bold , bolt_itatic , italic , none
     },
     {
       "show_supported_attachment_tag_groups" : true, //completely optional
+      "icon" : "arg_weaponry:textures/gui/tooltip/attachments.png",
       "color" : "#A070FF", // this is also optional
       "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
       // Bold , bolt_itatic , italic , none

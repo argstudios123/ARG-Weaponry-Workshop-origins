@@ -264,9 +264,9 @@ class GunTooltipTest {
         assertEquals(GunTooltipBuilder.HOLD_SHIFT_KEY, held.get(0).labelKey());
 
         List<PlannedLine> expanded = GunTooltipBuilder.plan(GunTooltip.of(listOnly), listOnly, true, ALL_TRANSLATED);
-        assertEquals(1, expanded.size());
+        assertEquals(5, expanded.size(), "Shift expands it into a header and one line per entry");
         assertEquals(GunTooltipBuilder.SUPPORTED_ATTACHMENTS_KEY, expanded.get(0).labelKey());
-        assertEquals("a_one, b_two, c_three, d_four", expanded.get(0).value());
+        assertEquals(GunTooltipBuilder.LIST_ITEM_PREFIX + "d_four", expanded.get(4).labelLiteral());
 
         WeaponDefinition both = weapon("""
                 {
@@ -306,14 +306,143 @@ class GunTooltipTest {
         GunTooltip tooltip = GunTooltip.parse(document);
 
         assertNotNull(tooltip, "the shipped block is an array and is read");
-        assertEquals(List.of(Type.DAMAGE, Type.AMMO_CAPACITY, Type.AMMO_USES, Type.SUPPORTED_ATTACHMENTS,
-                Type.SUPPORTED_TAG_GROUPS, Type.DESCRIPTION), tooltip.entries().stream().map(Entry::type).toList(),
-                "the array order the pack authored is kept");
+        assertEquals(List.of(Type.DAMAGE, Type.AMMO_CAPACITY, Type.MAX_RANGE, Type.AMMO_USES,
+                Type.SUPPORTED_ATTACHMENTS, Type.SUPPORTED_TAG_GROUPS, Type.DESCRIPTION),
+                tooltip.entries().stream().map(Entry::type).toList(), "the array order the pack authored is kept");
         assertEquals(0xA070FF, tooltip.entries().get(0).rgb(), "the authored '#A070FF' is read");
         assertEquals(Formatting.NONE, tooltip.entries().get(0).formatting());
-        Entry description = tooltip.entries().get(5);
+        assertEquals("arg_weaponry:textures/gui/tooltip/damage.png", tooltip.entries().get(0).icon());
+        assertTrue(tooltip.entries().get(0).showBar(), "the shipped damage line draws a bar");
+        assertEquals(20.0, tooltip.entries().get(0).barMax());
+        Entry description = tooltip.entries().get(6);
         assertEquals("arg_pack:ak74m.tooltip.desc", description.text());
         assertTrue(description.holdShift(), "the shipped description is held behind Shift");
+    }
+
+    @Test
+    void theIconAndBarKeysAreRead() {
+        GunTooltip tooltip = GunTooltip.parse(object("""
+                {
+                  "tooltip": [
+                    { "damage": true, "icon": "arg_weaponry:textures/gui/tooltip/damage.png",
+                      "show_bar": true, "bar_max": 20, "bar_color": "#FF0000" }
+                  ]
+                }
+                """));
+
+        assertNotNull(tooltip);
+        Entry entry = tooltip.entries().get(0);
+        assertEquals("arg_weaponry:textures/gui/tooltip/damage.png", entry.icon());
+        assertTrue(entry.showBar());
+        assertEquals(20.0, entry.barMax());
+        assertEquals(0xFF0000, entry.barColor());
+    }
+
+    @Test
+    void theBarFillsProportionallyAndClamps() {
+        WeaponDefinition half = weapon("""
+                {"tooltip": [{"damage": true, "show_bar": true, "bar_max": 16}]}
+                """);
+        assertEquals(5, GunTooltipBuilder.plan(GunTooltip.of(half), half, false, ALL_TRANSLATED).get(0).barFilled(),
+                "8 of 16 is half of the ten segments");
+
+        WeaponDefinition over = weapon("""
+                {"tooltip": [{"damage": true, "show_bar": true, "bar_max": 1}]}
+                """);
+        assertEquals(GunTooltipBuilder.BAR_SEGMENTS,
+                GunTooltipBuilder.plan(GunTooltip.of(over), over, false, ALL_TRANSLATED).get(0).barFilled(),
+                "a value above the maximum stops at a full bar");
+
+        WeaponDefinition none = weapon("""
+                {"tooltip": [{"damage": true, "show_bar": true, "bar_max": 1000}]}
+                """);
+        assertEquals(0, GunTooltipBuilder.plan(GunTooltip.of(none), none, false, ALL_TRANSLATED).get(0).barFilled(),
+                "a tiny value fills nothing but still draws the bar");
+
+        WeaponDefinition noBar = weapon("""
+                {"tooltip": [{"damage": true}]}
+                """);
+        assertEquals(-1, GunTooltipBuilder.plan(GunTooltip.of(noBar), noBar, false, ALL_TRANSLATED).get(0).barFilled(),
+                "no bar when none is asked for");
+    }
+
+    @Test
+    void spacerEntriesAndSpacerAfterAddBlankLines() {
+        WeaponDefinition definition = weapon("""
+                {
+                  "tooltip": [
+                    { "damage": true, "spacer_after": true },
+                    { "spacer": true },
+                    { "show_ammo_capacity": true }
+                  ]
+                }
+                """);
+
+        List<PlannedLine> lines = GunTooltipBuilder.plan(GunTooltip.of(definition), definition, false,
+                ALL_TRANSLATED);
+
+        assertEquals(4, lines.size());
+        assertFalse(lines.get(0).spacer());
+        assertTrue(lines.get(1).spacer(), "'spacer_after' adds a blank line after the entry");
+        assertTrue(lines.get(2).spacer(), "and a 'spacer' entry is a blank line of its own");
+        assertFalse(lines.get(3).spacer());
+    }
+
+    @Test
+    void attachmentListsBecomeAHeaderAndOneLinePerItem() {
+        WeaponDefinition definition = weapon("""
+                {
+                  "supported_attachments": ["a_one", "b_two"],
+                  "supported_attachment_tag_groups": ["arg_group_one"],
+                  "tooltip": [
+                    { "show_supported_attachments": true },
+                    { "show_supported_attachment_tag_groups": true }
+                  ]
+                }
+                """);
+
+        List<PlannedLine> lines = GunTooltipBuilder.plan(GunTooltip.of(definition), definition, false,
+                ALL_TRANSLATED);
+
+        assertEquals(5, lines.size(), "two headers and one line per entry");
+        assertEquals(GunTooltipBuilder.SUPPORTED_ATTACHMENTS_KEY, lines.get(0).labelKey());
+        assertEquals(GunTooltipBuilder.LIST_ITEM_PREFIX + "a_one", lines.get(1).labelLiteral(),
+                "an attachment no definition claims falls back to its id");
+        assertEquals(GunTooltipBuilder.LIST_ITEM_PREFIX + "b_two", lines.get(2).labelLiteral());
+        assertEquals(GunTooltipBuilder.SUPPORTED_GROUPS_KEY, lines.get(3).labelKey());
+        assertEquals(GunTooltipBuilder.LIST_ITEM_PREFIX + "arg_group_one", lines.get(4).labelLiteral());
+    }
+
+    @Test
+    void aDescriptionIsWrappedAtWordBoundaries() {
+        assertEquals(List.of("one two", "three"), GunTooltipBuilder.wrap("one two three", 7));
+        assertEquals(List.of("a", "b"), GunTooltipBuilder.wrap("a\nb", 40), "a forced break is kept");
+        assertEquals(List.of("abcd", "efgh", "ij"), GunTooltipBuilder.wrap("abcdefghij", 4),
+                "a word longer than the line is broken instead of overflowing");
+        assertTrue(GunTooltipBuilder.wrap(null, 40).isEmpty());
+    }
+
+    @Test
+    void theWrapWidthComesFromTheEntryThenTheSettingsThenTheDefault() {
+        WeaponDefinition byDefault = weapon("""
+                {"tooltip": [{"description": true, "text": "arg_pack:test.desc"}]}
+                """);
+        assertEquals(GunTooltipBuilder.DEFAULT_MAX_CHARS,
+                GunTooltipBuilder.plan(GunTooltip.of(byDefault), byDefault, false, ALL_TRANSLATED).get(0).maxChars());
+
+        WeaponDefinition fromSettings = weapon("""
+                {"tooltip": [{"max_characters_per_line": 24},
+                             {"description": true, "text": "arg_pack:test.desc"}]}
+                """);
+        assertEquals(24, GunTooltipBuilder.plan(GunTooltip.of(fromSettings), fromSettings, false, ALL_TRANSLATED)
+                .get(0).maxChars(), "the settings entry sets the default width");
+
+        WeaponDefinition fromEntry = weapon("""
+                {"tooltip": [{"max_characters_per_line": 24},
+                             {"description": true, "text": "arg_pack:test.desc", "max_characters_per_line": 12}]}
+                """);
+        assertEquals(12, GunTooltipBuilder.plan(GunTooltip.of(fromEntry), fromEntry, false, ALL_TRANSLATED)
+                .get(0).maxChars(), "the entry's own width wins");
     }
 
     /**
