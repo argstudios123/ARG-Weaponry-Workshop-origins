@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Hides the gameplay HUD while the attachment screen or the display editor is open.
+ * Hides the gameplay HUD while the attachment screen, the display editor or the recoil previewer is open.
  *
  * <p>{@code Hud#extractRenderState} is the single place vanilla submits the whole overlay, and the weapon HUD is appended at
  * its tail by {@code HudWeaponHudMixin}. Cancelling the call here therefore removes both the vanilla elements and this mod's
@@ -30,10 +30,15 @@ public abstract class HudAttachmentScreenMixin {
     private void argWeaponry$hideHudForAttachmentScreen(GuiGraphicsExtractor graphics, DeltaTracker delta,
                                                          CallbackInfo callback) {
         Minecraft minecraft = Minecraft.getInstance();
+        boolean inWorld = minecraft != null && minecraft.level != null;
         if (AttachmentScreenGuard.hidesOverlay(minecraft)
                 || com.arg_studios.arg_weaponry.client.display.editor.DisplayEditorHudRule.shouldHide(
                         com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor.instance().isActive(),
-                        minecraft != null && minecraft.level != null)) {
+                        inWorld)
+                || com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreviewHudRule.shouldHide(
+                        minecraft != null && minecraft.gui != null
+                                && minecraft.gui.screen() instanceof com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreviewScreen,
+                        inWorld)) {
             callback.cancel();
         }
     }
