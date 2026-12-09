@@ -73,7 +73,9 @@ public final class WeaponDefinitionParser {
             "supported_attachments", "supported_attachment_tag_groups",
             "default_attachments", "default_attachment_tag_groups",
             // [GripPose hook] The support-hand override list, read from the retained document by the grip subsystem.
-            "grip_pose_overrides");
+            "grip_pose_overrides",
+            // [Tooltip hook] The optional data-driven tooltip block, read from the retained document by the tooltip feature.
+            "tooltip");
 
     private static final Set<String> AIMING_KEYS = Set.of("enabled", "no_aiming_on_inspect", "no_aiming_on_reload",
             "aiming_zoom", "aimimg_zoom", "aiming_zoom_type", "aiming_animation_type", "aiming_speed",

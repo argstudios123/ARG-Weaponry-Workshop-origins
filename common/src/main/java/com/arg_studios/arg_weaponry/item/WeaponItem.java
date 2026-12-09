@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.item;
 
+import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.AmmoCapacity;
 import com.arg_studios.arg_weaponry.weapon.AmmunitionPolicy;
@@ -7,9 +8,15 @@ import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.state.FireMode;
 import com.arg_studios.arg_weaponry.weapon.state.WeaponComponents;
 import com.arg_studios.arg_weaponry.weapon.state.WeaponState;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Item.TooltipContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
+
+import java.util.function.Consumer;
 
 /**
  * The Minecraft item that represents one weapon definition.
@@ -85,6 +92,39 @@ public class WeaponItem extends Item {
     @Override
     public Component getName(ItemStack itemStack) {
         return ItemNames.of(getDescriptionId(), definition == null ? null : definition.name());
+    }
+
+    /**
+     * Adds the data-driven tooltip lines of this weapon, when its definition declares a {@code tooltip} block.
+     *
+     * <p>The lines themselves come from {@link GunTooltipBuilder}: the block decides which of them appear, and every value
+     * is read from the definition. A weapon that declares no block adds nothing here, so its tooltip stays exactly the
+     * vanilla one. Shift expands the long attachment lists, which is why the state of that key is read here, on the client,
+     * where a tooltip is actually drawn.</p>
+     *
+     * @param stack   the stack being hovered
+     * @param context the tooltip context
+     * @param display the player's tooltip display settings
+     * @param tooltip where the lines are added
+     * @param flag    the tooltip flags
+     */
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+                                Consumer<Component> tooltip, TooltipFlag flag) {
+        if (definition == null || tooltip == null || (display != null && display.hideTooltip())) {
+            return;
+        }
+        for (Component line : GunTooltipBuilder.build(definition, shiftDown())) {
+            tooltip.accept(line);
+        }
+    }
+
+    /**
+     * @return whether the player is holding either Shift key; the long attachment lists are only expanded then
+     */
+    private static boolean shiftDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
     }
 
     // --- weapon state ---
