@@ -439,7 +439,10 @@ public final class FirstPersonWeaponPass {
             // The muzzle flash of this hand, if a shot was accepted a few milliseconds ago: it is resolved here because
             // this is where the hand is known, so the renderer never has to inspect the player.
             WeaponRenderer.submitFirstPerson(weaponItem, poseStack, collector, lightCoords, pose, armRig, placement,
-                    MuzzleFlash.activeFor(hand, weaponItem), AttachmentStorage.tree(stack), scopeAimProgress);
+                    MuzzleFlash.activeFor(hand, weaponItem), AttachmentStorage.tree(stack), scopeAimProgress,
+                    // The exact stack is drawn here, so the ammunition count a visibility rule sees is this stack's own -
+                    // the same value the idle and firing animation conditions are selected with.
+                    weaponItem.animationAmmoCount(stack));
         } finally {
             poseStack.popPose();
         }

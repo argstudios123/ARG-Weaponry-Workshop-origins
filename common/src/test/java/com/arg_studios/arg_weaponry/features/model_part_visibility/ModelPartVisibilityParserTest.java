@@ -13,6 +13,8 @@ import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 /**
  * The {@code model_part_visibility} schema: the documented shape, the "no condition" case and the failure policy.
  *
@@ -46,9 +48,8 @@ class ModelPartVisibilityParserTest {
         ModelPartVisibilityFeature.ModelPartRule rule = feature.rules().get(0);
         assertEquals("scope_overlay", rule.partName());
         assertFalse(rule.visible(), "the creator asked for the bone to be hidden");
-        assertEquals(1, rule.conditions().size());
-        assertEquals(Boolean.FALSE, rule.conditions().get(
-                ModelPartVisibilityFeature.ModelPartRule.IS_ATTACHED_TO_THE_WEAPON));
+        assertEquals(Boolean.FALSE, rule.when().attachedToWeapon());
+        assertFalse(rule.when().hasAmmoCondition(), "no ammunition condition is declared");
         assertEquals(0, report.count(Severity.WARNING), report.diagnostics().toString());
         assertEquals(0, report.count(Severity.ERROR));
     }
@@ -164,6 +165,78 @@ class ModelPartVisibilityParserTest {
     }
 
     @Test
+    void theNewObservationKeysAreReadFromOneRule() {
+        ValidationReport report = new ValidationReport();
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parse(object("""
+                {
+                  "model_parts": [
+                    {
+                      "part_name": "sights",
+                      "visible": false,
+                      "when": {
+                        "supports_attachment_tag_groups": "arg_scope_default",
+                        "does_not_support_attachment": "arg_pack:dmr_default_scope",
+                        "ammo_count": "ammoCount > 0"
+                      }
+                    }
+                  ]
+                }
+                """), CONTEXT, report);
+
+        assertNotNull(feature);
+        ModelPartConditions when = feature.rules().get(0).when();
+        assertEquals(Set.of("arg_scope_default"), when.supportedGroups());
+        assertEquals(Set.of("arg_pack:dmr_default_scope"), when.unsupportedAttachments());
+        assertTrue(when.hasAmmoCondition());
+        assertEquals(">", when.ammoCount().operator());
+        assertEquals(0, when.ammoCount().value());
+        assertEquals(0, report.count(Severity.WARNING), report.diagnostics().toString());
+    }
+
+    @Test
+    void aBareStringAndAnArrayAreBothAcceptedForEveryListKey() {
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parse(object("""
+                {
+                  "model_parts": [
+                    {"part_name": "sights", "visible": false,
+                     "when": {"supports_attachment_tag_groups": "arg_scope_default"}},
+                    {"part_name": "sights", "visible": false,
+                     "when": {"supports_attachment_tag_groups": ["arg_scope_default", "arg_sights_default"]}},
+                    {"part_name": "sights", "visible": false,
+                     "when": {"supports_attachment": "arg_pack:dmr_default_scope"}},
+                    {"part_name": "sights", "visible": false,
+                     "when": {"supports_attachment": ["arg_pack:dmr_default_scope", "arg_pack:reflex_sight"]}}
+                  ]
+                }
+                """), CONTEXT, new ValidationReport());
+
+        assertNotNull(feature);
+        assertEquals(Set.of("arg_scope_default"), feature.rules().get(0).when().supportedGroups());
+        assertEquals(Set.of("arg_scope_default", "arg_sights_default"),
+                feature.rules().get(1).when().supportedGroups());
+        assertEquals(Set.of("arg_pack:dmr_default_scope"), feature.rules().get(2).when().supportedAttachments());
+        assertEquals(Set.of("arg_pack:dmr_default_scope", "arg_pack:reflex_sight"),
+                feature.rules().get(3).when().supportedAttachments());
+    }
+
+    @Test
+    void theDoesNotSupportsSpellingIsAcceptedAsAnAlias() {
+        ValidationReport report = new ValidationReport();
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parse(object("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"does_not_supports_attachment_tag_groups": "arg_scope_default",
+                                           "does_not_supports_attachment": "arg_pack:dmr_default_scope"}}]}
+                """), CONTEXT, report);
+
+        assertNotNull(feature);
+        ModelPartConditions when = feature.rules().get(0).when();
+        assertEquals(Set.of("arg_scope_default"), when.unsupportedGroups(),
+                "the alias fills the does_not_support_attachment_tag_groups component");
+        assertEquals(Set.of("arg_pack:dmr_default_scope"), when.unsupportedAttachments());
+        assertEquals(0, report.count(Severity.WARNING), "an accepted alias is not a finding");
+    }
+
+    @Test
     void aGunDropsAnAttachmentConditionWithOneWarning() {
         ValidationReport report = new ValidationReport();
         ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parseForGun(object("""
@@ -229,6 +302,83 @@ class ModelPartVisibilityParserTest {
                 {"advanced_features": [{"feature_type": "scope_view", "overlay_bone": "scope_overlay"}]}
                 """), "arg_pack", "attachment.json", report));
         assertEquals(0, report.count(Severity.WARNING), "an absent optional feature is not a finding");
+    }
+
+    @Test
+    void anUnparseableAmmoExpressionIsReportedOnceAndTheRuleIsSkipped() {
+        ValidationReport report = new ValidationReport();
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parse(object("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"ammo_count": "ammoCount is empty"}}]}
+                """), CONTEXT, report);
+
+        assertNotNull(feature, "the feature itself is usable; only the one rule is dropped");
+        assertTrue(feature.isEmpty(), "a rule that cannot be evaluated must not hide geometry");
+        assertEquals(1, report.count(Severity.WARNING));
+        assertEquals(0, report.count(Severity.ERROR));
+    }
+
+    @Test
+    void aWronglyTypedNewConditionIsReportedOnceAndTheRuleIsSkipped() {
+        ValidationReport report = new ValidationReport();
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parse(object("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"supports_attachment": 7}},
+                                 {"part_name": "sights", "visible": false,
+                                  "when": {"ammo_count": 0}}]}
+                """), CONTEXT, report);
+
+        assertNotNull(feature);
+        assertTrue(feature.isEmpty());
+        assertEquals(2, report.count(Severity.WARNING), "one finding per unusable rule");
+        assertEquals(0, report.count(Severity.ERROR));
+    }
+
+    @Test
+    void aGunKeepsTheRulesAboutItsOwnAttachmentsAndAmmunition() {
+        ValidationReport report = new ValidationReport();
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parseForGun(object("""
+                {
+                  "model_parts": [
+                    {"part_name": "reticle", "visible": false,
+                     "when": {"is_attached_to_the_weapon": true}},
+                    {"part_name": "sights", "visible": false,
+                     "when": {"supports_attachment_tag_groups": "arg_scope_default",
+                              "ammo_count": "ammoCount > 0"}}
+                  ]
+                }
+                """), CONTEXT, report);
+
+        assertNotNull(feature);
+        assertEquals(1, feature.rules().size(), "the gun keeps the rule about its own attachments and ammunition");
+        assertEquals("sights", feature.rules().get(0).partName());
+        assertTrue(feature.rules().get(0).when().hasAmmoCondition());
+        assertEquals(1, report.count(Severity.WARNING), "one warning per definition, for the dropped rule");
+    }
+
+    @Test
+    void theShippedDmrSightsRuleIsHiddenOnlyWhileAnOpticIsFitted() {
+        // The exact rule the shipped DMR carries, read through the real JSONC reader so its comments are part of the
+        // document, and evaluated against the two configurations the game presents.
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.gunFromDocument(object("""
+                {
+                  "advanced_features": [
+                    {"feature_type": "model_part_visibility",
+                     "model_parts": [
+                       {"part_name": "sights", "visible": false,
+                        "when": {"supports_attachment_tag_groups": "arg_scope_default"}}
+                     ]}
+                  ]
+                }
+                """), "arg_default_pack", "m100_dmr.json", new ValidationReport());
+
+        assertNotNull(feature);
+        ModelPartConditions when = feature.rules().get(0).when();
+        assertEquals(Set.of("arg_scope_default"), when.supportedGroups());
+        assertTrue(when.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+                Set.of("arg_scope_default"), 30)), "with the optic fitted the iron sights are hidden");
+        assertFalse(when.attachmentMatches(RenderState.onGun(Set.of(), Set.of(), 30)),
+                "with nothing fitted they are drawn");
     }
 
     private static JsonObject object(String json) {

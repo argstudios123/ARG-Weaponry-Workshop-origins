@@ -1,7 +1,7 @@
 package com.arg_studios.arg_weaponry.weapon.audio;
 
 import com.arg_studios.arg_weaponry.Constants;
-import com.arg_studios.arg_weaponry.attachment.group.AttachmentGroups;
+import com.arg_studios.arg_weaponry.features.conditions.AttachmentTagGroupCondition;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
@@ -10,7 +10,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -180,7 +179,9 @@ public final class FireSoundRules {
          * @return whether this rule applies to that configuration
          */
         public boolean matches(Set<String> equippedGroups) {
-            return requiredGroups.isEmpty() || AttachmentGroups.intersects(requiredGroups, equippedGroups);
+            // The comparison itself is shared with the model_part_visibility feature; it has always meant "an empty
+            // requirement matches, otherwise one of the required groups must be fitted".
+            return AttachmentTagGroupCondition.anyFitted(requiredGroups, equippedGroups);
         }
     }
 
@@ -253,27 +254,10 @@ public final class FireSoundRules {
         if (when == null || !when.isJsonObject()) {
             return Set.of();
         }
-        JsonElement condition = when.getAsJsonObject().get(SUPPORTS_GROUPS);
-        if (condition == null) {
-            return Set.of();
-        }
-        Set<String> groups = new LinkedHashSet<>();
-        if (JsonValues.isString(condition)) {
-            String group = AttachmentGroups.tryParse(condition.getAsString());
-            if (group != null) {
-                groups.add(group);
-            }
-        } else if (condition.isJsonArray()) {
-            for (JsonElement element : condition.getAsJsonArray()) {
-                if (JsonValues.isString(element)) {
-                    String group = AttachmentGroups.tryParse(element.getAsString());
-                    if (group != null) {
-                        groups.add(group);
-                    }
-                }
-            }
-        }
-        return groups;
+        // Reading the declared groups - a bare string or an array, normalized through AttachmentGroups - is the same
+        // question the model_part_visibility feature asks, so both features call one shared reader instead of keeping
+        // two copies that could drift apart.
+        return AttachmentTagGroupCondition.read(when.getAsJsonObject().get(SUPPORTS_GROUPS));
     }
 
     private static ResourceId identifier(WeaponDefinition definition, String raw) {

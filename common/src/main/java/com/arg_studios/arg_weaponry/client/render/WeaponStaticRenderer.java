@@ -19,21 +19,40 @@ public final class WeaponStaticRenderer implements SpecialModelRenderer<WeaponSt
     /**
      * What a static weapon layer draws.
      *
-     * <p>The attachment tree travels with the target because the stack is only available where vanilla hands it over - the
-     * item model's {@code update}. Carrying the resolved value here keeps the submit phase free of any player lookup, so a
-     * dropped weapon, a shelved weapon and another player's weapon each draw their own attachments.</p>
+     * <p>The attachment tree and the ammunition count travel with the target because the stack is only available where
+     * vanilla hands it over - the item model's {@code update}. Carrying the resolved values here keeps the submit phase
+     * free of any player lookup, so a dropped weapon, a shelved weapon and another player's weapon each draw their own
+     * configuration - and a {@code model_part_visibility} rule conditioned on what is fitted or on {@code ammoCount} sees
+     * exactly that stack's state.</p>
      *
      * @param item        the weapon item
      * @param model       its resolved geometry
      * @param texture     its uploaded texture
      * @param attachments the attachments installed on the stack this target was built for
+     * @param ammoCount   the ammunition count of that stack, or the value that means "not known"
      */
     public record Target(WeaponItem item, WeaponModel model, Identifier texture,
-                         com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments) {
+                         com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                         int ammoCount) {
 
         public Target {
             attachments = attachments == null
                     ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY : attachments;
+        }
+
+        /**
+         * A target whose stack state is only partly known: the attachments are drawn, and a rule that asks about the
+         * ammunition count is skipped rather than guessed.
+         *
+         * @param item        the weapon item
+         * @param model       its resolved geometry
+         * @param texture     its uploaded texture
+         * @param attachments the attachments installed on the stack this target was built for
+         */
+        public Target(WeaponItem item, WeaponModel model, Identifier texture,
+                      com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments) {
+            this(item, model, texture, attachments,
+                    com.arg_studios.arg_weaponry.features.model_part_visibility.RenderState.UNKNOWN_AMMO_COUNT);
         }
     }
 
@@ -54,7 +73,7 @@ public final class WeaponStaticRenderer implements SpecialModelRenderer<WeaponSt
             // scale and default_view anchor are not part of a static display context.
             ViewBoneTransform.applyStaticItem(poseStack);
             WeaponRenderer.submitStatic(target.item(), poseStack, submitNodeCollector, lightCoords,
-                    target.attachments());
+                    target.attachments(), target.ammoCount());
         } finally {
             poseStack.popPose();
         }

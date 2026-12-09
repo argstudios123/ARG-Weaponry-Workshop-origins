@@ -3,9 +3,10 @@ package com.arg_studios.arg_weaponry.client.render;
 import com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderTypes;
 import com.arg_studios.arg_weaponry.attachment.client.render.OverlayReferenceBones;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.HiddenBones;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
-import com.arg_studios.arg_weaponry.features.model_part_visibility.RenderState;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.RenderStates;
 import com.arg_studios.arg_weaponry.item.AttachmentItem;
 import com.arg_studios.arg_weaponry.weapon.model.BoneMesh;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBone;
@@ -66,13 +67,14 @@ public final class AttachmentStaticRenderer implements SpecialModelRenderer<Atta
         }
         // One resolver for every standalone context, compiled once per attachment and model: the definition's
         // model_part_visibility rules in the standalone state plus the reference plates its overlays never draw here.
-        ModelPartVisibilityResolver visibility = visibilityOf(target);
+        // The answer is resolved once per draw from that state, so the bone walk below is one set lookup per bone.
+        HiddenBones hidden = visibilityOf(target).resolve(RenderStates.standaloneItem());
         poseStack.pushPose();
         try {
             ViewBoneTransform.applyStaticItem(poseStack);
             RenderType body = AttachmentRenderTypes.body(target.texture());
             for (ModelBone root : target.model().roots()) {
-                submitBone(root, poseStack, submitNodeCollector, body, lightCoords, visibility);
+                submitBone(root, poseStack, submitNodeCollector, body, lightCoords, hidden);
             }
         } finally {
             poseStack.popPose();
@@ -98,15 +100,14 @@ public final class AttachmentStaticRenderer implements SpecialModelRenderer<Atta
     }
 
     private static void submitBone(ModelBone bone, PoseStack poseStack, SubmitNodeCollector collector,
-                                   RenderType renderType, int lightCoords,
-                                   ModelPartVisibilityResolver visibility) {
+                                   RenderType renderType, int lightCoords, HiddenBones hidden) {
         poseStack.pushPose();
         try {
             AnimatedBoneTransform.apply(poseStack, bone, null);
             // [model_part_visibility] Hidden here means hidden with everything below it: the bone's cubes, its meshes
             // and every child bone. That is what keeps a standalone optic from showing the opaque plate its overlay
             // bone only exists to position.
-            if (!visibility.isBoneVisible(bone.name(), RenderState.STANDALONE)) {
+            if (hidden.contains(bone.name())) {
                 return;
             }
             for (BoneMesh mesh : bone.meshes()) {
@@ -116,7 +117,7 @@ public final class AttachmentStaticRenderer implements SpecialModelRenderer<Atta
                 }
             }
             for (ModelBone child : bone.children()) {
-                submitBone(child, poseStack, collector, renderType, lightCoords, visibility);
+                submitBone(child, poseStack, collector, renderType, lightCoords, hidden);
             }
         } finally {
             poseStack.popPose();

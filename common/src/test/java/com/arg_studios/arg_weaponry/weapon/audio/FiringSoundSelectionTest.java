@@ -10,6 +10,7 @@ import com.arg_studios.arg_weaponry.attachment.definition.feature.FeatureContext
 import com.arg_studios.arg_weaponry.attachment.definition.feature.MuzzleFeature;
 import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.conditions.AttachmentTagGroupCondition;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
@@ -306,6 +307,63 @@ class FiringSoundSelectionTest {
                 FiringSoundSelection.select(definition, plainDevice(), PLAIN_DEVICE).set().primary().asString());
         assertEquals("arg_pack:test.silenced",
                 FiringSoundSelection.select(definition, SILENCED, SUPPRESSOR_DEVICE).set().primary().asString());
+    }
+
+    @Test
+    void aGroupListMatchesWhenAnyOfItsGroupsIsFitted() {
+        // The same 'when' object, declaring two groups instead of one. The shared group reader must keep meaning "any of
+        // them is fitted", or a pack that lists a fallback group would silently stop selecting its sound.
+        WeaponDefinition definition = weapon("""
+                {
+                  "weapon_name": "test_rifle",
+                  "display": "arg_pack:weapons/test_rifle",
+                  "damage": 25,
+                  "sounds": {"fire": "arg_pack:test.fire"},
+                  "advanced_features": [
+                    {"feature_type": "sound", "fire_sounds": [
+                      {"sound": "arg_pack:test.braked",
+                       "when": {"supports_attachment_tag_groups": ["arg_muzzle_default", "arg_brakes_default"]}}
+                    ]}
+                  ]
+                }
+                """);
+
+        assertEquals("arg_pack:test.braked",
+                FiringSoundSelection.select(definition, plainDevice(), Set.of("arg_muzzle_default"))
+                        .set().primary().asString(), "the first declared group is fitted");
+        assertEquals("arg_pack:test.braked",
+                FiringSoundSelection.select(definition, plainDevice(), Set.of("arg_brakes_default"))
+                        .set().primary().asString(), "the second declared group is fitted");
+        assertEquals("arg_pack:test.fire",
+                FiringSoundSelection.select(definition, plainDevice(), Set.of("arg_stocks_default"))
+                        .set().primary().asString(), "no declared group is fitted, so the normal shot plays");
+    }
+
+    @Test
+    void theSoundFeatureAndTheSharedGroupConditionAgreeOnEveryConfiguration() {
+        // FireSoundRules now asks the shared AttachmentTagGroupCondition, the same helper the model_part_visibility
+        // feature uses. This asserts the two agree for every configuration, which is what makes "one implementation" a
+        // fact rather than a claim - and that the sound feature's own answers are the ones it always gave.
+        WeaponDefinition definition = weapon(SUPPRESSOR_RULE);
+        FireSoundRules rules = FireSoundRules.of(definition);
+        assertFalse(rules.isEmpty());
+
+        java.util.List<java.util.Set<String>> configurations = java.util.List.of(
+                java.util.Set.of(),
+                java.util.Set.of("arg_muzzle_default"),
+                java.util.Set.of("arg_suppressors_default"),
+                java.util.Set.of("arg_muzzle_default", "arg_suppressors_default"),
+                java.util.Set.of("arg_stocks_default"),
+                java.util.Set.of("arg_scope_default", "arg_stocks_default"));
+        for (java.util.Set<String> fitted : configurations) {
+            boolean sharedSaysYes = AttachmentTagGroupCondition.anyFitted(
+                    java.util.Set.of("arg_suppressors_default"), fitted);
+            WeaponSoundSet selected = rules.select(fitted);
+            assertEquals(sharedSaysYes, selected != null, "the sound rule and the shared condition disagree for " + fitted);
+            if (selected != null) {
+                assertEquals("arg_pack:test.silenced", selected.primary().asString());
+            }
+        }
     }
 
     private static MuzzleProfile plainDevice() {

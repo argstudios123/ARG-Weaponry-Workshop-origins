@@ -8,6 +8,7 @@ import com.arg_studios.arg_weaponry.client.model.AmmunitionItemModels;
 import com.arg_studios.arg_weaponry.client.model.WeaponItemModels;
 import com.arg_studios.arg_weaponry.client.model.WeaponStaticItemModel;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.HiddenBones;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.RenderState;
@@ -198,6 +199,38 @@ public final class WeaponRenderer {
                                             org.joml.Matrix4f placement, List<MuzzleFlash.Active> muzzleFlashes,
                                             com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
                                             float scopeAimProgress) {
+        // A caller that does not know the stack's ammunition count (the recoil previewer draws a preview weapon) leaves
+        // the count unknown, which makes an ammo_count visibility rule skip itself instead of guessing.
+        return submitFirstPerson(item, poseStack, collector, lightCoords, pose, armRig, placement, muzzleFlashes,
+                attachments, scopeAimProgress, RenderState.UNKNOWN_AMMO_COUNT);
+    }
+
+    /**
+     * Submits the first-person geometry together with the attachments installed on the weapon and the weapon's
+     * ammunition count.
+     *
+     * <p>The count is what a {@code model_part_visibility} rule conditioned on {@code ammoCount} reads - the same value
+     * the animation conditions see, so "hide the ironsights while the magazine is empty" means the same thing to both.
+     * It is read once per draw by the caller that owns the stack, never by the renderer, which has no player.</p>
+     *
+     * @param item             the weapon item being held
+     * @param poseStack        the camera-space pose stack
+     * @param collector        the frame's submit node collector
+     * @param lightCoords      the packed light of the player
+     * @param pose             the animation pose to apply, or {@code null} for static rendering
+     * @param armRig           the frame's player-skin arm rig, or {@code null}
+     * @param placement        the placement to apply, or {@code null} for the weapon's {@code default_view} anchor
+     * @param muzzleFlashes    the flashes running on this hand, never {@code null}
+     * @param attachments      the attachments installed on the stack being drawn, never {@code null}
+     * @param scopeAimProgress the eased aim progress, used to fade the scope mask and drive the optical parallax
+     * @param ammoCount        the stack's ammunition count, or {@link RenderState#UNKNOWN_AMMO_COUNT}
+     * @return {@code true} when geometry was submitted
+     */
+    public static boolean submitFirstPerson(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
+                                            int lightCoords, WeaponPose pose, PlayerArmRig.Rig armRig,
+                                            org.joml.Matrix4f placement, List<MuzzleFlash.Active> muzzleFlashes,
+                                            com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                                            float scopeAimProgress, int ammoCount) {
         Resolved resolved = resolve(item);
         if (resolved == null) {
             return false;
@@ -209,7 +242,7 @@ public final class WeaponRenderer {
         // development weapons are enabled, so a normal client always takes the static path below.
         WeaponPose appliedPose = pose != null ? pose : DevelopmentAnimationPose.poseFor(item.pack(), resolved.display());
 
-        Materials materials = materials(item, model, texture, muzzleFlashes, attachments, scopeAimProgress);
+        Materials materials = materials(item, model, texture, muzzleFlashes, attachments, scopeAimProgress, ammoCount);
 
 
         poseStack.pushPose();
@@ -462,13 +495,35 @@ public final class WeaponRenderer {
     public static boolean submitStatic(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
                                        int lightCoords,
                                        com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments) {
+        return submitStatic(item, poseStack, collector, lightCoords, attachments, RenderState.UNKNOWN_AMMO_COUNT);
+    }
+
+    /**
+     * Submits a weapon as a static model together with its attachments and the stack's ammunition count.
+     *
+     * <p>The count is read by the caller that owns the {@link net.minecraft.world.item.ItemStack} - the item model in
+     * practice - so a weapon lying on the ground, sitting in an item frame or on a shelf shows exactly the geometry its
+     * own magazine state calls for, and no state has to be guessed from whatever the local player is holding.</p>
+     *
+     * @param item        the weapon item being drawn
+     * @param poseStack   the pose stack of the item, already transformed for the display context
+     * @param collector   the submit node collector of the pass
+     * @param lightCoords the packed light at the item
+     * @param attachments the attachments installed on this stack
+     * @param ammoCount   the stack's ammunition count, or {@link RenderState#UNKNOWN_AMMO_COUNT}
+     * @return {@code true} when geometry was submitted
+     */
+    public static boolean submitStatic(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
+                                       int lightCoords,
+                                       com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                                       int ammoCount) {
         Resolved resolved = resolve(item);
         if (resolved == null) {
             return false;
         }
         // Glowing parts are part of the weapon, not of the first-person view, so the static draw uses the same
         // materials. A flash is deliberately absent: it belongs to a shot, and a shot only happens in first person.
-        Materials materials = materials(item, resolved.model(), resolved.texture(), null, attachments, 0.0F);
+        Materials materials = materials(item, resolved.model(), resolved.texture(), null, attachments, 0.0F, ammoCount);
         boolean submitted = false;
         for (ModelBone root : resolved.model().roots()) {
             submitted |= submitStaticBone(root, poseStack, collector, materials, lightCoords);
@@ -502,7 +557,7 @@ public final class WeaponRenderer {
                     materials.attachments(),
                     com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer.weaponKey(materials.item()),
                     "", materials.model(), bone, poseStack, collector, lightCoords, 0,
-                    materials.scopeAimProgress(), materials.flashes());
+                    materials.scopeAimProgress(), materials.flashes(), materials.renderState());
             for (ModelBone child : bone.children()) {
                 submitted |= submitStaticBone(child, poseStack, collector, materials, lightCoords);
             }
@@ -559,7 +614,7 @@ public final class WeaponRenderer {
                     materials.attachments(),
                     com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer.weaponKey(materials.item()),
                     "", materials.model(), bone, poseStack, collector, lightCoords, 0,
-                    materials.scopeAimProgress(), materials.flashes());
+                    materials.scopeAimProgress(), materials.flashes(), materials.renderState());
             for (ModelBone child : bone.children()) {
                 submitBone(child, poseStack, collector, materials, lightCoords, pose, armRig);
             }
@@ -621,13 +676,20 @@ public final class WeaponRenderer {
     private static Materials materials(WeaponItem item, WeaponModel model, Identifier texture,
                                        List<MuzzleFlash.Active> muzzleFlashes,
                                        com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
-                                       float scopeAimProgress) {
+                                       float scopeAimProgress, int ammoCount) {
         Set<String> glowingBones = GlowingWeaponParts.bonesOf(item.pack(), item.definition(), model);
         RenderType glow = glowingBones.isEmpty() ? null : glowRenderType(texture);
+        com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree tree = attachments == null
+                ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY : attachments;
+        // [model_part_visibility] The state of this draw, built once: the gun's fitted attachments, the tag groups they
+        // declare and its ammunition count. The bone walk below only asks the resolved set, so a frame never reads a
+        // stack, a definition or a string per bone.
+        RenderState renderState = com.arg_studios.arg_weaponry.features.model_part_visibility.RenderStates
+                .ofGun(tree, ammoCount);
+        ModelPartVisibilityResolver visibility = visibility(item, model);
         return new Materials(renderTypeFor(texture), glow, glowingBones, flashDraws(item, muzzleFlashes), item, model,
-                attachments == null ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY
-                        : attachments, Float.isFinite(scopeAimProgress) ? scopeAimProgress : 0.0F,
-                visibility(item, model));
+                tree, Float.isFinite(scopeAimProgress) ? scopeAimProgress : 0.0F,
+                visibility.resolve(renderState), renderState);
     }
 
     /**
@@ -639,7 +701,8 @@ public final class WeaponRenderer {
      * draw changes.</p>
      *
      * <p>A gun is never drawn as part of another gun's attachment stack, so the parser has already dropped any
-     * {@code is_attached_to_the_weapon} rule with a warning: what is left applies unconditionally.</p>
+     * {@code is_attached_to_the_weapon} rule with a warning. Every other condition is evaluated against the state built
+     * from this stack: the gun's own fitted attachments, their tag groups and its ammunition count.</p>
      *
      * @param item  the weapon being drawn
      * @param model its parsed model
@@ -755,7 +818,7 @@ public final class WeaponRenderer {
     private record Materials(RenderType body, RenderType glow, Set<String> glowingBones, List<MuzzleFlashDraw> flashes,
                              WeaponItem item, WeaponModel model,
                              com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
-                             float scopeAimProgress, ModelPartVisibilityResolver visibility) {
+                             float scopeAimProgress, HiddenBones hidden, RenderState renderState) {
 
         /**
          * @param boneName a bone of the model
@@ -770,9 +833,9 @@ public final class WeaponRenderer {
          * @return whether this feature hides that bone - and with it every child bone - in this draw
          */
         boolean isHidden(String boneName) {
-            // A gun is never part of another gun's attachment stack, so the state is always standalone here; the parser
-            // has already dropped any rule that tests that state.
-            return !visibility.isBoneVisible(boneName, RenderState.STANDALONE);
+            // Resolved once for the whole draw, from the gun's own fitted attachments and ammunition count, so this is one
+            // set lookup per bone and nothing else.
+            return hidden.contains(boneName);
         }
     }
 
