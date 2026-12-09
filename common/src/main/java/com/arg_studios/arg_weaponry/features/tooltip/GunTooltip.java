@@ -7,39 +7,7 @@ import com.google.gson.JsonObject;
 
 import java.util.Set;
 
-/**
- * The optional {@code tooltip} block of one gun definition: which lines its item tooltip shows.
- *
- * <p>Authored as one top-level object of the weapon document, every key optional:</p>
- * <pre>
- * "tooltip": {
- *   "show_damage": true,
- *   "show_ammo_capacity": true,
- *   "show_max_range": true,
- *   "show_which_ammo_it_uses": true,
- *   "show_supported_attachments": false,
- *   "show_supported_attachment_tag_groups": true,
- *   "description": "arg_pack:ak74m.tooltip.desc"
- * }
- * </pre>
- *
- * <p>Every flag defaults to {@code false}, so a key a pack leaves out shows nothing, and a weapon without the block keeps
- * the vanilla tooltip untouched - {@link GunTooltipBuilder} then adds no line at all. The values the lines show are read
- * from the weapon's existing data (its damage, capacity, range, {@code ammo_to_use} and attachment compatibility), never
- * copied into this block; only {@code description} carries content of its own, a translation key.</p>
- *
- * <p>Reading is tolerant, exactly like the rest of the content layer: a missing, {@code null} or non-object block yields
- * {@code null} (no tooltip), a flag that is not a boolean counts as {@code false}, and a {@code description} that is not a
- * string counts as absent. Nothing throws.</p>
- *
- * @param showDamage                         whether the damage line is shown
- * @param showAmmoCapacity                   whether the magazine-capacity line is shown
- * @param showMaxRange                       whether the range line is shown
- * @param showWhichAmmoItUses                whether the ammunition line is shown
- * @param showSupportedAttachments           whether the explicitly supported attachment ids are listed
- * @param showSupportedAttachmentTagGroups   whether the supported attachment tag groups are listed
- * @param description                        the translation key of a description line, or {@code null}
- */
+
 public record GunTooltip(boolean showDamage, boolean showAmmoCapacity, boolean showMaxRange,
                          boolean showWhichAmmoItUses, boolean showSupportedAttachments,
                          boolean showSupportedAttachmentTagGroups, String description) {

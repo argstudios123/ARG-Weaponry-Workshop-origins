@@ -25,15 +25,56 @@
       "type": "random"
     }
   },
-  "tooltip":{
-    "show_damage" : true,
-    "show_ammo_capacity" : true,
-    "show_max_range": true,
-    "show_which_ammo_it_uses" : true,
-    "show_supported_attachments": false, // Optional , use this if you want to show only supported attachments
-    "show_supported_attachment_tag_groups" : true,
-    "description" : "arg_pack:ak74m.tooltip.desc" // go to us_lang to translate it
-  },
+
+  "tooltip" : [
+
+//    // the default settings for tooltips
+//    {
+//      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
+//    },
+
+    //now the rest of the entries
+    {
+      "damage" : true,
+      "color" : "#A070FF",
+      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
+      // Bold , bolt_itatic , italic , none
+    },
+    {
+      "show_ammo_capacity" : true,
+      "color" : "#A070FF", // this is also optional
+      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
+      // Bold , bolt_itatic , italic , none
+    },
+    {
+      "show_which_ammo_it_uses" : true,
+      "color" : "#A070FF", // this is also optional
+      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
+      // Bold , bolt_itatic , italic , none
+    },
+    {
+      "show_supported_attachments" : true, //completely optional
+      "color" : "#A070FF", // this is also optional
+      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
+      // Bold , bolt_itatic , italic , none
+    },
+    {
+      "show_supported_attachment_tag_groups" : true, //completely optional
+      "color" : "#A070FF", // this is also optional
+      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
+      // Bold , bolt_itatic , italic , none
+    },
+    {
+      "description" : true, //completely optional
+      "hold_shift_for_description": true,
+      "text" : "arg_pack:ak74m.tooltip.desc",
+      "color" : "#A070FF", // this is also optional
+      "formatting" :["none"] // this is optional uou can add onlky these available supported formatting
+      // Bold , bolt_itatic , italic , none
+    }
+
+  ],
+
 
   "recoil": {
     "vertical_recoil": 2.4,
