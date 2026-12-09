@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.mixin.client;
 
+import com.arg_studios.arg_weaponry.item.AttachmentItem;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -31,11 +32,25 @@ public class ItemStackTooltipMixin {
     private void argWeaponry$dropNameForGunPanel(TooltipContext context, Player player, TooltipFlag flag,
                                                  CallbackInfoReturnable<List<Component>> result) {
         ItemStack stack = (ItemStack) (Object) this;
-        if (stack.getItem() instanceof WeaponItem weapon && weapon.getTooltipImage(stack).isPresent()) {
+        if (drawsOwnPanel(stack)) {
             List<Component> lines = result.getReturnValue();
             if (lines != null && !lines.isEmpty()) {
                 result.setReturnValue(lines.subList(1, lines.size()));
             }
         }
+    }
+
+    /**
+     * @param stack the hovered stack
+     * @return whether that stack's item draws the whole tooltip itself, so the vanilla name line would be a duplicate
+     */
+    private static boolean drawsOwnPanel(ItemStack stack) {
+        if (stack.getItem() instanceof WeaponItem weapon) {
+            return weapon.getTooltipImage(stack).isPresent();
+        }
+        if (stack.getItem() instanceof AttachmentItem attachment) {
+            return attachment.getTooltipImage(stack).isPresent();
+        }
+        return false;
     }
 }

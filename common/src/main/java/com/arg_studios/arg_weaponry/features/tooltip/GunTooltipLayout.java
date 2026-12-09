@@ -63,6 +63,18 @@ public final class GunTooltipLayout {
     /** The extra advance between the letters of a section header, which keeps it small and airy. */
     public static final int SECTION_LETTER_SPACING = 1;
 
+    /** The edge of one item icon in a grid row. */
+    public static final int ICON_SIZE = 16;
+
+    /** The space between two icons of a grid. */
+    public static final int ICON_GAP = 2;
+
+    /** How many icons one grid row holds. */
+    public static final int ICONS_PER_ROW = 6;
+
+    /** The separator the plan uses between two icon item ids. */
+    public static final String ICON_SEPARATOR = ",";
+
     /** Measures one string, e.g. the font's width on the client. */
     @FunctionalInterface
     public interface Widths {
@@ -204,6 +216,7 @@ public final class GunTooltipLayout {
                     case DESCRIPTION -> PAD + widths.of(widest(line.lines(), widths), false) + PAD;
                     case SECTION -> PAD + sectionWidth(line.label(), widths) + PAD;
                     case HINT -> PAD + widths.of(text(line.label()), false) + PAD;
+                    case WEAPONS -> PAD + iconsWidth(line.label()) + PAD;
                 });
             }
             width = Math.max(width, rowWidth);
@@ -227,6 +240,7 @@ public final class GunTooltipLayout {
                 case DIVIDER -> DIVIDER_HEIGHT;
                 case DESCRIPTION -> LINE * Math.max(1, valueLines.size());
                 case STAT -> LINE * (below ? 1 + valueLines.size() : Math.max(1, valueLines.size()));
+                case WEAPONS -> iconsHeight(line.label());
                 default -> LINE;
             };
             placed.add(new Placed(line.kind(), text(line.label()), valueLines, y, height, line.labelRgb(),
@@ -281,6 +295,39 @@ public final class GunTooltipLayout {
             lines.add(current.toString());
         }
         return lines.isEmpty() ? List.of("") : List.copyOf(lines);
+    }
+
+    /**
+     * @param ids the comma separated item ids of one grid row, may be {@code null}
+     * @return how many icons that row holds
+     */
+    public static int iconCount(String ids) {
+        if (ids == null || ids.isBlank()) {
+            return 0;
+        }
+        return ids.split(ICON_SEPARATOR, -1).length;
+    }
+
+    /**
+     * @param ids the comma separated item ids of one grid row
+     * @return the width the grid needs, never more than one full row
+     */
+    public static int iconsWidth(String ids) {
+        int icons = Math.min(iconCount(ids), ICONS_PER_ROW);
+        return icons == 0 ? 0 : icons * (ICON_SIZE + ICON_GAP) - ICON_GAP;
+    }
+
+    /**
+     * @param ids the comma separated item ids of one grid row
+     * @return the height the grid needs, one icon row per {@value #ICONS_PER_ROW} entries
+     */
+    public static int iconsHeight(String ids) {
+        int icons = iconCount(ids);
+        if (icons == 0) {
+            return LINE;
+        }
+        int rows = (icons + ICONS_PER_ROW - 1) / ICONS_PER_ROW;
+        return rows * (ICON_SIZE + ICON_GAP) - ICON_GAP;
     }
 
     /**

@@ -62,4 +62,53 @@ public class AttachmentItem extends Item {
     public Component getName(ItemStack itemStack) {
         return ItemNames.of(getDescriptionId(), definition.name());
     }
+
+    /**
+     * Hands the client the planned attachment tooltip, which draws it exactly like a gun tooltip.
+     *
+     * <p>An attachment without a {@code tooltip} block returns nothing here, so its tooltip stays the vanilla one. The plan is
+     * made per call because the Shift state is part of it; the client also re-reads Shift while drawing.</p>
+     *
+     * @param stack the stack being hovered
+     * @return the tooltip image, or empty when the attachment declares no tooltip block
+     */
+    @Override
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack) {
+        if (definition == null) {
+            return java.util.Optional.empty();
+        }
+        com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Plan plan =
+                com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.plan(definition, shiftDown(),
+                        net.minecraft.locale.Language.getInstance()::has,
+                        (key, fallback) -> ItemNames.of(key, fallback).getString(), supportedWeapons());
+        return plan == null ? java.util.Optional.empty()
+                : java.util.Optional.of(
+                        new com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipImage(plan));
+    }
+
+    /**
+     * @return every registered weapon, so the supported-weapons grid can name the ones this attachment fits
+     */
+    private static java.util.List<com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.SupportedWeapon>
+    supportedWeapons() {
+        java.util.List<com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.SupportedWeapon> weapons =
+                new java.util.ArrayList<>();
+        for (WeaponRegistration.RegisteredWeapon weapon : WeaponRegistration.registeredWeapons()) {
+            if (weapon.plan() != null && weapon.plan().definition() != null) {
+                weapons.add(com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.SupportedWeapon
+                        .of(String.valueOf(weapon.itemId()), weapon.plan().definition()));
+            }
+        }
+        return weapons;
+    }
+
+    /**
+     * @return whether the player is holding either Shift key
+     */
+    private static boolean shiftDown() {
+        return com.mojang.blaze3d.platform.InputConstants.isKeyDown(
+                com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT)
+                || com.mojang.blaze3d.platform.InputConstants.isKeyDown(
+                        com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT);
+    }
 }

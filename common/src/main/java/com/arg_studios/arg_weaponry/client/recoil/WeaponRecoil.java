@@ -112,7 +112,11 @@ public final class WeaponRecoil {
                 .scaled(com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.of(stack).recoilMultiplier()
                         // ... and the generic weapon_modifiers of every fitted attachment, so a grip or a stock reduces
                         // recoil exactly like a muzzle device does.
-                        * com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers.of(stack).recoil());
+                        * com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers.of(stack).recoil())
+                // The sideways channels have their own multiplier, applied to them alone so the two never multiply into
+                // each other.
+                .scaledHorizontal(
+                        com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers.of(stack).horizontalRecoil());
         if (profile.isNeutral()) {
             return;
         }

@@ -351,6 +351,15 @@ public record GunTooltip(String title, int titleRgb, Formatting titleFormatting,
 
     /**
      * @param raw an authored colour, may be {@code null}
+     * @return its RGB value, or {@code null} when it cannot be read; the attachment tooltip reuses this so both blocks accept
+     *         exactly the same spellings
+     */
+    public static Integer parseColor(String raw) {
+        return color(raw);
+    }
+
+    /**
+     * @param raw an authored colour, may be {@code null}
      * @return its RGB value, {@code 0xAAAAAA} with one warning when it cannot be read, or {@code null}
      */
     private static Integer color(String raw) {

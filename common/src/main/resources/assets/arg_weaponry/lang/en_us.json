@@ -97,5 +97,15 @@
   "tooltip.arg_weaponry.ammo_uses": "Uses",
   "tooltip.arg_weaponry.section.attachments": "ATTACHMENTS",
   "tooltip.arg_weaponry.section.groups": "ATTACHMENT GROUPS",
-  "tooltip.arg_weaponry.hold_shift": "Hold Shift for more details"
+  "tooltip.arg_weaponry.hold_shift": "Hold Shift for more details",
+  "tooltip.arg_weaponry.attachment.type": "Type",
+  "tooltip.arg_weaponry.attachment.category": "Category",
+  "tooltip.arg_weaponry.attachment.zoom": "Zoom",
+  "tooltip.arg_weaponry.section.supported_weapons": "SUPPORTED WEAPONS",
+  "tooltip.arg_weaponry.modifier.damage": "Damage",
+  "tooltip.arg_weaponry.modifier.recoil": "Recoil",
+  "tooltip.arg_weaponry.modifier.horizontal_recoil": "Horizontal Recoil",
+  "tooltip.arg_weaponry.modifier.spread": "Spread",
+  "tooltip.arg_weaponry.modifier.range": "Range",
+  "tooltip.arg_weaponry.modifier.aim_speed": "Aim Speed"
 }

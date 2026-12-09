@@ -193,6 +193,9 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
                     rowY, 0xFF000000 | row.valueRgb(), false);
             case HINT -> graphics.text(font, row.label(), left + GunTooltipLayout.PAD, rowY,
                     0xFF000000 | row.labelRgb(), false);
+            case WEAPONS -> {
+                // Only the attachment tooltip emits a grid; the gun tooltip never does.
+            }
             case DESCRIPTION -> {
                 int lineY = rowY;
                 for (String value : row.valueLines()) {
@@ -352,6 +355,8 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
                         -1, 0);
                 case STAT -> new Line(Kind.STAT, translate(row.key()), row.value(), List.of(), row.labelRgb(),
                         row.valueRgb(), row.barFilled(), row.barColor());
+                case WEAPONS -> new Line(Kind.WEAPONS, row.text(), null, List.of(), row.labelRgb(), row.valueRgb(), -1,
+                        0);
                 case DESCRIPTION -> new Line(Kind.DESCRIPTION, null, null,
                         GunTooltipBuilder.wrap(translate(row.key()), Math.max(1, row.maxChars())), row.labelRgb(),
                         row.valueRgb(), -1, 0);

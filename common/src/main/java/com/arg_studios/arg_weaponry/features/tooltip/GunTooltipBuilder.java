@@ -130,7 +130,9 @@ public final class GunTooltipBuilder {
         /** One wrapped line of the description. */
         DESCRIPTION,
         /** The Shift hint. */
-        HINT
+        HINT,
+        /** A grid of item icons, used by the attachment tooltip's supported-weapons section. */
+        WEAPONS
     }
 
     /**

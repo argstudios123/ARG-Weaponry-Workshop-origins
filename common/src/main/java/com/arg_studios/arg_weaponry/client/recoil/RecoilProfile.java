@@ -246,7 +246,36 @@ public record RecoilProfile(double kickbackBlocks, boolean kickbackEnabled, doub
      * before it reaches any controller, so the factor is applied exactly once and no controller has to know that
      * attachments exist. The tuning values - smoothing, recovery speed, the aim and crouch multipliers - are deliberately
      * left alone: they describe <em>how</em> recoil behaves, not how strong it is.</p>
+     */
+    /**
+     * Scales <em>only</em> the left and right aim offsets, which is what {@code horizontal_recoil_multiplier} means.
      *
+     * <p>{@link #scaled(double)} keeps its meaning - every channel at once, as a muzzle device applies it - so the two can be
+     * stacked without either one surprising the other: a device that reduces recoil overall and a grip that reduces only the
+     * sideways kick apply their own factor to their own channels exactly once.</p>
+     *
+     * @param factor the multiplier of the horizontal channels; {@code 1.0} or a nonsensical value keeps this profile
+     * @return this profile with its horizontal offsets scaled
+     */
+    public RecoilProfile scaledHorizontal(double factor) {
+        if (!Double.isFinite(factor) || factor < 0.0 || factor == 1.0) {
+            return this;
+        }
+        return new RecoilProfile(
+                kickbackBlocks,
+                kickbackEnabled,
+                kickbackAimingModifier,
+                verticalDegrees,
+                horizontalLeftDegrees * factor,
+                horizontalRightDegrees * factor,
+                smoothing,
+                recoverySpeed,
+                aimMultiplier,
+                crouchMultiplier,
+                sustained);
+    }
+
+    /**
      * @param factor the multiplier, {@code 1.0} for no change; non-finite values and values below zero are ignored
      * @return the scaled profile, or this profile when the factor is neutral or unusable
      */
