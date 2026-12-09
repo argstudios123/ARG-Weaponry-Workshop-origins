@@ -84,6 +84,21 @@ class DisplayTransformMatrixTest {
     }
 
     @Test
+    void equalScaleValuesProduceAUniformScaleMatrix() {
+        for (float scale : new float[] {0.3F, 0.59F, 1.0F, 2.1F}) {
+            Matrix4f matrix = DisplayTransformMatrix.of(new DisplayTransform(
+                    Vec3.ZERO, Vec3.ZERO, new Vec3(scale, scale, scale)));
+            Vector3f origin = matrix.transformPosition(0.0F, 0.0F, 0.0F, new Vector3f());
+            float x = matrix.transformPosition(1.0F, 0.0F, 0.0F, new Vector3f()).sub(origin).length();
+            float y = matrix.transformPosition(0.0F, 1.0F, 0.0F, new Vector3f()).sub(origin).length();
+            float z = matrix.transformPosition(0.0F, 0.0F, 1.0F, new Vector3f()).sub(origin).length();
+            assertEquals(scale, x, 1.0E-5F, "scale " + scale);
+            assertEquals(x, y, 1.0E-5F);
+            assertEquals(y, z, 1.0E-5F);
+        }
+    }
+
+    @Test
     void authoredScalesStayProportional() {
         for (float scale : new float[]{0.25F, 0.6F, 1.0F}) {
             Matrix4f matrix = DisplayTransformMatrix.of(new DisplayTransform(

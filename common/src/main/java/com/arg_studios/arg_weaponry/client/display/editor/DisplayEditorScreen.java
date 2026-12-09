@@ -345,6 +345,9 @@ public final class DisplayEditorScreen extends Screen {
             boolean hovered = contains(vis, mouseX, mouseY);
             drawButton(graphics, vis, DisplayEditorValues.chipLabel(contexts.get(index)), selected, hovered,
                     pressedAction == 20 + index, true);
+            if (hovered && selected && editor.usingThirdPersonFallback()) {
+                tooltip = "using 3rd person values";
+            }
         }
     }
 

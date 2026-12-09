@@ -71,4 +71,19 @@ class AttachmentStaticContextsTest {
         assertEquals(DisplayTransform.IDENTITY, AttachmentStaticContexts.transform(display, "ground"));
         assertEquals(DisplayTransform.IDENTITY, AttachmentStaticContexts.transform(display, "firstperson_righthand"));
     }
+
+    @Test
+    void firstPersonFallbackIsReportedWhenTheKeyIsMissing() {
+        DisplayTransform third = new DisplayTransform(new Vec3(0.02F, 1.19F, -3.33F), Vec3.ZERO,
+                new Vec3(0.59F, 0.59F, 0.59F));
+        Map<String, DisplayTransform> transforms = Map.of("thirdperson_righthand", third);
+        assertTrue(com.arg_studios.arg_weaponry.client.display.editor.DisplayEditorSource
+                .usesThirdPersonFallback(transforms, "firstperson_righthand"));
+        assertFalse(com.arg_studios.arg_weaponry.client.display.editor.DisplayEditorSource
+                .usesThirdPersonFallback(transforms, "thirdperson_righthand"));
+        Map<String, DisplayTransform> authored = Map.of("firstperson_righthand", DisplayTransform.IDENTITY,
+                "thirdperson_righthand", third);
+        assertFalse(com.arg_studios.arg_weaponry.client.display.editor.DisplayEditorSource
+                .usesThirdPersonFallback(authored, "firstperson_righthand"));
+    }
 }

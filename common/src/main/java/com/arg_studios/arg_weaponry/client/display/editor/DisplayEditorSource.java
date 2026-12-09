@@ -101,4 +101,17 @@ public final class DisplayEditorSource {
         }
         return DisplayTransform.IDENTITY;
     }
+
+    /**
+     * @param transforms authored context → transform
+     * @param context    the selected context
+     * @return whether first-person is using the matching third-person entry because its own key is missing
+     */
+    public static boolean usesThirdPersonFallback(Map<String, DisplayTransform> transforms, String context) {
+        if (transforms == null || context == null || transforms.containsKey(context)) {
+            return false;
+        }
+        String third = AttachmentStaticContexts.firstPersonFallback(context);
+        return third != null && transforms.containsKey(third);
+    }
 }

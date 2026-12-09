@@ -31,6 +31,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import java.nio.file.Path;
+import java.util.Set;
 
 /**
  * Client state of the in-game ARG display editor.
@@ -64,6 +65,7 @@ public final class DisplayEditor {
     private boolean active;
     private boolean syncScale;
     private String status = "Ready";
+    private Set<String> authoredContexts = Set.of();
     private static float[] clipboard;
 
     private DisplayEditor() {
@@ -366,6 +368,30 @@ public final class DisplayEditor {
         java.util.List<String> contexts = contexts();
         if (index >= 0 && index < contexts.size()) {
             contextIndex = index;
+            refreshFallbackStatus();
+        }
+    }
+
+    /**
+     * @return whether 1st Right/Left is showing the matching third-person {@code display_views}
+     *         because the document has no first-person key
+     */
+    public boolean usingThirdPersonFallback() {
+        if (kind == DisplayEditorKind.WEAPON) {
+            return false;
+        }
+        String ctx = context();
+        if (authoredContexts.contains(ctx)) {
+            return false;
+        }
+        String third = com.arg_studios.arg_weaponry.attachment.client.display.AttachmentStaticContexts
+                .firstPersonFallback(ctx);
+        return third != null && authoredContexts.contains(third);
+    }
+
+    private void refreshFallbackStatus() {
+        if (usingThirdPersonFallback()) {
+            status = "using 3rd person values";
         }
     }
 
@@ -644,19 +670,24 @@ public final class DisplayEditor {
         if (kind == DisplayEditorKind.AMMO && item instanceof AmmunitionItem ammo) {
             AmmunitionDisplay display = AmmunitionDisplayCache.instance()
                     .get(ammo.pack(), ammo.definition()).orElse(null);
+            authoredContexts = display == null ? Set.of() : Set.copyOf(display.transforms().keySet());
             values.loadTransforms(context -> DisplayEditorSource.ammo(display, context));
         } else if (kind == DisplayEditorKind.ATTACHMENT && item instanceof AttachmentItem attachment) {
             ResourceId displayId = attachment.definition().displayDocument();
             WeaponDisplay display = displayId == null ? null
                     : WeaponDisplayCache.instance().get(attachment.pack(), displayId).orElse(null);
+            authoredContexts = display == null ? Set.of() : Set.copyOf(display.transforms().keySet());
             values.loadTransforms(context -> DisplayEditorSource.attachment(display, context));
         } else if (item instanceof WeaponItem weapon) {
             WeaponDisplay display = WeaponDisplayCache.instance().get(weapon.pack(), weapon.definition()).orElse(null);
+            authoredContexts = display == null ? Set.of() : Set.copyOf(display.transforms().keySet());
             values.loadTransforms(context -> DisplayEditorSource.weapon(display, context));
         } else {
+            authoredContexts = Set.of();
             values.resetAll();
         }
         status = "Editing " + kind.label() + "  " + identifier;
+        refreshFallbackStatus();
     }
 
     private void clearSubject() {
@@ -666,6 +697,7 @@ public final class DisplayEditor {
         itemId = "";
         identifier = "";
         label = "";
+        authoredContexts = Set.of();
     }
 
     private static Held resolveHeld() {
