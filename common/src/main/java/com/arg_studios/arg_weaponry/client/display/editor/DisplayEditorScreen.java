@@ -431,8 +431,7 @@ public final class DisplayEditorScreen extends Screen {
                         DisplayPreviewProjection.PIP_SCALE, previewCamera.yaw(), previewCamera.pitch(),
                         previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(),
                         previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
-                        previewCamera.firstPerson(), DisplayEditorPrefs.perspective(), previewCamera.distance(),
-                        editor.hasSubject() ? gizmoMode : null, gizmoHover,
+                        previewCamera.firstPerson(), editor.hasSubject() ? gizmoMode : null, gizmoHover,
                         DisplayEditorPrefs.gizmoOpacity(), showArm, null));
 
         drawGizmoTools(graphics, mouseX, mouseY);
@@ -461,25 +460,36 @@ public final class DisplayEditorScreen extends Screen {
         return new Rect(move.right() + 4, move.y(), 18, 18);
     }
 
-    private Rect gizmoProjectionButton() {
+    private Rect gizmoArmButton() {
         Rect rotate = gizmoRotateButton();
         return new Rect(rotate.right() + 4, rotate.y(), 18, 18);
     }
 
-    private Rect gizmoArmButton() {
-        Rect projection = gizmoProjectionButton();
-        return new Rect(projection.right() + 4, projection.y(), 18, 18);
-    }
-
     private Rect gizmoOpacitySlider() {
-        Rect last = previewCamera.firstPerson() ? gizmoArmButton() : gizmoProjectionButton();
+        Rect last = previewCamera.firstPerson() ? gizmoArmButton() : gizmoRotateButton();
         return new Rect(last.right() + 6, last.y() + 4, 48, 10);
     }
 
     private DisplayPreviewProjection.Camera sceneCamera() {
         Rect preview = layout.preview();
-        return DisplayPreviewProjection.of(previewCamera, DisplayEditorPrefs.perspective(),
-                preview.x(), preview.y(), preview.width(), preview.height());
+        DisplayPreviewProjection.Camera full = DisplayPreviewProjection.of(previewCamera, preview.x(), preview.y(),
+                preview.width(), preview.height());
+        if (!previewCamera.firstPerson()) {
+            return full;
+        }
+        int[] frame = DisplayPreviewProjection.gameViewport(full, gameAspect());
+        return new DisplayPreviewProjection.Camera(full.panX(), full.panY(), 1.0F, full.yaw(), full.pitch(),
+                full.atX(), full.atY(), full.atZ(), true,
+                frame[0], frame[1], frame[0] + frame[2], frame[1] + frame[3]);
+    }
+
+    private float gameAspect() {
+        if (minecraft == null || minecraft.getWindow() == null) {
+            return 16.0F / 9.0F;
+        }
+        int width = Math.max(1, minecraft.getWindow().getWidth());
+        int height = Math.max(1, minecraft.getWindow().getHeight());
+        return width / (float) height;
     }
 
     private DisplayPreviewProjection.Projected projectGizmo() {
@@ -518,9 +528,6 @@ public final class DisplayEditorScreen extends Screen {
                 contains(gizmoMoveButton(), mouseX, mouseY), false, true);
         drawButton(graphics, gizmoRotateButton(), "R", gizmoMode == DisplayPreviewGizmo.Mode.ROTATE,
                 contains(gizmoRotateButton(), mouseX, mouseY), false, true);
-        boolean perspective = DisplayEditorPrefs.perspective();
-        drawButton(graphics, gizmoProjectionButton(), perspective ? "P" : "O", true,
-                contains(gizmoProjectionButton(), mouseX, mouseY), false, true);
         if (previewCamera.firstPerson()) {
             drawButton(graphics, gizmoArmButton(), "A", showArm, contains(gizmoArmButton(), mouseX, mouseY), false, true);
         }
@@ -529,8 +536,6 @@ public final class DisplayEditorScreen extends Screen {
             tooltip = "Move";
         } else if (contains(gizmoRotateButton(), mouseX, mouseY)) {
             tooltip = "Rotate";
-        } else if (contains(gizmoProjectionButton(), mouseX, mouseY)) {
-            tooltip = perspective ? "Perspective" : "Orthographic";
         } else if (previewCamera.firstPerson() && contains(gizmoArmButton(), mouseX, mouseY)) {
             tooltip = showArm ? "Hide arm" : "Show arm";
         } else if (contains(gizmoOpacitySlider(), mouseX, mouseY)) {
@@ -642,10 +647,6 @@ public final class DisplayEditorScreen extends Screen {
             }
             if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoRotateButton(), mouseX, mouseY)) {
                 gizmoMode = DisplayPreviewGizmo.Mode.ROTATE;
-                return true;
-            }
-            if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoProjectionButton(), mouseX, mouseY)) {
-                DisplayEditorPrefs.setPerspective(!DisplayEditorPrefs.perspective());
                 return true;
             }
             if (previewCamera.firstPerson() && AttachmentMouseInput.isPrimary(event.button())

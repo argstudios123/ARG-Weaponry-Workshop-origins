@@ -21,8 +21,6 @@ import org.jetbrains.annotations.Nullable;
  * @param atY         look-at Y in blocks
  * @param atZ         look-at Z in blocks
  * @param firstPerson whether this is a locked first-person view
- * @param perspective whether the camera is perspective
- * @param distance    camera-to-target distance in blocks
  * @param gizmoMode    move/rotate gizmo, or {@code null} to hide it
  * @param gizmoHover   hovered or dragged axis, or {@code null}
  * @param gizmoOpacity 0..1 gizmo opacity
@@ -32,7 +30,6 @@ import org.jetbrains.annotations.Nullable;
 public record DisplayPreviewState(int x0, int x1, int y0, int y1, float scale,
                                   float yaw, float pitch, float zoom, float panX, float panY,
                                   float atX, float atY, float atZ, boolean firstPerson,
-                                  boolean perspective, float distance,
                                   @Nullable DisplayPreviewGizmo.Mode gizmoMode,
                                   @Nullable DisplayPreviewGizmo.Axis gizmoHover,
                                   float gizmoOpacity,

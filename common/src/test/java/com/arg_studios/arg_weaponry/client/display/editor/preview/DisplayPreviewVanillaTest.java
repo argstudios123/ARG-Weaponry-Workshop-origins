@@ -36,10 +36,10 @@ class DisplayPreviewVanillaTest {
                 .transformPosition(0.0F, 0.0F, 0.0F, new Vector3f());
         Vector3f left = DisplayPreviewVanilla.firstPersonItem(true)
                 .transformPosition(0.0F, 0.0F, 0.0F, new Vector3f());
-        assertEquals(DisplayPreviewVanilla.FIRST_PERSON_AREA_X, right.x, 1.0E-5F);
-        assertEquals(-DisplayPreviewVanilla.FIRST_PERSON_AREA_X, left.x, 1.0E-5F);
-        assertEquals(DisplayPreviewVanilla.FIRST_PERSON_AREA_Y, right.y, 1.0E-5F);
-        assertEquals(DisplayPreviewVanilla.FIRST_PERSON_AREA_Z, right.z, 1.0E-5F);
+        assertEquals(0.56F, right.x, 1.0E-5F);
+        assertEquals(-0.56F, left.x, 1.0E-5F);
+        assertEquals(-0.52F, right.y, 1.0E-5F);
+        assertEquals(-0.72F, right.z, 1.0E-5F);
         assertEquals(right.y, left.y, 0.0F);
         assertEquals(right.z, left.z, 0.0F);
     }
