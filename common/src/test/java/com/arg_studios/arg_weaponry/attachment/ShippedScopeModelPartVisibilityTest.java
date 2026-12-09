@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arg_studios.arg_weaponry.attachment.connector.ConnectorCatalog;
+import com.arg_studios.arg_weaponry.attachment.client.render.OverlayReferenceBones;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentDefinitionLoader;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentLoadResult;
@@ -66,5 +67,40 @@ class ShippedScopeModelPartVisibilityTest {
         assertEquals(Set.of("reticle"), unknownParts,
                 "the shipped definition names the 'reticle' part this model does not have; that rule is reported once and"
                         + " skipped, which is exactly the documented handling of an unknown bone");
+    }
+
+    @Test
+    void aScopeLyingOnTheGroundDoesNotDrawItsApertureDisc(@TempDir Path root) throws Exception {
+        ContentPack pack = ShippedPackFixture.copyInto(root);
+        ValidationReport report = new ValidationReport();
+        AttachmentLoadResult loaded = AttachmentDefinitionLoader.load(List.of(pack), report);
+        AttachmentRegistry registry = AttachmentRegistry.of(loaded.definitions(), report);
+        AttachmentDefinition definition = registry.find(DMR_SCOPE).orElseThrow();
+        WeaponModel model = ConnectorCatalog.instance().model(registry.packOf(definition.id()), definition.model());
+        assertNotNull(model);
+        assertTrue(model.bone("scope_aperture").meshes().size() > 0,
+                "the bore's disc is real geometry: a 24-poly mesh of the shipped model");
+        assertTrue(OverlayReferenceBones.of(definition.overlays()).contains("scope_aperture"),
+                "and it is one of the reference plates an overlay uses");
+
+        // Exactly what AttachmentStaticRenderer asks for: every standalone context - ground, hand, item frame, shelf,
+        // head and the display editor preview - goes through this resolver before a single bone is submitted.
+        ModelPartVisibilityResolver standalone = ModelPartVisibilityResolver.ofStandaloneAttachment(
+                definition.idString(), model, () -> definition.feature(ModelPartVisibilityFeature.class),
+                () -> OverlayReferenceBones.of(definition.overlays()));
+
+        assertFalse(standalone.isBoneVisible("scope_aperture", RenderState.STANDALONE),
+                "the black octagon across the front of a dropped scope is not drawn");
+        assertFalse(standalone.isBoneVisible("scope_overlay", RenderState.STANDALONE),
+                "and neither is the lens plate");
+        assertTrue(standalone.isBoneVisible("scope_aperture_ring", RenderState.STANDALONE),
+                "the visible border around the lens keeps drawing");
+        assertTrue(standalone.isBoneVisible("scope_body", RenderState.STANDALONE));
+        assertTrue(standalone.isBoneVisible("sassy_scope", RenderState.STANDALONE));
+
+        for (String bone : model.bonesByName().keySet()) {
+            assertTrue(standalone.isBoneVisible(bone, RenderState.ON_WEAPON),
+                    "nothing about the optic on a gun changed: " + bone);
+        }
     }
 }

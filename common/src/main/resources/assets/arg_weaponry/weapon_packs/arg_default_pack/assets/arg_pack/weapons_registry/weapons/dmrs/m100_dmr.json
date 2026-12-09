@@ -327,7 +327,23 @@
           }
         }
       ]
+    },
+
+    {
+      "feature_type": "model_part_visibility",
+      "model_parts": [
+        {
+          "part_name" : "sights",
+          "visible" : false,
+          "when" : {
+            "supports_attachment_tag_groups" : "arg_scope_default"
+          }
+        }
+
+      ]
     }
+
+
 
 
 

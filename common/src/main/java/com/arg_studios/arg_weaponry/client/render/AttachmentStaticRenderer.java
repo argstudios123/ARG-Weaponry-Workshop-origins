@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.client.render;
 
 import com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderTypes;
+import com.arg_studios.arg_weaponry.attachment.client.render.OverlayReferenceBones;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
@@ -27,13 +28,19 @@ import java.util.function.Consumer;
  * is one model of its own, so this renderer submits that geometry with the same item-space normalisation weapons use
  * ({@link ViewBoneTransform#applyStaticItem}) and the attachment body's cutout pipeline.</p>
  *
- * <h2>{@code model_part_visibility}</h2>
+ * <h2>{@code model_part_visibility} and the reference plates</h2>
  * <p>This is the <em>standalone</em> render of an attachment: every display context of the item itself - first and third
  * person hand, GUI/inventory, ground, item frame/fixed, shelf, head - and the display editor's preview, which submits
  * through this same renderer. A bone the definition hides while the item is <em>not</em> on a gun
  * ({@code "is_attached_to_the_weapon": false}) is therefore skipped here, and the identical model on a gun is drawn by
  * {@code AttachmentRenderer}, which asks the same {@link ModelPartVisibilityResolver} for the on-weapon answer. One
  * definition, one resolver, two states.</p>
+ *
+ * <p>The bones an overlay uses only as reference plates ({@link OverlayReferenceBones}: the plate a {@code scope_view} or
+ * {@code reticle} quad is positioned and sized from, and the aperture group that describes the bore) are skipped as well.
+ * They exist to give a quad a place and a punch a shape; standalone nothing paints a quad and nothing punches a bore, so
+ * drawing them would only put the black plate and the black aperture disc on a scope lying on the ground. The attached
+ * walk has always hidden them for the same reason.</p>
  */
 public final class AttachmentStaticRenderer implements SpecialModelRenderer<AttachmentStaticRenderer.Target> {
 
@@ -57,8 +64,8 @@ public final class AttachmentStaticRenderer implements SpecialModelRenderer<Atta
                 || target.texture() == null) {
             return;
         }
-        // Compiled once per attachment and model and shared with the on-weapon renderer, so the two states can never
-        // disagree about which bones a model contains.
+        // One resolver for every standalone context, compiled once per attachment and model: the definition's
+        // model_part_visibility rules in the standalone state plus the reference plates its overlays never draw here.
         ModelPartVisibilityResolver visibility = visibilityOf(target);
         poseStack.pushPose();
         try {
@@ -74,7 +81,8 @@ public final class AttachmentStaticRenderer implements SpecialModelRenderer<Atta
 
     /**
      * @param target a standalone attachment draw
-     * @return the resolver of that attachment's {@code model_part_visibility} rules, never {@code null}
+     * @return the resolver of that attachment's {@code model_part_visibility} rules plus its overlays' reference plates,
+     *         never {@code null}
      */
     private static ModelPartVisibilityResolver visibilityOf(Target target) {
         AttachmentItem item = target.item();
@@ -82,8 +90,11 @@ public final class AttachmentStaticRenderer implements SpecialModelRenderer<Atta
         if (definition == null) {
             return ModelPartVisibilityResolver.none();
         }
-        return ModelPartVisibilityResolver.of(definition.idString(), target.model(),
-                () -> definition.feature(ModelPartVisibilityFeature.class));
+        return ModelPartVisibilityResolver.ofStandaloneAttachment(definition.idString(), target.model(),
+                () -> definition.feature(ModelPartVisibilityFeature.class),
+                // Evaluated on the first draw of this attachment and model only: the plates are a property of the
+                // definition's overlays, which a resource reload re-reads along with the resolver cache.
+                () -> OverlayReferenceBones.of(definition.overlays()));
     }
 
     private static void submitBone(ModelBone bone, PoseStack poseStack, SubmitNodeCollector collector,

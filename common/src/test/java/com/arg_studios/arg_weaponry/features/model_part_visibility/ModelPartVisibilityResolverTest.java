@@ -33,6 +33,8 @@ class ModelPartVisibilityResolverTest {
     private static final String RETICLE = "reticle";
     private static final String GLASS = "reticle_glass";
     private static final String BODY = "body";
+    private static final String APERTURE = "scope_aperture";
+    private static final String RING = "scope_aperture_ring";
     private static final String ATTACHED = ModelPartRule.IS_ATTACHED_TO_THE_WEAPON;
 
     @BeforeEach
@@ -164,6 +166,42 @@ class ModelPartVisibilityResolverTest {
         assertTrue(resolver.isBoneVisible(OVERLAY, RenderState.STANDALONE));
     }
 
+    @Test
+    void theReferencePlatesOfAnOverlayAreHiddenStandaloneEvenWithNoFeature() {
+        // This is the ground-item bug: the aperture group and the overlay plate exist only to position a quad and to
+        // describe the bore the depth punch opens. Standalone nothing paints a quad and nothing punches a bore, so
+        // drawing them put a black disc across a scope lying on the ground.
+        ModelPartVisibilityResolver resolver = ModelPartVisibilityResolver.compile(null, model(),
+                Set.of(OVERLAY, APERTURE), name -> {
+                });
+
+        assertFalse(resolver.isBoneVisible(APERTURE, RenderState.STANDALONE),
+                "the bore's own disc is not drawn on a standalone optic");
+        assertFalse(resolver.isBoneVisible(OVERLAY, RenderState.STANDALONE),
+                "and neither is the plate an overlay positions its quad from");
+        assertTrue(resolver.isBoneVisible(RING, RenderState.STANDALONE),
+                "the visible aperture ring is ordinary geometry and stays");
+        assertTrue(resolver.isBoneVisible(BODY, RenderState.STANDALONE));
+
+        assertTrue(resolver.isBoneVisible(APERTURE, RenderState.ON_WEAPON),
+                "on the gun the aperture group is still the geometry the punch reads");
+        assertTrue(resolver.isBoneVisible(OVERLAY, RenderState.ON_WEAPON));
+        assertTrue(resolver.isBoneVisible(RING, RenderState.ON_WEAPON));
+    }
+
+    @Test
+    void anExplicitRuleStillHasTheLastWordOverAReferencePlate() {
+        ModelPartVisibilityResolver resolver = ModelPartVisibilityResolver.compile(
+                feature(rule(OVERLAY, true, Map.of(ATTACHED, false))), model(), Set.of(OVERLAY, APERTURE),
+                name -> {
+                });
+
+        assertTrue(resolver.isBoneVisible(OVERLAY, RenderState.STANDALONE),
+                "a creator who asks for the plate in the standalone state gets it");
+        assertFalse(resolver.isBoneVisible(APERTURE, RenderState.STANDALONE),
+                "the plate with no rule stays hidden");
+    }
+
     private static ModelPartVisibilityResolver compile(ModelPartRule... rules) {
         return ModelPartVisibilityResolver.compile(feature(rules), model(), name -> {
         });
@@ -184,10 +222,11 @@ class ModelPartVisibilityResolverTest {
         ModelBone glass = new ModelBone(GLASS, RETICLE, Vec3.ZERO, Vec3.ZERO, List.of(), List.of());
         ModelBone reticle = new ModelBone(RETICLE, BODY, Vec3.ZERO, Vec3.ZERO, List.of(), List.of(glass));
         ModelBone overlay = new ModelBone(OVERLAY, BODY, Vec3.ZERO, Vec3.ZERO, List.of(), List.of());
-        ModelBone ring = new ModelBone("scope_aperture_ring", BODY, Vec3.ZERO, Vec3.ZERO, List.of(), List.of());
+        ModelBone aperture = new ModelBone(APERTURE, BODY, Vec3.ZERO, Vec3.ZERO, List.of(), List.of());
+        ModelBone ring = new ModelBone(RING, BODY, Vec3.ZERO, Vec3.ZERO, List.of(), List.of());
         ModelBone body = new ModelBone(BODY, null, Vec3.ZERO, Vec3.ZERO, List.of(),
-                List.of(reticle, overlay, ring));
+                List.of(reticle, overlay, aperture, ring));
         return new WeaponModel(new ResourceId("arg_pack", "models/test_scope"), "geometry.test_scope", "1.12.0",
-                64, 64, List.of(body, reticle, glass, overlay, ring), List.of(body), 0, 0);
+                64, 64, List.of(body, reticle, glass, overlay, aperture, ring), List.of(body), 0, 0);
     }
 }
