@@ -1,10 +1,10 @@
 package com.arg_studios.arg_weaponry.client.display.editor.preview;
 
 /**
- * Move/rotate gizmo hit-testing and drag math for the display editor preview.
+ * Move/rotate gizmo hit-testing, drag math and unit-space ring geometry for the display editor preview.
  *
- * <p>Axes are projected into the preview rectangle from the orbit camera (or identity in first-person).
- * Dragging an axis updates one TX/TY/TZ or RX/RY/RZ value. Pure, so tests can pin the mapping.</p>
+ * <p>The 3D gizmo is submitted in the same picture-in-picture pass as the item. Hit-testing projects that
+ * same geometry with {@link DisplayPreviewProjection}, so a click cannot disagree with what was drawn.</p>
  */
 public final class DisplayPreviewGizmo {
 
@@ -19,18 +19,61 @@ public final class DisplayPreviewGizmo {
     /** Pixel length of each axis from the origin. */
     public static final int ARM = 42;
 
-    /** Hit slop around an axis, in pixels. */
+    /** Hit slop around an axis or ring, in pixels. */
     public static final float HIT = 10.0F;
+
+    /** ARGB colours for X, Y, Z. */
+    public static final int[] COLOURS = {0xFFE04040, 0xFF40E040, 0xFF4080FF};
+
+    /** Hover/active highlight. */
+    public static final int HIGHLIGHT = 0xFFFFFFFF;
 
     private DisplayPreviewGizmo() {
     }
 
     /**
+     * Unit-space samples of the rotate ring perpendicular to {@code axis}.
+     *
+     * <p>X lies in YZ, Y in XZ, Z in XY, matching Blockbench / three.js TransformControls.</p>
+     *
+     * @param axis    0=X, 1=Y, 2=Z
+     * @param samples points around the circle
+     * @return {@code samples} points on the unit circle
+     */
+    public static float[][] ring(int axis, int samples) {
+        int count = Math.max(3, samples);
+        float[][] points = new float[count][3];
+        for (int i = 0; i < count; i++) {
+            float a = (float) (i * Math.PI * 2.0 / count);
+            float c = (float) Math.cos(a);
+            float s = (float) Math.sin(a);
+            switch (axis) {
+                case 0 -> {
+                    points[i][0] = 0.0F;
+                    points[i][1] = c;
+                    points[i][2] = s;
+                }
+                case 1 -> {
+                    points[i][0] = s;
+                    points[i][1] = 0.0F;
+                    points[i][2] = c;
+                }
+                default -> {
+                    points[i][0] = c;
+                    points[i][1] = s;
+                    points[i][2] = 0.0F;
+                }
+            }
+        }
+        return points;
+    }
+
+    /**
      * Screen-space direction of one world axis after the orbit camera.
      *
-     * @param yawDeg   camera yaw
-     * @param pitchDeg camera pitch
-     * @param axis     the world axis
+     * @param yawDeg      camera yaw
+     * @param pitchDeg    camera pitch
+     * @param axis        the world axis
      * @param firstPerson whether the view is locked first-person (identity)
      * @return {dx, dy} in GUI pixels, y-down
      */
@@ -65,20 +108,18 @@ public final class DisplayPreviewGizmo {
             float cosP = (float) Math.cos(pitch);
             float sinP = (float) Math.sin(pitch);
             float y2 = y * cosP - z1 * sinP;
-            float z2 = y * sinP + z1 * cosP;
             x = x1;
             y = y2;
-            z = z2;
         }
         return new float[] {x * ARM, -y * ARM};
     }
 
     /**
-     * @param mx      mouse X
-     * @param my      mouse Y
-     * @param ox      gizmo origin X
-     * @param oy      gizmo origin Y
-     * @param axes    screen axes for X, Y, Z
+     * @param mx   mouse X
+     * @param my   mouse Y
+     * @param ox   gizmo origin X
+     * @param oy   gizmo origin Y
+     * @param axes screen axes for X, Y, Z
      * @return the nearest axis within {@link #HIT}, or {@code null}
      */
     public static Axis hit(float mx, float my, float ox, float oy, float[][] axes) {
@@ -96,9 +137,9 @@ public final class DisplayPreviewGizmo {
     }
 
     /**
-     * @param mx     mouse X
-     * @param my     mouse Y
-     * @param rings  projected ring polylines for X,Y,Z
+     * @param mx    mouse X
+     * @param my    mouse Y
+     * @param rings projected ring polylines for X,Y,Z
      * @return the nearest ring within {@link #HIT}, or {@code null}
      */
     public static Axis hitRing(float mx, float my, float[][][] rings) {
@@ -140,12 +181,12 @@ public final class DisplayPreviewGizmo {
     /**
      * Rotate drag: change in angle around the gizmo origin, in degrees.
      *
-     * @param ox   origin X
-     * @param oy   origin Y
-     * @param px   previous mouse X
-     * @param py   previous mouse Y
-     * @param mx   current mouse X
-     * @param my   current mouse Y
+     * @param ox origin X
+     * @param oy origin Y
+     * @param px previous mouse X
+     * @param py previous mouse Y
+     * @param mx current mouse X
+     * @param my current mouse Y
      * @return degrees
      */
     public static float rotateDelta(float ox, float oy, float px, float py, float mx, float my) {
@@ -159,6 +200,15 @@ public final class DisplayPreviewGizmo {
             deg += 360.0F;
         }
         return deg;
+    }
+
+    /**
+     * @param colour the idle axis colour
+     * @param active whether this axis is hovered or dragged
+     * @return the colour to draw
+     */
+    public static int colour(int colour, boolean active) {
+        return active ? HIGHLIGHT : colour;
     }
 
     private static float distanceToSegment(float px, float py, float ax, float ay, float bx, float by) {

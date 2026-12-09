@@ -417,16 +417,16 @@ public final class DisplayEditorScreen extends Screen {
     private void drawPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         Rect preview = layout.preview();
         DisplayEditorTheme.preview(graphics, preview);
+        gizmoProjected = projectGizmo();
+        gizmoHover = gizmoAxis != null ? gizmoAxis : hitGizmo(mouseX, mouseY);
+        DisplayPreviewProjection.Camera camera = sceneCamera();
         ((GuiGraphicsExtractorAccess) graphics).argWeaponry$guiRenderState()
-                .addPicturesInPictureState(new DisplayPreviewState(preview.x() + 1, preview.right() - 1,
-                        preview.y() + 1, preview.bottom() - 18, 20.0F, previewCamera.yaw(), previewCamera.pitch(),
+                .addPicturesInPictureState(new DisplayPreviewState(camera.x0(), camera.x1(), camera.y0(), camera.y1(),
+                        DisplayPreviewProjection.PIP_SCALE, previewCamera.yaw(), previewCamera.pitch(),
                         previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(),
                         previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
-                        previewCamera.firstPerson(), null));
-        gizmoProjected = projectGizmo();
-        gizmoHover = hitGizmo(mouseX, mouseY);
+                        previewCamera.firstPerson(), editor.hasSubject() ? gizmoMode : null, gizmoHover, null));
         drawGizmoTools(graphics, mouseX, mouseY);
-        drawGizmo(graphics);
         if (previewCamera.firstPerson()) {
             drawCrosshair(graphics, preview);
             DisplayEditorTheme.centered(graphics, font, "LMB gizmo  ·  wheel zoom  ·  orbit locked", layout.hint(),
@@ -451,15 +451,15 @@ public final class DisplayEditorScreen extends Screen {
         return new Rect(move.right() + 4, move.y(), 18, 18);
     }
 
-    private DisplayPreviewProjection.Projected projectGizmo() {
+    private DisplayPreviewProjection.Camera sceneCamera() {
         Rect preview = layout.preview();
-        DisplayPreviewProjection.Camera camera = new DisplayPreviewProjection.Camera(
-                previewCamera.panX(), previewCamera.panY(), previewCamera.zoom(), previewCamera.yaw(),
-                previewCamera.pitch(), previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
-                previewCamera.firstPerson(), preview.width(), preview.height());
-        return DisplayPreviewProjection.project(camera,
-                DisplayPreviewProjection.itemMatrix(editor.context(), editor.liveTransform(editor.context())),
-                preview.x(), preview.y());
+        return DisplayPreviewProjection.of(previewCamera, preview.x(), preview.y(), preview.width(),
+                preview.height());
+    }
+
+    private DisplayPreviewProjection.Projected projectGizmo() {
+        return DisplayPreviewProjection.project(sceneCamera(),
+                DisplayPreviewProjection.itemMatrix(editor.context(), editor.liveTransform(editor.context())));
     }
 
     private int gizmoOriginX() {
@@ -476,7 +476,7 @@ public final class DisplayEditorScreen extends Screen {
     }
 
     private DisplayPreviewGizmo.Axis hitGizmo(int mouseX, int mouseY) {
-        if (gizmoProjected == null) {
+        if (gizmoProjected == null || !sceneCamera().contains(mouseX, mouseY)) {
             return null;
         }
         if (gizmoMode == DisplayPreviewGizmo.Mode.ROTATE) {
@@ -495,62 +495,6 @@ public final class DisplayEditorScreen extends Screen {
             tooltip = "Move";
         } else if (contains(gizmoRotateButton(), mouseX, mouseY)) {
             tooltip = "Rotate";
-        }
-    }
-
-    private void drawGizmo(GuiGraphicsExtractor graphics) {
-        if (gizmoProjected == null) {
-            return;
-        }
-        int ox = Math.round(gizmoProjected.x());
-        int oy = Math.round(gizmoProjected.y());
-        int[] colours = {0xFFE04040, 0xFF40E040, 0xFF4080FF};
-        DisplayPreviewGizmo.Axis active = gizmoAxis != null ? gizmoAxis : gizmoHover;
-        if (gizmoMode == DisplayPreviewGizmo.Mode.ROTATE) {
-            for (int i = 0; i < 3; i++) {
-                int colour = active != null && active.ordinal() == i ? 0xFFFFFFFF : colours[i];
-                float[][] ring = gizmoProjected.rings()[i];
-                for (int p = 0; p < ring.length; p++) {
-                    float[] a = ring[p];
-                    float[] b = ring[(p + 1) % ring.length];
-                    drawLine(graphics, Math.round(a[0]), Math.round(a[1]), Math.round(b[0]), Math.round(b[1]), colour);
-                }
-            }
-        } else {
-            float[][] axes = gizmoProjected.axes();
-            for (int i = 0; i < 3; i++) {
-                int x1 = ox + Math.round(axes[i][0]);
-                int y1 = oy + Math.round(axes[i][1]);
-                int colour = active != null && active.ordinal() == i ? 0xFFFFFFFF : colours[i];
-                drawLine(graphics, ox, oy, x1, y1, colour);
-                drawCone(graphics, ox, oy, x1, y1, colour);
-            }
-        }
-        graphics.fill(ox - 2, oy - 2, ox + 3, oy + 3, 0xFFFFFFFF);
-    }
-
-    private static void drawCone(GuiGraphicsExtractor graphics, int ox, int oy, int x1, int y1, int colour) {
-        float dx = x1 - ox;
-        float dy = y1 - oy;
-        float len = (float) Math.sqrt(dx * dx + dy * dy);
-        if (len < 1.0F) {
-            return;
-        }
-        float px = -dy / len * 4.0F;
-        float py = dx / len * 4.0F;
-        float bx = x1 - dx / len * 8.0F;
-        float by = y1 - dy / len * 8.0F;
-        drawLine(graphics, x1, y1, Math.round(bx + px), Math.round(by + py), colour);
-        drawLine(graphics, x1, y1, Math.round(bx - px), Math.round(by - py), colour);
-        drawLine(graphics, Math.round(bx + px), Math.round(by + py), Math.round(bx - px), Math.round(by - py), colour);
-    }
-
-    private static void drawLine(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1, int colour) {
-        int steps = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
-        for (int i = 0; i <= steps; i++) {
-            int x = x0 + (x1 - x0) * i / steps;
-            int y = y0 + (y1 - y0) * i / steps;
-            graphics.fill(x, y, x + 1, y + 1, colour);
         }
     }
 

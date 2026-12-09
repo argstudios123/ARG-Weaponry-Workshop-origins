@@ -3,28 +3,78 @@ package com.arg_studios.arg_weaponry.client.display.editor.preview;
 import com.arg_studios.arg_weaponry.client.display.DisplayTransform;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * The view and item matrices the display-editor preview uses, so the gizmo can project the same origin
- * the model is drawn at.
+ * The exact view, item and picture-in-picture matrices the display-editor preview uses.
+ *
+ * <p>The PIP renderer translates to the texture centre, scales by {@code guiScale * }{@link #PIP_SCALE}
+ * (Z flipped), then {@link DisplayPreviewRenderer} applies {@link #FLIP} and {@link #viewMatrix}.
+ * A GUI-pixel projection of the item origin therefore has to use that same chain and the PIP rectangle
+ * ({@code preview} inset by {@link #SCENE_INSET} / {@link #SCENE_HINT}), not the chrome around it.</p>
  */
 public final class DisplayPreviewProjection {
+
+    /**
+     * {@link DisplayPreviewState#scale()} handed to vanilla's PIP renderer. One world unit after the
+     * view matrix becomes this many GUI pixels.
+     */
+    public static final float PIP_SCALE = 20.0F;
 
     /** Orbit scale applied after pan, matching {@link DisplayPreviewRenderer}. */
     public static final float ORBIT_SCALE = 1.35F;
 
+    /** Inset from the preview chrome to the PIP rectangle, matching {@link DisplayEditorScreen}. */
+    public static final int SCENE_INSET = 1;
+
+    /** Bottom pad reserved for the zoom/hint row, matching {@link DisplayEditorScreen}. */
+    public static final int SCENE_HINT = 18;
+
     /** Samples on a rotate ring. */
     public static final int RING_SAMPLES = 32;
+
+    /** PIP Y-up conversion applied after vanilla's {@code scale(s, s, -s)}. */
+    public static final Matrix4f FLIP = new Matrix4f().scale(1.0F, -1.0F, -1.0F);
 
     private DisplayPreviewProjection() {
     }
 
     /**
-     * Camera fields needed to rebuild the preview view matrix.
+     * Camera fields needed to rebuild the preview view matrix and the PIP viewport.
+     *
+     * @param panX        view-plane pan X
+     * @param panY        view-plane pan Y
+     * @param zoom        zoom multiplier
+     * @param yaw         orbit yaw in degrees
+     * @param pitch       orbit pitch in degrees
+     * @param atX         look-at X in blocks
+     * @param atY         look-at Y in blocks
+     * @param atZ         look-at Z in blocks
+     * @param firstPerson whether the view is locked first-person
+     * @param x0          PIP left in GUI pixels
+     * @param y0          PIP top in GUI pixels
+     * @param x1          PIP right in GUI pixels
+     * @param y1          PIP bottom in GUI pixels
      */
     public record Camera(float panX, float panY, float zoom, float yaw, float pitch,
-                         float atX, float atY, float atZ, boolean firstPerson, int previewW, int previewH) {
+                         float atX, float atY, float atZ, boolean firstPerson,
+                         int x0, int y0, int x1, int y1) {
+
+        /** @return PIP width in GUI pixels */
+        public int width() {
+            return Math.max(1, x1 - x0);
+        }
+
+        /** @return PIP height in GUI pixels */
+        public int height() {
+            return Math.max(1, y1 - y0);
+        }
+
+        /** @return whether {@code (x, y)} lies inside the PIP rectangle */
+        public boolean contains(float x, float y) {
+            return x >= x0 && x < x1 && y >= y0 && y < y1;
+        }
     }
 
     /**
@@ -33,9 +83,40 @@ public final class DisplayPreviewProjection {
      * @param x     origin X
      * @param y     origin Y
      * @param axes  screen vectors of length {@link DisplayPreviewGizmo#ARM} for X,Y,Z
-     * @param rings ring polylines, 32 points each, for X,Y,Z
+     * @param rings ring polylines, {@link #RING_SAMPLES} points each, for X,Y,Z
      */
     public record Projected(float x, float y, float[][] axes, float[][][] rings) {
+    }
+
+    /**
+     * The PIP rectangle inside the preview chrome.
+     *
+     * @param previewX preview left
+     * @param previewY preview top
+     * @param previewW preview width
+     * @param previewH preview height
+     * @return the camera viewport for that chrome
+     */
+    public static Camera viewport(float panX, float panY, float zoom, float yaw, float pitch,
+                                  float atX, float atY, float atZ, boolean firstPerson,
+                                  int previewX, int previewY, int previewW, int previewH) {
+        return new Camera(panX, panY, zoom, yaw, pitch, atX, atY, atZ, firstPerson,
+                previewX + SCENE_INSET, previewY + SCENE_INSET,
+                previewX + previewW - SCENE_INSET, previewY + previewH - SCENE_HINT);
+    }
+
+    /**
+     * @param camera the live preview camera
+     * @param previewX preview left
+     * @param previewY preview top
+     * @param previewW preview width
+     * @param previewH preview height
+     * @return the projection camera for that chrome
+     */
+    public static Camera of(DisplayPreviewCamera camera, int previewX, int previewY, int previewW, int previewH) {
+        return viewport(camera.panX(), camera.panY(), camera.zoom(), camera.yaw(), camera.pitch(),
+                camera.atX(), camera.atY(), camera.atZ(), camera.firstPerson(),
+                previewX, previewY, previewW, previewH);
     }
 
     /**
@@ -47,10 +128,7 @@ public final class DisplayPreviewProjection {
     public static Matrix4f viewMatrix(Camera camera) {
         Matrix4f view = new Matrix4f();
         if (camera.firstPerson()) {
-            int height = Math.max(1, camera.previewH());
-            float halfFov = (float) Math.tan(Math.toRadians(35.0));
-            float scale = ((height / 2.0F) / Math.max(0.1F, halfFov)) * Math.max(0.15F, camera.zoom());
-            view.scale(scale);
+            view.scale(firstPersonViewScale(camera));
             return view;
         }
         view.translate(camera.panX(), -camera.panY(), 0.0F);
@@ -60,6 +138,52 @@ public final class DisplayPreviewProjection {
         view.rotateY((float) Math.toRadians(-camera.yaw()));
         view.translate(-camera.atX(), -camera.atY(), -camera.atZ());
         return view;
+    }
+
+    /**
+     * Uniform scale the view matrix applies to world units, used to keep the gizmo a constant
+     * on-screen size.
+     *
+     * @param camera the camera
+     * @return world units to view units
+     */
+    public static float viewScale(Camera camera) {
+        if (camera.firstPerson()) {
+            return firstPersonViewScale(camera);
+        }
+        return Math.max(0.15F, camera.zoom()) * ORBIT_SCALE;
+    }
+
+    /**
+     * 70° FOV pixel scale, divided by {@link #PIP_SCALE} so vanilla's PIP scale does not apply it twice.
+     * One world unit then covers {@code (height / 2) / tan(35°)} GUI pixels, which keeps the hand on screen.
+     */
+    private static float firstPersonViewScale(Camera camera) {
+        int height = Math.max(1, camera.height());
+        float halfFov = (float) Math.tan(Math.toRadians(35.0));
+        float pixels = ((height / 2.0F) / Math.max(0.1F, halfFov)) * Math.max(0.15F, camera.zoom());
+        return pixels / PIP_SCALE;
+    }
+
+    /**
+     * World-space size of a unit gizmo axis so that it projects to {@link DisplayPreviewGizmo#ARM}
+     * GUI pixels.
+     *
+     * @param camera the camera
+     * @return world units per gizmo-local unit
+     */
+    public static float gizmoWorldScale(Camera camera) {
+        return DisplayPreviewGizmo.ARM / (PIP_SCALE * Math.max(1.0E-4F, viewScale(camera)));
+    }
+
+    /**
+     * {@code FLIP * view}, the pose {@link DisplayPreviewRenderer} has when it submits the scene.
+     *
+     * @param camera the camera
+     * @return the matrix
+     */
+    public static Matrix4f pipView(Camera camera) {
+        return new Matrix4f(FLIP).mul(viewMatrix(camera));
     }
 
     /**
@@ -117,19 +241,48 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * Projects the item origin and its local axes into the preview rectangle.
+     * Pose of a constant-size local-axis gizmo sitting on the item's transformed pivot.
      *
-     * @param camera    the camera
-     * @param item      the item world matrix
-     * @param previewX  left of the PIP rectangle
-     * @param previewY  top of the PIP rectangle
+     * <p>Translation matches the item origin. The basis follows the item's local axes with scale
+     * stripped so a unit arrow stays {@link DisplayPreviewGizmo#ARM} pixels long at any zoom.</p>
+     *
+     * @param item   the item world matrix
+     * @param camera the camera
+     * @return the gizmo world matrix
+     */
+    public static Matrix4f gizmoPose(Matrix4f item, Camera camera) {
+        Vector3f origin = item.transformPosition(0.0F, 0.0F, 0.0F, new Vector3f());
+        Vector3f x = axis(item, 1.0F, 0.0F, 0.0F);
+        Vector3f y = axis(item, 0.0F, 1.0F, 0.0F);
+        Vector3f z = axis(item, 0.0F, 0.0F, 1.0F);
+        float scale = gizmoWorldScale(camera);
+        Matrix4f pose = new Matrix4f();
+        pose.m00(x.x * scale);
+        pose.m01(x.y * scale);
+        pose.m02(x.z * scale);
+        pose.m10(y.x * scale);
+        pose.m11(y.y * scale);
+        pose.m12(y.z * scale);
+        pose.m20(z.x * scale);
+        pose.m21(z.y * scale);
+        pose.m22(z.z * scale);
+        pose.m30(origin.x);
+        pose.m31(origin.y);
+        pose.m32(origin.z);
+        pose.m33(1.0F);
+        return pose;
+    }
+
+    /**
+     * Projects the item origin and the constant-size local gizmo into the PIP rectangle.
+     *
+     * @param camera the camera, including the PIP viewport
+     * @param item   the item world matrix
      * @return the projected gizmo
      */
-    public static Projected project(Camera camera, Matrix4f item, int previewX, int previewY) {
-        Matrix4f view = viewMatrix(camera);
-        Matrix4f flip = new Matrix4f().scale(1.0F, -1.0F, -1.0F);
-        Matrix4f pip = new Matrix4f(flip).mul(view).mul(item);
-        float[] origin = projectPoint(pip, 0.0F, 0.0F, 0.0F, camera, previewX, previewY);
+    public static Projected project(Camera camera, Matrix4f item) {
+        Matrix4f pip = pipView(camera).mul(gizmoPose(item, camera));
+        float[] origin = projectPoint(pip, 0.0F, 0.0F, 0.0F, camera);
         float[][] axes = new float[3][2];
         float[][][] rings = new float[3][RING_SAMPLES][2];
         float[][] dirs = {
@@ -138,73 +291,43 @@ public final class DisplayPreviewProjection {
                 {0.0F, 0.0F, 1.0F}
         };
         for (int axis = 0; axis < 3; axis++) {
-            float[] tip = projectPoint(pip, dirs[axis][0], dirs[axis][1], dirs[axis][2], camera, previewX, previewY);
-            float dx = tip[0] - origin[0];
-            float dy = tip[1] - origin[1];
-            float len = (float) Math.sqrt(dx * dx + dy * dy);
-            if (len < 1.0E-3F) {
-                axes[axis][0] = 0.0F;
-                axes[axis][1] = 0.0F;
-            } else {
-                float scale = DisplayPreviewGizmo.ARM / len;
-                axes[axis][0] = dx * scale;
-                axes[axis][1] = dy * scale;
-            }
-            float[] u = orthogonal(dirs[axis]);
-            float[] v = cross(dirs[axis], u);
+            float[] tip = projectPoint(pip, dirs[axis][0], dirs[axis][1], dirs[axis][2], camera);
+            axes[axis][0] = tip[0] - origin[0];
+            axes[axis][1] = tip[1] - origin[1];
+            float[][] local = DisplayPreviewGizmo.ring(axis, RING_SAMPLES);
             for (int i = 0; i < RING_SAMPLES; i++) {
-                float a = (float) (i * Math.PI * 2.0 / RING_SAMPLES);
-                float c = (float) Math.cos(a);
-                float s = (float) Math.sin(a);
-                float wx = c * u[0] + s * v[0];
-                float wy = c * u[1] + s * v[1];
-                float wz = c * u[2] + s * v[2];
-                float[] p = projectPoint(pip, wx, wy, wz, camera, previewX, previewY);
-                float rx = p[0] - origin[0];
-                float ry = p[1] - origin[1];
-                float rlen = (float) Math.sqrt(rx * rx + ry * ry);
-                if (rlen < 1.0E-3F) {
-                    rings[axis][i][0] = origin[0];
-                    rings[axis][i][1] = origin[1];
-                } else {
-                    float scale = DisplayPreviewGizmo.ARM / rlen;
-                    rings[axis][i][0] = origin[0] + rx * scale;
-                    rings[axis][i][1] = origin[1] + ry * scale;
-                }
+                rings[axis][i] = projectPoint(pip, local[i][0], local[i][1], local[i][2], camera);
             }
         }
         return new Projected(origin[0], origin[1], axes, rings);
     }
 
-    private static float[] projectPoint(Matrix4f pip, float x, float y, float z, Camera camera, int previewX,
-                                        int previewY) {
+    /**
+     * GUI-pixel projection of the item origin through the same matrices the preview draws with.
+     *
+     * @param camera the camera
+     * @param item   the item world matrix
+     * @return {x, y} in GUI pixels
+     */
+    public static float[] projectItemOrigin(Camera camera, Matrix4f item) {
+        Matrix4f pip = pipView(camera).mul(item);
+        return projectPoint(pip, 0.0F, 0.0F, 0.0F, camera);
+    }
+
+    private static float[] projectPoint(Matrix4f pip, float x, float y, float z, Camera camera) {
         Vector4f p = pip.transform(new Vector4f(x, y, z, 1.0F));
-        float unit = camera.firstPerson() ? 1.0F : Math.max(1, camera.previewH()) / 4.0F;
-        float sx = previewX + camera.previewW() / 2.0F + p.x * unit;
-        float sy = previewY + camera.previewH() / 2.0F + p.y * unit;
+        float sx = camera.x0() + camera.width() / 2.0F + p.x * PIP_SCALE;
+        float sy = camera.y0() + camera.height() / 2.0F + p.y * PIP_SCALE;
         return new float[] {sx, sy};
     }
 
-    private static float[] orthogonal(float[] axis) {
-        if (Math.abs(axis[1]) < 0.9F) {
-            return cross(axis, new float[] {0.0F, 1.0F, 0.0F});
+    private static Vector3f axis(Matrix4f item, float x, float y, float z) {
+        Vector3f dir = item.transformDirection(x, y, z, new Vector3f());
+        if (dir.lengthSquared() < 1.0E-8F) {
+            dir.set(x, y, z);
+        } else {
+            dir.normalize();
         }
-        return cross(axis, new float[] {1.0F, 0.0F, 0.0F});
-    }
-
-    private static float[] cross(float[] a, float[] b) {
-        float[] c = {
-                a[1] * b[2] - a[2] * b[1],
-                a[2] * b[0] - a[0] * b[2],
-                a[0] * b[1] - a[1] * b[0]
-        };
-        float len = (float) Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
-        if (len < 1.0E-4F) {
-            return new float[] {1.0F, 0.0F, 0.0F};
-        }
-        c[0] /= len;
-        c[1] /= len;
-        c[2] /= len;
-        return c;
+        return dir;
     }
 }

@@ -88,6 +88,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         poseStack.mulPose(DisplayPreviewProjection.viewMatrix(cameraOf(state)));
         try {
             submitScene(poseStack, collector);
+            submitGizmo(poseStack, collector, state);
         } catch (RuntimeException exception) {
             // A preview must never take the game down: log once per failure and leave the rectangle empty.
             com.arg_studios.arg_weaponry.Constants.LOG.warn("[ARG] Display editor preview failed: {}",
@@ -100,7 +101,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     private static DisplayPreviewProjection.Camera cameraOf(DisplayPreviewState state) {
         return new DisplayPreviewProjection.Camera(state.panX(), state.panY(), state.zoom(), state.yaw(),
                 state.pitch(), state.atX(), state.atY(), state.atZ(), state.firstPerson(),
-                Math.max(1, state.x1() - state.x0()), Math.max(1, state.y1() - state.y0()));
+                state.x0(), state.y0(), state.x1(), state.y1());
     }
 
     private void submitScene(PoseStack poseStack, SubmitNodeCollector collector) {
@@ -125,25 +126,28 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         }
     }
 
-    /** Floor grid plus RGB axis gnomon, Blockbench Display-mode style. */
+    /** Floor grid plus RGB axis gnomon through the scene origin, Blockbench Display-mode style. */
     private void submitGridAndAxes(PoseStack poseStack, SubmitNodeCollector collector) {
-        float extent = 1.5F;
-        float step = 0.5F;
-        for (float x = -extent; x <= extent + 0.01F; x += step) {
-            submitBar(Items.DARK_OAK_PLANKS, poseStack, collector, x, -0.001F, 0.0F, 0.012F, 0.004F, extent * 2.0F);
-        }
-        for (float z = -extent; z <= extent + 0.01F; z += step) {
-            submitBar(Items.DARK_OAK_PLANKS, poseStack, collector, 0.0F, -0.001F, z, extent * 2.0F, 0.004F, 0.012F);
-        }
-        submitBar(Items.REDSTONE_BLOCK, poseStack, collector, 0.55F, 0.0F, 0.0F, 1.1F, 0.02F, 0.02F);
-        submitBar(Items.EMERALD_BLOCK, poseStack, collector, 0.0F, 0.55F, 0.0F, 0.02F, 1.1F, 0.02F);
-        submitBar(Items.LAPIS_BLOCK, poseStack, collector, 0.0F, 0.0F, 0.55F, 0.02F, 0.02F, 1.1F);
+        DisplayPreviewGizmoDraw.submitGrid(poseStack, collector);
+        DisplayPreviewGizmoDraw.submitWorldAxes(poseStack, collector);
     }
 
-    private void submitBar(net.minecraft.world.item.Item item, PoseStack poseStack, SubmitNodeCollector collector,
-                           float x, float y, float z, float sx, float sy, float sz) {
-        submitBlock(item, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(x, y, z).scale(sx, sy, sz));
+    /**
+     * Item-local gizmo at the same pivot the subject was submitted with, constant on-screen size.
+     */
+    private void submitGizmo(PoseStack poseStack, SubmitNodeCollector collector, DisplayPreviewState state) {
+        if (state.gizmoMode() == null) {
+            return;
+        }
+        DisplayEditor editor = DisplayEditor.instance();
+        if (!editor.hasSubject()) {
+            return;
+        }
+        Matrix4f item = DisplayPreviewProjection.itemMatrix(editor.context(), editor.liveTransform(editor.context()));
+        poseStack.pushPose();
+        poseStack.mulPose(DisplayPreviewProjection.gizmoPose(item, cameraOf(state)));
+        DisplayPreviewGizmoDraw.submitGizmo(poseStack, collector, state.gizmoMode(), state.gizmoHover());
+        poseStack.popPose();
     }
 
     /** Inventory slot frame behind the item, using the gui display transform. */

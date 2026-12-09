@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
  * @param x1          right edge in GUI pixels
  * @param y0          top edge in GUI pixels
  * @param y1          bottom edge in GUI pixels
- * @param scale       unused; kept so older PIP wiring still compiles
+ * @param scale       PIP world-to-GUI scale; must stay {@link DisplayPreviewProjection#PIP_SCALE}
  * @param yaw         orbit yaw in degrees
  * @param pitch       orbit pitch in degrees
  * @param zoom        zoom multiplier
@@ -21,11 +21,15 @@ import org.jetbrains.annotations.Nullable;
  * @param atY         look-at Y in blocks
  * @param atZ         look-at Z in blocks
  * @param firstPerson whether this is a locked first-person view
+ * @param gizmoMode   move/rotate gizmo, or {@code null} to hide it
+ * @param gizmoHover  hovered or dragged axis, or {@code null}
  * @param scissorArea the clipping rectangle, or {@code null}
  */
 public record DisplayPreviewState(int x0, int x1, int y0, int y1, float scale,
                                   float yaw, float pitch, float zoom, float panX, float panY,
                                   float atX, float atY, float atZ, boolean firstPerson,
+                                  @Nullable DisplayPreviewGizmo.Mode gizmoMode,
+                                  @Nullable DisplayPreviewGizmo.Axis gizmoHover,
                                   @Nullable ScreenRectangle scissorArea) implements PictureInPictureRenderState {
 
     @Override
