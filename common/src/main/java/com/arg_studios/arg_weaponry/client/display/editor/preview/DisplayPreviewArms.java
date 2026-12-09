@@ -54,6 +54,25 @@ public final class DisplayPreviewArms {
     }
 
     /**
+     * Draws the frozen vanilla first-person arm ({@code renderPlayerArm} with equip=1, swing=0).
+     *
+     * @param poseStack the camera-space pose (eye at origin, looking forward)
+     * @param collector the submit collector
+     * @param light     packed light
+     * @param left      whether this is the left hand
+     */
+    public static void submitArm(PoseStack poseStack, SubmitNodeCollector collector, int light, boolean left) {
+        if (poseStack == null || collector == null) {
+            return;
+        }
+        float sign = left ? -1.0F : 1.0F;
+        poseStack.pushPose();
+        poseArm(poseStack, sign);
+        submitArmModel(poseStack, collector, light, left);
+        poseStack.popPose();
+    }
+
+    /**
      * Draws the first-person arm in its in-game pose, then the item at the vanilla hand offset.
      *
      * @param poseStack the camera-space pose (eye at origin, looking forward)
@@ -64,14 +83,11 @@ public final class DisplayPreviewArms {
      */
     public static void submitFirstPerson(PoseStack poseStack, SubmitNodeCollector collector, int light, boolean left,
                                          Runnable item) {
-        if (poseStack == null || collector == null) {
+        submitArm(poseStack, collector, light, left);
+        if (poseStack == null) {
             return;
         }
         float sign = left ? -1.0F : 1.0F;
-        poseStack.pushPose();
-        poseArm(poseStack, sign);
-        submitArm(poseStack, collector, light, left);
-        poseStack.popPose();
         poseStack.pushPose();
         poseStack.translate(sign * HAND_X, HAND_Y, HAND_Z);
         if (item != null) {
@@ -93,7 +109,7 @@ public final class DisplayPreviewArms {
         poseStack.translate(sign * 5.6F, 0.0F, 0.0F);
     }
 
-    private static void submitArm(PoseStack poseStack, SubmitNodeCollector collector, int light, boolean left) {
+    private static void submitArmModel(PoseStack poseStack, SubmitNodeCollector collector, int light, boolean left) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null) {

@@ -4,13 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arg_studios.arg_weaponry.client.display.DisplayTransform;
+import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 /**
- * First-person preview uses a real 70° perspective camera at the eye.
+ * First-person preview uses vanilla's hand projection and {@code applyItemArmTransform}.
  */
 class DisplayPreviewFirstPersonTest {
 
@@ -86,6 +88,43 @@ class DisplayPreviewFirstPersonTest {
         float[] screen = gizmo.axes()[2];
         float delta = DisplayPreviewGizmo.moveDelta(screen[0], screen[1], screen);
         assertTrue(delta > 0.0F, "dragging along +Z increases TZ, delta=" + delta);
+    }
+
+    @Test
+    void editorFirstPersonItemMatrixEqualsVanillaHandTimesDisplayViews() {
+        DisplayTransform transform = new DisplayTransform(new Vec3(0.02F, 6.78F, -3.33F),
+                new Vec3(-12.64F, 18.51F, 0.0F), new Vec3(1.0F, 1.0F, 1.0F));
+        for (boolean left : new boolean[] {false, true}) {
+            Matrix4f editor = DisplayPreviewFirstPerson.itemMatrix(left, transform);
+            Matrix4f vanilla = DisplayPreviewVanilla.firstPersonItem(left)
+                    .mul(StaticWeaponPlacement.localTransform(transform, left));
+            assertMatrixEquals(vanilla, editor, left ? "left" : "right");
+            Vector4f w = editor.transform(new Vector4f(0.0F, 0.0F, 0.0F, 1.0F));
+            assertEquals(1.0F, w.w, 1.0E-5F, "item pose is affine, not a projection");
+        }
+    }
+
+    @Test
+    void gizmoOriginThroughCapturedHandProjectionLandsOnTheGeometryCentre() {
+        DisplayPreviewProjection.Camera camera = letterboxedFirstPerson();
+        Vector3f pivot = new Vector3f(0.12F, -0.08F, 0.04F);
+        DisplayTransform transform = pose(4.25F, -3.5F, -11.5F);
+        Matrix4f item = DisplayPreviewFirstPerson.itemMatrix(false, transform);
+        Matrix4f projection = DisplayPreviewFirstPerson.handProjection(camera);
+        float[] expected = DisplayPreviewFirstPerson.toScreen(projection, item, pivot.x, pivot.y, pivot.z,
+                camera);
+        DisplayPreviewProjection.Projected gizmo = DisplayPreviewProjection.project(camera,
+                "firstperson_righthand", transform, false, pivot, 0.0F, 0.0F);
+        assertEquals(expected[0], gizmo.x(), 0.05F);
+        assertEquals(expected[1], gizmo.y(), 0.05F);
+        float[] origin = DisplayPreviewProjection.projectItemOrigin(camera, item);
+        float[] reconstructed = DisplayPreviewFirstPerson.toScreen(projection, item, 0.0F, 0.0F, 0.0F, camera);
+        assertEquals(reconstructed[0], origin[0], 0.05F);
+        assertEquals(reconstructed[1], origin[1], 0.05F);
+    }
+
+    private static void assertMatrixEquals(Matrix4f expected, Matrix4f actual, String label) {
+        assertTrue(expected.equals(actual, 1.0E-4F), label);
     }
 
     private static DisplayTransform pose(float tx, float ty, float tz) {

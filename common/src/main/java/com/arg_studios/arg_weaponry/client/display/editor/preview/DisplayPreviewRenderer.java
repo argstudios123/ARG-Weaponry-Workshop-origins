@@ -3,20 +3,38 @@ package com.arg_studios.arg_weaponry.client.display.editor.preview;
 import com.arg_studios.arg_weaponry.client.display.StaticWeaponPlacement;
 import com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor;
 import com.arg_studios.arg_weaponry.client.render.AttachmentStaticRenderer;
+import com.arg_studios.arg_weaponry.client.render.FirstPersonProjection;
 import com.arg_studios.arg_weaponry.client.render.WeaponStaticRenderer;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
+import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.cuboid.ItemTransform;
@@ -26,7 +44,12 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * Renders the display editor's isolated preview scene into a picture-in-picture texture.
@@ -44,6 +67,9 @@ import org.joml.Vector3f;
  *       {@link BlockModelResolver} (stone, white concrete + {@code minecraft:block/item_frame},
  *       {@code minecraft:block/oak_shelf}), placed with the same parent matrices
  *       {@code ItemFrameRenderer} and {@code ShelfRenderer} use;</li>
+ *   <li>first-person overrides {@link #prepare} and draws with {@code GameRenderer}'s hand
+ *       projection plus {@code applyItemArmTransform} / {@code ItemStackRenderState.submit},
+ *       the same path in-game first-person items use.</li>
  * </ul>
  *
  * <p>The pose stack handed in is in GUI pixels with the origin at the top-centre of the preview rectangle; the renderer flips it
@@ -63,10 +89,15 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     /** Full-bright light, so the reference scene is readable in any world light level. */
     private static final int LIGHT = 0x00F000F0;
 
-    private boolean showArm;
-
     private static final ItemTransform RIGHT_HAND_CENTRING = centring(false);
-    private static final ItemTransform LEFT_HAND_CENTRING = centring(true);
+
+    private @Nullable GpuTexture firstPersonTexture;
+    private @Nullable GpuTextureView firstPersonTextureView;
+    private @Nullable GpuTexture firstPersonDepth;
+    private @Nullable GpuTextureView firstPersonDepthView;
+    private final Projection firstPersonProjection = new Projection();
+    private @Nullable ProjectionMatrixBuffer firstPersonProjectionBuffer;
+    private final SubmitNodeStorage firstPersonNodes = new SubmitNodeStorage();
 
     @Override
     public Class<DisplayPreviewState> getRenderStateClass() {
@@ -90,11 +121,175 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     }
 
     @Override
+    public void prepare(DisplayPreviewState state, GuiRenderState guiRenderState,
+                        FeatureRenderDispatcher featureRenderDispatcher, int guiScale) {
+        if (state.firstPerson()) {
+            prepareFirstPerson(state, guiRenderState, featureRenderDispatcher, guiScale);
+            return;
+        }
+        super.prepare(state, guiRenderState, featureRenderDispatcher, guiScale);
+    }
+
+    @Override
+    public void close() {
+        closeFirstPerson();
+        super.close();
+    }
+
+    /**
+     * Vanilla first-person hand pass into an offscreen target whose aspect matches the
+     * letterboxed game window, then blit that target into the frame.
+     */
+    private void prepareFirstPerson(DisplayPreviewState state, GuiRenderState guiRenderState,
+                                    FeatureRenderDispatcher featureRenderDispatcher, int guiScale) {
+        int width = Math.max(1, (state.x1() - state.x0()) * guiScale);
+        int height = Math.max(1, (state.y1() - state.y0()) * guiScale);
+        boolean resize = firstPersonTexture == null
+                || firstPersonTexture.getWidth(0) != width
+                || firstPersonTexture.getHeight(0) != height;
+        ensureFirstPersonTarget(resize, width, height);
+        firstPersonProjection.setupPerspective(FirstPersonProjection.NEAR_PLANE, DisplayPreviewFirstPerson.FAR,
+                DisplayPreviewFirstPerson.FOV_DEGREES, width, height);
+        if (firstPersonProjectionBuffer == null) {
+            firstPersonProjectionBuffer = new ProjectionMatrixBuffer("ARG display preview first-person");
+        }
+        RenderSystem.setProjectionMatrix(firstPersonProjectionBuffer.getBuffer(firstPersonProjection),
+                ProjectionType.PERSPECTIVE);
+
+        Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
+        modelViewStack.pushMatrix();
+        PoseStack poseStack = new PoseStack();
+        try {
+            submitFirstPersonScene(state, poseStack, firstPersonNodes);
+            try (FeatureRenderDispatcher.PreparedFrame frame = featureRenderDispatcher.prepareFrame(firstPersonNodes);
+                 RenderPass renderPass = RenderSystem.getDevice()
+                         .createCommandEncoder()
+                         .createRenderPass(() -> "ARG display preview first-person", firstPersonTextureView,
+                                 Optional.empty(), firstPersonDepthView, OptionalDouble.empty())) {
+                RenderSystem.bindDefaultUniforms(renderPass);
+                FeatureRenderDispatcher.renderAllFeatures(renderPass, frame);
+            }
+        } catch (RuntimeException exception) {
+            com.arg_studios.arg_weaponry.Constants.LOG.warn("[ARG] Display editor first-person preview failed: {}",
+                    exception.getMessage());
+        } finally {
+            modelViewStack.popMatrix();
+        }
+        blitFirstPerson(state, guiRenderState);
+    }
+
+    private void ensureFirstPersonTarget(boolean resize, int width, int height) {
+        if (firstPersonTexture != null && resize) {
+            closeFirstPersonTextures();
+        }
+        GpuDevice device = RenderSystem.getDevice();
+        if (firstPersonTexture == null) {
+            firstPersonTexture = device.createTexture(() -> "UI ARG first-person preview texture", 13,
+                    GpuFormat.RGBA8_UNORM, width, height, 1, 1);
+            firstPersonTextureView = device.createTextureView(firstPersonTexture);
+            firstPersonDepth = device.createTexture(() -> "UI ARG first-person preview depth texture", 9,
+                    GpuFormat.D32_FLOAT, width, height, 1, 1);
+            firstPersonDepthView = device.createTextureView(firstPersonDepth);
+        }
+        device.createCommandEncoder().clearColorAndDepthTextures(firstPersonTexture, GuiRenderer.CLEAR_COLOR,
+                firstPersonDepth, 0.0);
+    }
+
+    private void blitFirstPerson(DisplayPreviewState state, GuiRenderState guiRenderState) {
+        if (firstPersonTextureView == null) {
+            return;
+        }
+        guiRenderState.addBlitToCurrentLayer(new BlitRenderState(
+                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                TextureSetup.singleTexture(firstPersonTextureView,
+                        RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
+                state.pose(),
+                state.x0(),
+                state.y0(),
+                state.x1(),
+                state.y1(),
+                0.0F,
+                1.0F,
+                0.0F,
+                1.0F,
+                -1,
+                state.scissorArea(),
+                null
+        ));
+    }
+
+    private void closeFirstPerson() {
+        closeFirstPersonTextures();
+        if (firstPersonProjectionBuffer != null) {
+            firstPersonProjectionBuffer.close();
+            firstPersonProjectionBuffer = null;
+        }
+    }
+
+    private void closeFirstPersonTextures() {
+        if (firstPersonTexture != null) {
+            firstPersonTexture.close();
+            firstPersonTexture = null;
+        }
+        if (firstPersonTextureView != null) {
+            firstPersonTextureView.close();
+            firstPersonTextureView = null;
+        }
+        if (firstPersonDepth != null) {
+            firstPersonDepth.close();
+            firstPersonDepth = null;
+        }
+        if (firstPersonDepthView != null) {
+            firstPersonDepthView.close();
+            firstPersonDepthView = null;
+        }
+    }
+
+    /**
+     * Frozen vanilla hand pass: identity camera (no view bob), fully equipped
+     * {@code applyItemArmTransform}, live {@code display_views}, optional vanilla arm.
+     */
+    private void submitFirstPersonScene(DisplayPreviewState state, PoseStack poseStack,
+                                        SubmitNodeCollector collector) {
+        DisplayEditor editor = DisplayEditor.instance();
+        String context = editor.context();
+        boolean left = "firstperson_lefthand".equals(context);
+        if (state.showArm()) {
+            DisplayPreviewArms.submitArm(poseStack, collector, LIGHT, left);
+        }
+        submitFirstPersonItem(poseStack, collector, editor, context, left);
+        submitGizmo(poseStack, collector, state);
+    }
+
+    /**
+     * {@code applyItemArmTransform} then {@code ItemStackRenderState.submit}, the idle
+     * {@code submitArmWithItem} path with swing/equip/attack frozen.
+     */
+    private void submitFirstPersonItem(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
+                                       String context, boolean left) {
+        poseStack.pushPose();
+        poseStack.mulPose(DisplayPreviewVanilla.firstPersonItem(left));
+        ItemStackRenderState itemState = new ItemStackRenderState();
+        if (fillSubject(itemState, editor, context, left)) {
+            itemState.submit(poseStack, collector, LIGHT, OverlayTexture.NO_OVERLAY, 0);
+        } else {
+            poseStack.mulPose(StaticWeaponPlacement.localTransform(editor.liveTransform(context), left));
+            if (!submitPreviewModel(poseStack, collector, editor)) {
+                ItemStack stack = editor.stack();
+                if (!stack.isEmpty()) {
+                    submitItem(stack, left ? ItemDisplayContext.FIRST_PERSON_LEFT_HAND
+                            : ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, poseStack, collector);
+                }
+            }
+        }
+        poseStack.popPose();
+    }
+
+    @Override
     protected void renderToTexture(DisplayPreviewState state, PoseStack poseStack, SubmitNodeCollector collector) {
         // The PIP base already flipped Z; this yields +Y up and +Z toward the viewer, like the GUI item atlas.
         poseStack.scale(1.0F, -1.0F, -1.0F);
         poseStack.pushPose();
-        showArm = state.showArm();
         poseStack.mulPose(DisplayPreviewProjection.viewMatrix(cameraOf(state)));
         try {
             submitScene(poseStack, collector);
@@ -130,8 +325,6 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
             case "fixed" -> submitFrame(poseStack, collector, editor);
             case "on_shelf" -> submitShelf(poseStack, collector, editor);
             case "gui" -> submitGui(poseStack, collector, editor);
-            case "firstperson_righthand" -> submitFirstPerson(poseStack, collector, editor, false);
-            case "firstperson_lefthand" -> submitFirstPerson(poseStack, collector, editor, true);
             default -> submitSubject(poseStack, collector, editor, context, new Matrix4f());
         }
     }
@@ -183,20 +376,6 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         submitBlock(Items.PLAYER_HEAD, ItemDisplayContext.NONE, poseStack, collector,
                 new Matrix4f().translate(0.0F, -0.15F, 0.0F).scale(1.1F, 1.1F, 1.1F));
         submitSubject(poseStack, collector, editor, "head", DisplayPreviewProjection.itemAnchor("head"));
-    }
-
-    /**
-     * First-person camera view: the item at vanilla {@code applyItemArmTransform}, optional arm.
-     */
-    private void submitFirstPerson(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
-                                   boolean left) {
-        String context = left ? "firstperson_lefthand" : "firstperson_righthand";
-        if (showArm) {
-            DisplayPreviewArms.submitFirstPerson(poseStack, collector, LIGHT, left,
-                    () -> submitSubject(poseStack, collector, editor, context, new Matrix4f()));
-            return;
-        }
-        submitSubject(poseStack, collector, editor, context, DisplayPreviewVanilla.firstPersonItem(left));
     }
 
     // --- contexts ---
@@ -354,7 +533,10 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
                                        boolean leftHand) {
         target.clear();
         ItemStackRenderState.LayerRenderState layer = target.newLayer();
-        layer.setItemTransform(leftHand ? LEFT_HAND_CENTRING : RIGHT_HAND_CENTRING);
+        // displayContext stays NONE, so ItemTransform.apply does not apply the left-hand
+        // X negation. RIGHT_HAND_CENTRING cancels T(-0.5); localTransform carries the
+        // left-hand axis mirror the way in-game AttachmentStaticItemModel does.
+        layer.setItemTransform(RIGHT_HAND_CENTRING);
         layer.setLocalTransform(StaticWeaponPlacement.localTransform(editor.liveTransform(context), leftHand));
         if (!bindPreviewLayer(layer, editor)) {
             target.clear();

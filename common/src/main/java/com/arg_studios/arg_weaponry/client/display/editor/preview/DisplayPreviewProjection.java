@@ -9,10 +9,14 @@ import org.joml.Vector4f;
 /**
  * The exact view, item and picture-in-picture matrices the display-editor preview uses.
  *
- * <p>The PIP renderer translates to the texture centre, scales by {@code guiScale * }{@link #PIP_SCALE}
- * (Z flipped), then {@link DisplayPreviewRenderer} applies {@link #FLIP} and {@link #viewMatrix}.
- * A GUI-pixel projection of the item origin therefore has to use that same chain and the PIP rectangle
- * ({@code preview} inset by {@link #SCENE_INSET} / {@link #SCENE_HINT}), not the chrome around it.</p>
+ * <p>Orbit contexts: the PIP renderer translates to the texture centre, scales by
+ * {@code guiScale * }{@link #PIP_SCALE} (Z flipped), then {@link DisplayPreviewRenderer} applies
+ * {@link #FLIP} and {@link #viewMatrix}. A GUI-pixel projection of the item origin uses that chain
+ * and the PIP rectangle ({@code preview} inset by {@link #SCENE_INSET} / {@link #SCENE_HINT}).</p>
+ *
+ * <p>First-person: {@link DisplayPreviewRenderer#prepare} owns a perspective hand pass
+ * ({@link DisplayPreviewFirstPerson}); the gizmo is projected with that {@code P * M} into the
+ * letterboxed frame.</p>
  */
 public final class DisplayPreviewProjection {
 
@@ -120,16 +124,16 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * The view matrix applied after the PIP {@code scale(1,-1,-1)} flip.
+     * The orbit view matrix applied after the PIP {@code scale(1,-1,-1)} flip.
+     *
+     * <p>First-person does not use this. That scene is drawn with vanilla
+     * {@code Projection.setupPerspective} in {@link DisplayPreviewRenderer#prepare}.</p>
      *
      * @param camera the camera
      * @return the matrix
      */
     public static Matrix4f viewMatrix(Camera camera) {
         Matrix4f view = new Matrix4f();
-        if (camera.firstPerson()) {
-            return firstPersonView(camera);
-        }
         view.translate(camera.panX(), -camera.panY(), 0.0F);
         float scale = Math.max(0.15F, camera.zoom()) * ORBIT_SCALE;
         view.scale(scale);
@@ -140,52 +144,14 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * Real 70° perspective at the eye, looking down {@code -Z}. The PIP pass is
-     * orthographic, so this matrix is the full projection (FOV, aspect of the
-     * letterboxed frame, near/far) mapped into PIP world units. The item sits in
-     * that camera space at vanilla {@code applyItemArmTransform}.
-     */
-    private static Matrix4f firstPersonView(Camera camera) {
-        float aspect = Math.max(0.2F, camera.width() / (float) Math.max(1, camera.height()));
-        Matrix4f projection = new Matrix4f().perspective(
-                (float) Math.toRadians(DEFAULT_FOV_DEGREES), aspect, FIRST_PERSON_NEAR, FIRST_PERSON_FAR);
-        float pipX = (camera.width() / 2.0F) / PIP_SCALE;
-        float pipY = (camera.height() / 2.0F) / PIP_SCALE;
-        return new Matrix4f().scale(pipX, pipY, 1.0F).mul(projection);
-    }
-
-    /**
-     * Uniform scale the view matrix applies to world units, used to keep the gizmo a constant
-     * on-screen size.
+     * Uniform scale the orbit view matrix applies to world units, used to keep the gizmo a
+     * constant on-screen size.
      *
      * @param camera the camera
      * @return world units to view units
      */
     public static float viewScale(Camera camera) {
-        if (camera.firstPerson()) {
-            return firstPersonViewScale(camera);
-        }
         return Math.max(0.15F, camera.zoom()) * ORBIT_SCALE;
-    }
-
-    /** Vanilla default FOV, used when the client options are unavailable. */
-    public static final float DEFAULT_FOV_DEGREES = 70.0F;
-
-    /** First-person perspective near plane, in blocks. */
-    public static final float FIRST_PERSON_NEAR = 0.05F;
-
-    /** First-person perspective far plane, in blocks. */
-    public static final float FIRST_PERSON_FAR = 32.0F;
-
-    /**
-     * Game-FOV pixel scale, divided by {@link #PIP_SCALE} so vanilla's PIP scale does not apply it twice.
-     * One world unit then covers {@code (height / 2) / tan(fov/2)} GUI pixels, which keeps the hand on screen.
-     */
-    private static float firstPersonViewScale(Camera camera) {
-        int height = Math.max(1, camera.height());
-        float halfFov = (float) Math.tan(Math.toRadians(DEFAULT_FOV_DEGREES * 0.5));
-        float pixels = ((height / 2.0F) / Math.max(0.1F, halfFov)) * Math.max(0.15F, camera.zoom());
-        return pixels / PIP_SCALE;
     }
 
     /**
@@ -235,13 +201,10 @@ public final class DisplayPreviewProjection {
      * @return world units per gizmo-local unit
      */
     public static float gizmoWorldScale(Camera camera, Vector3f origin) {
-        if (!camera.firstPerson()) {
-            return gizmoWorldScale(camera);
+        if (camera.firstPerson()) {
+            return DisplayPreviewFirstPerson.gizmoWorldScale(camera, origin);
         }
-        float z = Math.max(FIRST_PERSON_NEAR, Math.abs(origin.z));
-        float f = 1.0F / (float) Math.tan(Math.toRadians(DEFAULT_FOV_DEGREES * 0.5));
-        float pixelsPerUnit = (camera.height() / 2.0F) * f / z;
-        return DisplayPreviewGizmo.ARM / Math.max(1.0E-4F, pixelsPerUnit);
+        return gizmoWorldScale(camera);
     }
 
     /**
@@ -440,8 +403,27 @@ public final class DisplayPreviewProjection {
      */
     public static Projected project(Camera camera, Matrix4f item, Matrix4f parent, boolean leftHand,
                                     boolean rotate, Vector3f pivot) {
-        Matrix4f pip = pipView(camera).mul(gizmoPose(item, parent, leftHand, rotate, camera, pivot));
-        float[] origin = projectPoint(pip, 0.0F, 0.0F, 0.0F, camera);
+        Matrix4f gizmo = gizmoPose(item, parent, leftHand, rotate, camera, pivot);
+        if (camera.firstPerson()) {
+            return projectFirstPerson(camera, gizmo);
+        }
+        Matrix4f pip = pipView(camera).mul(gizmo);
+        return projectMapped((x, y, z) -> projectPoint(pip, x, y, z, camera));
+    }
+
+    private static Projected projectFirstPerson(Camera camera, Matrix4f gizmo) {
+        Matrix4f projection = DisplayPreviewFirstPerson.handProjection(camera);
+        return projectMapped((x, y, z) ->
+                DisplayPreviewFirstPerson.toScreen(projection, gizmo, x, y, z, camera));
+    }
+
+    @FunctionalInterface
+    private interface ScreenPoint {
+        float[] at(float x, float y, float z);
+    }
+
+    private static Projected projectMapped(ScreenPoint map) {
+        float[] origin = map.at(0.0F, 0.0F, 0.0F);
         float[][] axes = new float[3][2];
         float[][][] rings = new float[3][RING_SAMPLES][2];
         float[][] dirs = {
@@ -450,12 +432,12 @@ public final class DisplayPreviewProjection {
                 {0.0F, 0.0F, 1.0F}
         };
         for (int axis = 0; axis < 3; axis++) {
-            float[] tip = projectPoint(pip, dirs[axis][0], dirs[axis][1], dirs[axis][2], camera);
+            float[] tip = map.at(dirs[axis][0], dirs[axis][1], dirs[axis][2]);
             axes[axis][0] = tip[0] - origin[0];
             axes[axis][1] = tip[1] - origin[1];
             float[][] local = DisplayPreviewGizmo.ring(axis, RING_SAMPLES);
             for (int i = 0; i < RING_SAMPLES; i++) {
-                rings[axis][i] = projectPoint(pip, local[i][0], local[i][1], local[i][2], camera);
+                rings[axis][i] = map.at(local[i][0], local[i][1], local[i][2]);
             }
         }
         return new Projected(origin[0], origin[1], axes, rings);
@@ -469,6 +451,10 @@ public final class DisplayPreviewProjection {
      * @return {x, y} in GUI pixels
      */
     public static float[] projectItemOrigin(Camera camera, Matrix4f item) {
+        if (camera.firstPerson()) {
+            return DisplayPreviewFirstPerson.toScreen(DisplayPreviewFirstPerson.handProjection(camera),
+                    item, 0.0F, 0.0F, 0.0F, camera);
+        }
         Matrix4f pip = pipView(camera).mul(item);
         return projectPoint(pip, 0.0F, 0.0F, 0.0F, camera);
     }
