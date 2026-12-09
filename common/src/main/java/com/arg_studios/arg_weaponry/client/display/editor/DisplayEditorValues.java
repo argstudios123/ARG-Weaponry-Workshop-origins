@@ -287,10 +287,8 @@ public final class DisplayEditorValues {
                 if (nonNeutral(v, ROTATION, 0.0F)) {
                     entry.add("rotation", array(v, ROTATION));
                 }
-                if (nonNeutral(v, SCALE, 1.0F)) {
+                if (!entry.isEmpty() || nonNeutral(v, SCALE, 1.0F)) {
                     entry.add("scale", array(v, SCALE));
-                }
-                if (!entry.isEmpty()) {
                     views.add(context, entry);
                 }
             }

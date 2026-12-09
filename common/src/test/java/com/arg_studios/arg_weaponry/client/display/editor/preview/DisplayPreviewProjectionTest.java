@@ -36,8 +36,9 @@ class DisplayPreviewProjectionTest {
         float[] origin = DisplayPreviewProjection.projectItemOrigin(camera, item);
         Matrix4f pip = DisplayPreviewProjection.pipView(camera).mul(item);
         Vector4f p = pip.transform(new Vector4f(0.0F, 0.0F, 0.0F, 1.0F));
-        float expectedX = camera.x0() + camera.width() / 2.0F + p.x * DisplayPreviewProjection.PIP_SCALE;
-        float expectedY = camera.y0() + camera.height() / 2.0F + p.y * DisplayPreviewProjection.PIP_SCALE;
+        float w = Math.abs(p.w) < 1.0E-5F ? 1.0E-5F : p.w;
+        float expectedX = camera.x0() + camera.width() / 2.0F + (p.x / w) * DisplayPreviewProjection.PIP_SCALE;
+        float expectedY = camera.y0() + camera.height() / 2.0F + (p.y / w) * DisplayPreviewProjection.PIP_SCALE;
         assertEquals(expectedX, origin[0], 0.01F);
         assertEquals(expectedY, origin[1], 0.01F);
         assertEquals(10 + DisplayPreviewProjection.SCENE_INSET, camera.x0());

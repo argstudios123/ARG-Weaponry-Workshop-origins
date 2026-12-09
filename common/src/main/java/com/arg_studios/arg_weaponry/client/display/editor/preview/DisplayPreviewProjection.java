@@ -52,6 +52,8 @@ public final class DisplayPreviewProjection {
      * @param atY         look-at Y in blocks
      * @param atZ         look-at Z in blocks
      * @param firstPerson whether the view is locked first-person
+     * @param perspective whether the camera is perspective (otherwise orthographic)
+     * @param distance    camera-to-target distance in blocks
      * @param x0          PIP left in GUI pixels
      * @param y0          PIP top in GUI pixels
      * @param x1          PIP right in GUI pixels
@@ -59,6 +61,7 @@ public final class DisplayPreviewProjection {
      */
     public record Camera(float panX, float panY, float zoom, float yaw, float pitch,
                          float atX, float atY, float atZ, boolean firstPerson,
+                         boolean perspective, float distance,
                          int x0, int y0, int x1, int y1) {
 
         /** @return PIP width in GUI pixels */
@@ -100,7 +103,21 @@ public final class DisplayPreviewProjection {
     public static Camera viewport(float panX, float panY, float zoom, float yaw, float pitch,
                                   float atX, float atY, float atZ, boolean firstPerson,
                                   int previewX, int previewY, int previewW, int previewH) {
-        return new Camera(panX, panY, zoom, yaw, pitch, atX, atY, atZ, firstPerson,
+        return viewport(panX, panY, zoom, yaw, pitch, atX, atY, atZ, firstPerson, true, 4.0F,
+                previewX, previewY, previewW, previewH);
+    }
+
+    /**
+     * @param perspective whether to use a perspective camera
+     * @param distance    camera-to-target distance in blocks
+     * @return the camera viewport for that chrome
+     */
+    public static Camera viewport(float panX, float panY, float zoom, float yaw, float pitch,
+                                  float atX, float atY, float atZ, boolean firstPerson,
+                                  boolean perspective, float distance,
+                                  int previewX, int previewY, int previewW, int previewH) {
+        return new Camera(panX, panY, zoom, yaw, pitch, atX, atY, atZ, firstPerson, perspective,
+                Math.max(0.25F, distance),
                 previewX + SCENE_INSET, previewY + SCENE_INSET,
                 previewX + previewW - SCENE_INSET, previewY + previewH - SCENE_HINT);
     }
@@ -114,9 +131,18 @@ public final class DisplayPreviewProjection {
      * @return the projection camera for that chrome
      */
     public static Camera of(DisplayPreviewCamera camera, int previewX, int previewY, int previewW, int previewH) {
+        return of(camera, true, previewX, previewY, previewW, previewH);
+    }
+
+    /**
+     * @param perspective whether to use a perspective camera
+     * @return the projection camera for that chrome
+     */
+    public static Camera of(DisplayPreviewCamera camera, boolean perspective,
+                            int previewX, int previewY, int previewW, int previewH) {
         return viewport(camera.panX(), camera.panY(), camera.zoom(), camera.yaw(), camera.pitch(),
-                camera.atX(), camera.atY(), camera.atZ(), camera.firstPerson(),
-                previewX, previewY, previewW, previewH);
+                camera.atX(), camera.atY(), camera.atZ(), camera.firstPerson(), perspective,
+                camera.distance(), previewX, previewY, previewW, previewH);
     }
 
     /**
@@ -126,8 +152,36 @@ public final class DisplayPreviewProjection {
      * @return the matrix
      */
     public static Matrix4f viewMatrix(Camera camera) {
+        if (camera.perspective()) {
+            return perspectiveView(camera);
+        }
+        return orthographicView(camera);
+    }
+
+    /**
+     * Blockbench-style perspective: lookAt the slot camera, then a vertical FOV matching
+     * {@code display_mode.js} {@code getOptimalFocalLength}, mapped into PIP world units.
+     */
+    private static Matrix4f perspectiveView(Camera camera) {
+        Vector3f eye = eye(camera);
+        Matrix4f view = new Matrix4f().lookAt(eye.x, eye.y, eye.z, camera.atX(), camera.atY(), camera.atZ(),
+                0.0F, 1.0F, 0.0F);
+        view.translateLocal(camera.panX(), -camera.panY(), 0.0F);
+        float fov = fovDegrees(camera);
+        float aspect = Math.max(0.2F, camera.width() / (float) Math.max(1, camera.height()));
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(fov), aspect, 0.05F, 64.0F);
+        float pip = (camera.height() / 2.0F) / PIP_SCALE;
+        return new Matrix4f().scale(pip, pip, 1.0F).mul(projection).mul(view);
+    }
+
+    /**
+     * Uniform-scale orbit / first-person view used when the camera is orthographic.
+     */
+    private static Matrix4f orthographicView(Camera camera) {
         Matrix4f view = new Matrix4f();
         if (camera.firstPerson()) {
+            Vector3f eye = eye(camera);
+            view.lookAt(eye.x, eye.y, eye.z, camera.atX(), camera.atY(), camera.atZ(), 0.0F, 1.0F, 0.0F);
             view.scale(firstPersonViewScale(camera));
             return view;
         }
@@ -138,6 +192,48 @@ public final class DisplayPreviewProjection {
         view.rotateY((float) Math.toRadians(-camera.yaw()));
         view.translate(-camera.atX(), -camera.atY(), -camera.atZ());
         return view;
+    }
+
+    /**
+     * World-space camera position for this view.
+     *
+     * @param camera the camera
+     * @return the eye
+     */
+    public static Vector3f eye(Camera camera) {
+        if (camera.firstPerson()) {
+            DisplayPreviewCamera.Look look = DisplayPreviewCamera.FIRST_PERSON;
+            return new Vector3f(look.fromX(), look.fromY(), look.fromZ());
+        }
+        float dist = Math.max(0.25F, camera.distance());
+        float yaw = (float) Math.toRadians(camera.yaw());
+        float pitch = (float) Math.toRadians(camera.pitch());
+        float cosPitch = (float) Math.cos(pitch);
+        return new Vector3f(
+                camera.atX() + dist * (float) Math.sin(yaw) * cosPitch,
+                camera.atY() + dist * (float) Math.sin(pitch),
+                camera.atZ() + dist * (float) Math.cos(yaw) * cosPitch);
+    }
+
+    /**
+     * Vertical FOV matching Blockbench {@code getOptimalFocalLength} on a 35 mm film gauge.
+     *
+     * @param camera the camera
+     * @return FOV in degrees
+     */
+    public static float fovDegrees(Camera camera) {
+        float aspect = Math.max(0.2F, camera.width() / (float) Math.max(1, camera.height()));
+        float focal;
+        if (aspect > 1.7F) {
+            focal = 18.0F / aspect;
+        } else if (aspect > 1.0F) {
+            focal = 16.57F - 3.57F * aspect;
+        } else {
+            focal = 13.0F * aspect;
+        }
+        float filmHeight = 35.0F / Math.max(aspect, 1.0F);
+        float slope = 0.5F * filmHeight / Math.max(0.1F, focal);
+        return (float) Math.toDegrees(2.0 * Math.atan(slope));
     }
 
     /**
@@ -203,6 +299,24 @@ public final class DisplayPreviewProjection {
      */
     public static float gizmoWorldScale(Camera camera) {
         return DisplayPreviewGizmo.ARM / (PIP_SCALE * Math.max(1.0E-4F, viewScale(camera)));
+    }
+
+    /**
+     * World-space size of a unit gizmo axis at a world origin, constant on-screen in perspective.
+     *
+     * @param camera the camera
+     * @param origin world-space gizmo origin
+     * @return world units per gizmo-local unit
+     */
+    public static float gizmoWorldScale(Camera camera, Vector3f origin) {
+        if (!camera.perspective()) {
+            return gizmoWorldScale(camera);
+        }
+        Vector3f eye = eye(camera);
+        float z = origin.distance(eye);
+        float halfFov = (float) Math.tan(Math.toRadians(fovDegrees(camera) * 0.5));
+        float pixelsPerUnit = (camera.height() / 2.0F) / Math.max(0.1F, halfFov) / Math.max(0.05F, z);
+        return DisplayPreviewGizmo.ARM / Math.max(1.0E-4F, pixelsPerUnit);
     }
 
     /**
@@ -317,7 +431,7 @@ public final class DisplayPreviewProjection {
         Vector3f x = valueAxis(parent, 0, leftHand, rotate);
         Vector3f y = valueAxis(parent, 1, leftHand, rotate);
         Vector3f z = valueAxis(parent, 2, leftHand, rotate);
-        float scale = gizmoWorldScale(camera);
+        float scale = gizmoWorldScale(camera, origin);
         Matrix4f pose = new Matrix4f();
         pose.m00(x.x * scale);
         pose.m01(x.y * scale);
@@ -436,8 +550,12 @@ public final class DisplayPreviewProjection {
 
     private static float[] projectPoint(Matrix4f pip, float x, float y, float z, Camera camera) {
         Vector4f p = pip.transform(new Vector4f(x, y, z, 1.0F));
-        float sx = camera.x0() + camera.width() / 2.0F + p.x * PIP_SCALE;
-        float sy = camera.y0() + camera.height() / 2.0F + p.y * PIP_SCALE;
+        float w = p.w;
+        if (Math.abs(w) < 1.0E-5F) {
+            w = 1.0E-5F;
+        }
+        float sx = camera.x0() + camera.width() / 2.0F + (p.x / w) * PIP_SCALE;
+        float sy = camera.y0() + camera.height() / 2.0F + (p.y / w) * PIP_SCALE;
         return new float[] {sx, sy};
     }
 

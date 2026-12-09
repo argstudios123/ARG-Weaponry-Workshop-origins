@@ -33,6 +33,7 @@ public final class DisplayEditorPrefs {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private static float gizmoOpacity = DEFAULT_GIZMO_OPACITY;
+    private static boolean perspective = true;
     private static boolean loaded;
 
     private DisplayEditorPrefs() {
@@ -52,6 +53,21 @@ public final class DisplayEditorPrefs {
         save();
     }
 
+    /** @return whether the preview uses a perspective camera */
+    public static boolean perspective() {
+        ensureLoaded();
+        return perspective;
+    }
+
+    /**
+     * @param value {@code true} for perspective, {@code false} for orthographic
+     */
+    public static void setPerspective(boolean value) {
+        ensureLoaded();
+        perspective = value;
+        save();
+    }
+
     /**
      * @param gameDirectory the Minecraft game directory
      * @return {@code <game>/config/arg_weaponry_display_editor.json}
@@ -67,22 +83,44 @@ public final class DisplayEditorPrefs {
      * @return the stored gizmo opacity
      */
     public static float loadGizmoOpacity(Path file) {
+        return load(file).gizmoOpacity;
+    }
+
+    /**
+     * @param file the prefs file
+     * @return whether the stored camera is perspective (default {@code true})
+     */
+    public static boolean loadPerspective(Path file) {
+        return load(file).perspective;
+    }
+
+    private record Stored(float gizmoOpacity, boolean perspective) {
+    }
+
+    private static Stored load(Path file) {
         if (file == null || !Files.isRegularFile(file)) {
-            return DEFAULT_GIZMO_OPACITY;
+            return new Stored(DEFAULT_GIZMO_OPACITY, true);
         }
         try {
             JsonElement parsed = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8));
             if (!parsed.isJsonObject()) {
-                return DEFAULT_GIZMO_OPACITY;
+                return new Stored(DEFAULT_GIZMO_OPACITY, true);
             }
-            JsonElement value = parsed.getAsJsonObject().get("gizmo_opacity");
-            if (value == null || !value.isJsonPrimitive()) {
-                return DEFAULT_GIZMO_OPACITY;
+            JsonObject root = parsed.getAsJsonObject();
+            float opacity = DEFAULT_GIZMO_OPACITY;
+            JsonElement value = root.get("gizmo_opacity");
+            if (value != null && value.isJsonPrimitive()) {
+                opacity = clamp(value.getAsFloat());
             }
-            return clamp(value.getAsFloat());
+            boolean persp = true;
+            JsonElement camera = root.get("perspective");
+            if (camera != null && camera.isJsonPrimitive()) {
+                persp = camera.getAsBoolean();
+            }
+            return new Stored(opacity, persp);
         } catch (IOException | RuntimeException exception) {
             Constants.LOG.warn("[ARG] Could not read display editor prefs: {}", exception.getMessage());
-            return DEFAULT_GIZMO_OPACITY;
+            return new Stored(DEFAULT_GIZMO_OPACITY, true);
         }
     }
 
@@ -92,11 +130,22 @@ public final class DisplayEditorPrefs {
      * @return whether the file was written
      */
     public static boolean saveGizmoOpacity(Path file, float opacity) {
+        return save(file, opacity, true);
+    }
+
+    /**
+     * @param file         the prefs file
+     * @param opacity      gizmo opacity
+     * @param perspective  perspective camera
+     * @return whether the file was written
+     */
+    public static boolean save(Path file, float opacity, boolean perspective) {
         if (file == null) {
             return false;
         }
         JsonObject root = new JsonObject();
         root.addProperty("gizmo_opacity", clamp(opacity));
+        root.addProperty("perspective", perspective);
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(root) + System.lineSeparator(), StandardCharsets.UTF_8);
@@ -113,13 +162,15 @@ public final class DisplayEditorPrefs {
         }
         loaded = true;
         Path game = Services.GAME_DIRECTORY.getGameDirectory();
-        gizmoOpacity = loadGizmoOpacity(game == null ? null : pathFor(game));
+        Stored stored = load(game == null ? null : pathFor(game));
+        gizmoOpacity = stored.gizmoOpacity;
+        perspective = stored.perspective;
     }
 
     private static void save() {
         Path game = Services.GAME_DIRECTORY.getGameDirectory();
         if (game != null) {
-            saveGizmoOpacity(pathFor(game), gizmoOpacity);
+            save(pathFor(game), gizmoOpacity, perspective);
         }
     }
 

@@ -87,7 +87,7 @@ public final class DisplayPackExporter {
                         + ".bak");
                 Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
             }
-            Files.writeString(target, GSON.toJson(document) + System.lineSeparator(), StandardCharsets.UTF_8);
+            Files.writeString(target, toPretty(document), StandardCharsets.UTF_8);
             return new DisplayEditor.ExportOutcome(true, target, "Display JSON exported",
                     editor.displayName() + "\n" + target.toAbsolutePath());
         } catch (IOException exception) {
@@ -97,16 +97,53 @@ public final class DisplayPackExporter {
     }
 
     /**
-     * Replaces {@code display_views} and keeps every other field.
+     * Replaces {@code display_views} and keeps every other field in the original order, with
+     * {@code display_views} last.
      *
      * @param existing the current document
      * @param views    the edited views
      * @return a copy with {@code display_views} set
      */
     public static JsonObject withDisplayViews(JsonObject existing, JsonObject views) {
-        JsonObject document = existing == null ? new JsonObject() : existing.deepCopy();
-        document.add("display_views", views);
+        JsonObject document = new JsonObject();
+        if (existing != null) {
+            for (var entry : existing.entrySet()) {
+                if (!"display_views".equals(entry.getKey()) && !"display".equals(entry.getKey())) {
+                    document.add(entry.getKey(), entry.getValue().deepCopy());
+                }
+            }
+        }
+        document.add("display_views", views == null ? new JsonObject() : views.deepCopy());
         return document;
+    }
+
+    /**
+     * Pretty-printed JSON used by both Export JSON and Export to Content Pack.
+     *
+     * @param document the document
+     * @return text with a trailing newline
+     */
+    public static String toPretty(JsonObject document) {
+        return GSON.toJson(document == null ? new JsonObject() : document) + System.lineSeparator();
+    }
+
+    /**
+     * Reads the item's original display document from the content pack, or an empty object.
+     *
+     * @param editor the editor
+     * @return the original JSON object
+     */
+    public static JsonObject readOriginal(DisplayEditor editor) {
+        Path file = target(editor);
+        if (file == null || !Files.isRegularFile(file)) {
+            return new JsonObject();
+        }
+        try {
+            return readOrEmpty(file);
+        } catch (IOException exception) {
+            Constants.LOG.warn("[ARG] Could not read original display document: {}", exception.getMessage());
+            return new JsonObject();
+        }
     }
 
     private static JsonObject readOrEmpty(Path file) throws IOException {

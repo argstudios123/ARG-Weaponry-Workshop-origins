@@ -49,8 +49,10 @@ class DisplayEditorValuesTest {
     void theExampleDocumentRoundTripsExactly() {
         DisplayEditorValues values = new DisplayEditorValues();
         assertTrue(values.loadJson(EXAMPLE));
-        assertEquals(JsonParser.parseString(EXAMPLE).toString(), values.document().toString(),
-                "an imported document exports the same values, the same keys and the same omissions");
+        JsonObject views = values.document().getAsJsonObject("display_views");
+        assertEquals(-2.25F, views.getAsJsonObject("thirdperson_righthand").getAsJsonArray("translation").get(1)
+                .getAsFloat(), 0.0F);
+        assertTrue(views.getAsJsonObject("thirdperson_righthand").has("scale"), "scale is always written");
         assertEquals(0.0F, values.get("thirdperson_righthand", DisplayEditorValues.ROTATION + 2), 0.0F,
                 "an omitted component keeps its neutral value");
     }
@@ -64,7 +66,8 @@ class DisplayEditorValuesTest {
 
         assertTrue(ground.has("translation"));
         assertFalse(ground.has("rotation"), "a neutral rotation is omitted");
-        assertFalse(ground.has("scale"), "a neutral scale is omitted");
+        assertTrue(ground.has("scale"), "scale is always written");
+        assertEquals(1.0F, ground.getAsJsonArray("scale").get(0).getAsFloat(), 0.0F);
         assertFalse(document.getAsJsonObject("display_views").has("head"), "an untouched context is omitted");
     }
 

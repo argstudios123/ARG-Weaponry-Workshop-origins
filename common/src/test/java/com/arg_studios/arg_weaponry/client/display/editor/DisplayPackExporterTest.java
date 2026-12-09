@@ -28,5 +28,7 @@ class DisplayPackExporterTest {
         assertEquals("arg_pack:gui/attachments/slots/sassy_dmr_scope", merged.get("slot").getAsString());
         assertTrue(merged.getAsJsonObject("display_views").has("thirdperson_righthand"));
         assertTrue(!merged.getAsJsonObject("display_views").has("gui"));
+        assertEquals("model", merged.keySet().iterator().next());
+        assertTrue(merged.keySet().toArray()[merged.size() - 1].equals("display_views"));
     }
 }

@@ -14,7 +14,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -65,6 +64,7 @@ public final class DisplayEditorScreen extends Screen {
     private static final Identifier[] TOOLBAR_ICONS = {
             id("copy"), id("paste"), id("create_preset"), id("presets")
     };
+    private static final Identifier HOTBAR = id("hotbar");
 
     private static Identifier id(String name) {
         return Identifier.fromNamespaceAndPath("arg_weaponry", "textures/gui/display_editor/" + name + ".png");
@@ -431,7 +431,8 @@ public final class DisplayEditorScreen extends Screen {
                         DisplayPreviewProjection.PIP_SCALE, previewCamera.yaw(), previewCamera.pitch(),
                         previewCamera.zoom(), previewCamera.panX(), previewCamera.panY(),
                         previewCamera.atX(), previewCamera.atY(), previewCamera.atZ(),
-                        previewCamera.firstPerson(), editor.hasSubject() ? gizmoMode : null, gizmoHover,
+                        previewCamera.firstPerson(), DisplayEditorPrefs.perspective(), previewCamera.distance(),
+                        editor.hasSubject() ? gizmoMode : null, gizmoHover,
                         DisplayEditorPrefs.gizmoOpacity(), showArm, null));
 
         drawGizmoTools(graphics, mouseX, mouseY);
@@ -460,27 +461,25 @@ public final class DisplayEditorScreen extends Screen {
         return new Rect(move.right() + 4, move.y(), 18, 18);
     }
 
-    private Rect gizmoArmButton() {
+    private Rect gizmoProjectionButton() {
         Rect rotate = gizmoRotateButton();
         return new Rect(rotate.right() + 4, rotate.y(), 18, 18);
     }
 
+    private Rect gizmoArmButton() {
+        Rect projection = gizmoProjectionButton();
+        return new Rect(projection.right() + 4, projection.y(), 18, 18);
+    }
+
     private Rect gizmoOpacitySlider() {
-        Rect arm = gizmoArmButton();
-        return new Rect(arm.right() + 6, arm.y() + 4, 48, 10);
+        Rect last = previewCamera.firstPerson() ? gizmoArmButton() : gizmoProjectionButton();
+        return new Rect(last.right() + 6, last.y() + 4, 48, 10);
     }
 
     private DisplayPreviewProjection.Camera sceneCamera() {
         Rect preview = layout.preview();
-        DisplayPreviewProjection.Camera full = DisplayPreviewProjection.of(previewCamera, preview.x(), preview.y(),
-                preview.width(), preview.height());
-        if (!previewCamera.firstPerson()) {
-            return full;
-        }
-        int[] frame = DisplayPreviewProjection.gameViewport(full, gameAspect());
-        return new DisplayPreviewProjection.Camera(full.panX(), full.panY(), 1.0F, full.yaw(), full.pitch(),
-                full.atX(), full.atY(), full.atZ(), true,
-                frame[0], frame[1], frame[0] + frame[2], frame[1] + frame[3]);
+        return DisplayPreviewProjection.of(previewCamera, DisplayEditorPrefs.perspective(),
+                preview.x(), preview.y(), preview.width(), preview.height());
     }
 
     private DisplayPreviewProjection.Projected projectGizmo() {
@@ -519,6 +518,9 @@ public final class DisplayEditorScreen extends Screen {
                 contains(gizmoMoveButton(), mouseX, mouseY), false, true);
         drawButton(graphics, gizmoRotateButton(), "R", gizmoMode == DisplayPreviewGizmo.Mode.ROTATE,
                 contains(gizmoRotateButton(), mouseX, mouseY), false, true);
+        boolean perspective = DisplayEditorPrefs.perspective();
+        drawButton(graphics, gizmoProjectionButton(), perspective ? "P" : "O", true,
+                contains(gizmoProjectionButton(), mouseX, mouseY), false, true);
         if (previewCamera.firstPerson()) {
             drawButton(graphics, gizmoArmButton(), "A", showArm, contains(gizmoArmButton(), mouseX, mouseY), false, true);
         }
@@ -527,6 +529,8 @@ public final class DisplayEditorScreen extends Screen {
             tooltip = "Move";
         } else if (contains(gizmoRotateButton(), mouseX, mouseY)) {
             tooltip = "Rotate";
+        } else if (contains(gizmoProjectionButton(), mouseX, mouseY)) {
+            tooltip = perspective ? "Perspective" : "Orthographic";
         } else if (previewCamera.firstPerson() && contains(gizmoArmButton(), mouseX, mouseY)) {
             tooltip = showArm ? "Hide arm" : "Show arm";
         } else if (contains(gizmoOpacitySlider(), mouseX, mouseY)) {
@@ -555,35 +559,31 @@ public final class DisplayEditorScreen extends Screen {
     }
 
 
-    private float gameAspect() {
-        if (minecraft == null || minecraft.getWindow() == null) {
-            return 16.0F / 9.0F;
-        }
-        int width = Math.max(1, minecraft.getWindow().getWidth());
-        int height = Math.max(1, minecraft.getWindow().getHeight());
-        return width / (float) height;
-    }
-
     private void drawFirstPersonFrame(GuiGraphicsExtractor graphics, DisplayPreviewProjection.Camera camera) {
-        int[] frame = DisplayPreviewProjection.gameViewport(camera, gameAspect());
-        int x = frame[0];
-        int y = frame[1];
-        int w = frame[2];
-        int h = frame[3];
-        int colour = 0x88D0D0D0;
+        int x = camera.x0();
+        int y = camera.y0();
+        int w = camera.width();
+        int h = camera.height();
+        int colour = 0x66D0D0D0;
         graphics.fill(x, y, x + w, y + 1, colour);
         graphics.fill(x, y + h - 1, x + w, y + h, colour);
         graphics.fill(x, y, x + 1, y + h, colour);
         graphics.fill(x + w - 1, y, x + w, y + h, colour);
-        int hotbarW = Math.min(182, Math.max(80, w - 16));
+        int hotbarW = Math.min(110, Math.max(64, w / 3));
         int hotbarH = Math.max(8, Math.round(hotbarW * 22.0F / 182.0F));
         int hx = x + (w - hotbarW) / 2;
-        int hy = y + h - hotbarH - 4;
+        int hy = y + h - hotbarH - 6;
+        if (gizmoProjected != null) {
+            float gx = gizmoProjected.x();
+            float gy = gizmoProjected.y();
+            if (gx >= hx - 6 && gx <= hx + hotbarW + 6 && gy >= hy - 6 && gy <= hy + hotbarH + 6) {
+                hy = Math.max(y + 8, (int) gy - hotbarH - 14);
+            }
+        }
         try {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.withDefaultNamespace("hud/hotbar"),
-                    hx, hy, hotbarW, hotbarH, 0.55F);
+            graphics.blit(HOTBAR, hx, hy, hx + hotbarW, hy + hotbarH, 0.0F, 1.0F, 0.0F, 1.0F);
         } catch (RuntimeException ignored) {
-            graphics.fill(hx, hy, hx + hotbarW, hy + hotbarH, 0x66FFFFFF);
+            graphics.fill(hx, hy, hx + hotbarW, hy + hotbarH, 0x66B66CFF);
         }
     }
 
@@ -642,6 +642,10 @@ public final class DisplayEditorScreen extends Screen {
             }
             if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoRotateButton(), mouseX, mouseY)) {
                 gizmoMode = DisplayPreviewGizmo.Mode.ROTATE;
+                return true;
+            }
+            if (AttachmentMouseInput.isPrimary(event.button()) && contains(gizmoProjectionButton(), mouseX, mouseY)) {
+                DisplayEditorPrefs.setPerspective(!DisplayEditorPrefs.perspective());
                 return true;
             }
             if (previewCamera.firstPerson() && AttachmentMouseInput.isPrimary(event.button())

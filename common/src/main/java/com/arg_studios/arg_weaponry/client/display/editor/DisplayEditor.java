@@ -18,6 +18,7 @@ import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.platform.Services;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
+import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -557,7 +558,9 @@ public final class DisplayEditor {
             return new ExportOutcome(false, null, "Export failed", "The game directory is unknown.");
         }
         Path file = DisplayDataExporter.pathFor(game, identifier);
-        String written = DisplayDataExporter.write(game, identifier, values.document(kind));
+        JsonObject views = values.document(kind).getAsJsonObject("display_views");
+        JsonObject document = DisplayPackExporter.withDisplayViews(DisplayPackExporter.readOriginal(this), views);
+        String written = DisplayDataExporter.write(game, identifier, document);
         if (written == null) {
             status = "Export failed (see log)";
             return new ExportOutcome(false, file, "Export failed",

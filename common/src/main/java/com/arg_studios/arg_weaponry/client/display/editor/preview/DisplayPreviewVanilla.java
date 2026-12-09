@@ -12,10 +12,18 @@ import org.joml.Vector3f;
  */
 public final class DisplayPreviewVanilla {
 
-    /** {@code FirstPersonHandsAndItemsRenderer#applyItemArmTransform} at rest. */
+    /** {@code FirstPersonHandsAndItemsRenderer#applyItemArmTransform} at rest, camera space. */
     public static final float FIRST_PERSON_X = 0.56F;
     public static final float FIRST_PERSON_Y = -0.52F;
     public static final float FIRST_PERSON_Z = -0.72F;
+
+    /**
+     * Blockbench {@code setDisplayArea(±9.039, -8.318+24, 20.8)} in blocks: the first-person
+     * item/arm origin in world space when the camera is at {@link DisplayPreviewCamera#FIRST_PERSON}.
+     */
+    public static final float FIRST_PERSON_AREA_X = 9.039F / 16.0F;
+    public static final float FIRST_PERSON_AREA_Y = 15.682F / 16.0F;
+    public static final float FIRST_PERSON_AREA_Z = 20.8F / 16.0F;
 
     /**
      * Sit a 0..1 block model on the preview grid: xz-centred, bottom at y=0.
@@ -70,14 +78,15 @@ public final class DisplayPreviewVanilla {
     }
 
     /**
-     * Resting first-person held-item offset ({@code applyItemArmTransform}, no swing).
+     * First-person item placement matching Blockbench's monitor {@code setDisplayArea}, in the
+     * same world frame as {@link DisplayPreviewCamera#FIRST_PERSON}.
      *
      * @param leftHand whether this is the left hand
      * @return the matrix
      */
     public static Matrix4f firstPersonItem(boolean leftHand) {
         float invert = leftHand ? -1.0F : 1.0F;
-        return new Matrix4f().translate(invert * FIRST_PERSON_X, FIRST_PERSON_Y, FIRST_PERSON_Z);
+        return new Matrix4f().translate(invert * FIRST_PERSON_AREA_X, FIRST_PERSON_AREA_Y, FIRST_PERSON_AREA_Z);
     }
 
     /**

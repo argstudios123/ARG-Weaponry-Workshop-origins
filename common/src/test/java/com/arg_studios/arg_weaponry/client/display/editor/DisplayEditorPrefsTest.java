@@ -21,4 +21,15 @@ class DisplayEditorPrefsTest {
         assertTrue(DisplayEditorPrefs.saveGizmoOpacity(file, 0.0F));
         assertEquals(DisplayEditorPrefs.MIN_GIZMO_OPACITY, DisplayEditorPrefs.loadGizmoOpacity(file), 0.0F);
     }
+
+    @Test
+    void perspectiveDefaultsTrueAndRoundTrips(@TempDir Path root) {
+        Path file = DisplayEditorPrefs.pathFor(root);
+        assertTrue(DisplayEditorPrefs.loadPerspective(file));
+        assertTrue(DisplayEditorPrefs.save(file, 0.7F, false));
+        assertTrue(!DisplayEditorPrefs.loadPerspective(file));
+        assertEquals(0.7F, DisplayEditorPrefs.loadGizmoOpacity(file), 1.0E-5F);
+        assertTrue(DisplayEditorPrefs.save(file, 0.7F, true));
+        assertTrue(DisplayEditorPrefs.loadPerspective(file));
+    }
 }

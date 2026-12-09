@@ -111,13 +111,14 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     private static DisplayPreviewProjection.Camera cameraOf(DisplayPreviewState state) {
         return new DisplayPreviewProjection.Camera(state.panX(), state.panY(), state.zoom(), state.yaw(),
                 state.pitch(), state.atX(), state.atY(), state.atZ(), state.firstPerson(),
+                state.perspective(), state.distance(),
                 state.x0(), state.y0(), state.x1(), state.y1());
     }
 
     private void submitScene(PoseStack poseStack, SubmitNodeCollector collector) {
         DisplayEditor editor = DisplayEditor.instance();
         String context = editor.context();
-        if (!"gui".equals(context) && !isFirstPerson(context)) {
+        if (!"gui".equals(context)) {
             submitGridAndAxes(poseStack, collector);
         }
         if (isThirdPerson(context)) {
