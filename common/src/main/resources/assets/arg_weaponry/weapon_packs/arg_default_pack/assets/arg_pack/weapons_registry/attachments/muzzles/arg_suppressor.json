@@ -34,10 +34,56 @@
         "damage_multiplier": 0.92,
         "recoil_multiplier": 0.9,
         "spread_multiplier": 1.2,
-        "range_multiplier": 0.95
+        "range_multiplier": 0.95,
+        "horizontal_recoil_multiplier": 0.9,
+        "aim_speed_multiplier": 0.95
       }
     }
+  ],
 
 
+
+  // this is completely optional Remember that
+  "tooltip" : [
+    //    // the default settings for tooltips
+    //    {
+    //      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
+    //    },
+    {
+      "title": "arg_pack:arg_suppressor.tooltip.title",   // optional, otherwise the item name
+      "title_color": "#FFFFFF",
+      "title_formatting": ["bold"],
+      "max_characters_per_line": 40
+    },
+    {
+      "attachment_type" : "arg_pack:arg_suppressor.tooltip.type",
+      "category" : "arg_pack:arg_suppressor.tooltip.category"
+    },
+
+    {
+      "show_damage_multiplier": 0.92,
+      "show_recoil_multiplier" : true, // false and it will not show it respect it
+      "show_spread_multiplier" : true,
+      "show_aim_speed_multiplier" : true,
+      "show_horizontal_recoil_multiplier": 0.9
+    },
+
+
+    {
+      "type_tag" : "arg_pack:arg_suppressor.type_tag", // shown right-aligned in the header
+      "type_tag_color": "#A070FF",
+      "type_tag_formatting": ["none"],
+      "type_tag_uppercase": false,               // optional, default false
+      "max_characters_per_line" : 40
+    },
+    {
+      "show_supported_weapons" : true
+    },
+    {
+      "description" : true, //completely optional
+      "hold_shift_for_description" : false, // true = only while Shift is held
+      "text" : "arg_pack:arg_suppressor.tooltip.desc"
+    }
   ]
+  
 }

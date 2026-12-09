@@ -16,6 +16,9 @@
         8   // 8x scope zoom
       ]
     },
+
+
+
     {
       "feature_type": "scope_view",
       "scope_overlay_texture": "textures/gui/crosshairs/scope_crosshairs/default_scope_reticle.png",
@@ -24,6 +27,9 @@
       "aperture_ring_bone": "scope_aperture_ring",
       "parallax": true
     },
+
+
+
 
     {
       "feature_type": "model_part_visibility",
@@ -42,10 +48,40 @@
             "is_attached_to_the_weapon" : false
           }
         }
-
       ]
     }
+  ],
 
-
+  "tooltip" : [
+    //    // the default settings for tooltips
+    //    {
+    //      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
+    //    },
+    {
+      "title": "arg_pack:ak74m.tooltip.title",   // optional, otherwise the item name
+      "title_color": "#FFFFFF",
+      "title_formatting": ["bold"],
+      "max_characters_per_line": 40
+    },
+    {
+      "show_zoom_levels" : true,
+      "attachment_type" : "arg_pack:dmr_default_scope.tooltip.type",
+      "category" : "arg_pack:dmr_default_scope.tooltip.category"
+    },
+    {
+      "type_tag" : "arg_pack:dmr_default_scope.type_tag", // shown right-aligned in the header
+      "type_tag_color": "#A070FF",
+      "type_tag_formatting": ["none"],
+      "type_tag_uppercase": false,               // optional, default false
+      "max_characters_per_line" : 40
+    },
+    {
+      "show_supported_weapons" : true
+    },
+    {
+      "description" : true, //completely optional
+      "hold_shift_for_description" : false, // true = only while Shift is held
+      "text" : "arg_pack:dmr_default_scope.tooltip.desc"
+    }
   ]
 }

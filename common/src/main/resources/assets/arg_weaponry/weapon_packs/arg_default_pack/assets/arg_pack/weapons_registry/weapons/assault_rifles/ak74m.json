@@ -27,7 +27,6 @@
   },
 
   "tooltip" : [
-
 //    // the default settings for tooltips
 //    {
 //      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
@@ -62,8 +61,8 @@
       "show_which_ammo_it_uses" : true
     },
     {
-      "show_supported_attachments" : true, //completely optional
-      "show_supported_attachment_tag_groups" : true //completely optional
+      "show_supported_attachments" : false, //completely optional
+      "show_supported_attachment_tag_groups" : false //completely optional
     },
     {
       "description" : true, //completely optional
