@@ -34,17 +34,49 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code description}. Overrides: {@code color}, {@code label_color}, {@code bar_color}, {@code bar_max},
  * {@code show_bar}, {@code max_characters_per_line}. Nothing here is required: an absent key keeps the documented default.</p>
  *
- * @param typeTag       the translation key of the header's type tag, or {@code null}
+ * @param title          the translation key that replaces the item name in the header, or {@code null}
+ * @param titleRgb       the colour of the header title
+ * @param titleFormatting the style of the header title
+ * @param typeTag        the translation key of the header's type tag, or {@code null}
+ * @param typeTagRgb     the colour of the type tag
+ * @param typeTagFormatting the style of the type tag
+ * @param typeTagUppercase whether the type tag is drawn in upper case
  * @param defaultMaxChars the wrap width descriptions inherit, or {@code null} for the default
- * @param entries       the configured entries, in authored order
+ * @param entries        the configured entries, in authored order
  */
-public record GunTooltip(String typeTag, Integer defaultMaxChars, List<Entry> entries) {
+public record GunTooltip(String title, int titleRgb, Formatting titleFormatting, String typeTag, int typeTagRgb,
+                         Formatting typeTagFormatting, boolean typeTagUppercase, Integer defaultMaxChars,
+                         List<Entry> entries) {
+
+    /** The colour of a title that declares none: white. */
+    public static final int DEFAULT_TITLE_RGB = 0xFFFFFF;
+
+    /** The colour of a type tag that declares none: the accent purple. */
+    public static final int DEFAULT_TYPE_TAG_RGB = 0xA070FF;
 
     /** The top-level property of a weapon document this class reads. */
     public static final String PROPERTY = "tooltip";
 
-    /** The header's type tag, e.g. {@code ASSAULT RIFLE}. */
+    /** The header's type tag, e.g. {@code assault rifle}. */
     public static final String TYPE_TAG = "type_tag";
+
+    /** The translation key that replaces the item name in the header. */
+    public static final String TITLE = "title";
+
+    /** The colour of the header title. */
+    public static final String TITLE_COLOR = "title_color";
+
+    /** The style of the header title, e.g. {@code ["bold"]}. */
+    public static final String TITLE_FORMATTING = "title_formatting";
+
+    /** The colour of the type tag. */
+    public static final String TYPE_TAG_COLOR = "type_tag_color";
+
+    /** The style of the type tag, e.g. {@code ["none"]}. */
+    public static final String TYPE_TAG_FORMATTING = "type_tag_formatting";
+
+    /** Whether the type tag is drawn in upper case; false unless declared. */
+    public static final String TYPE_TAG_UPPERCASE = "type_tag_uppercase";
 
     /** The wrap width of a description, in the settings entry and in a description entry. */
     public static final String MAX_CHARS = "max_characters_per_line";
@@ -143,6 +175,8 @@ public record GunTooltip(String typeTag, Integer defaultMaxChars, List<Entry> en
 
     public GunTooltip {
         entries = entries == null ? List.of() : List.copyOf(entries);
+        titleFormatting = titleFormatting == null ? Formatting.BOLD : titleFormatting;
+        typeTagFormatting = typeTagFormatting == null ? Formatting.NONE : typeTagFormatting;
     }
 
     /**
@@ -176,7 +210,7 @@ public record GunTooltip(String typeTag, Integer defaultMaxChars, List<Entry> en
 
     /** @return whether this block configures nothing, i.e. the tooltip is the vanilla one. */
     public boolean isEmpty() {
-        return entries.isEmpty() && typeTag == null;
+        return entries.isEmpty() && typeTag == null && title == null;
     }
 
     /**
@@ -185,28 +219,21 @@ public record GunTooltip(String typeTag, Integer defaultMaxChars, List<Entry> en
      */
     private static GunTooltip parseArray(JsonArray array) {
         List<Entry> entries = new ArrayList<>();
-        String typeTag = null;
-        Integer defaultMaxChars = null;
+        Settings settings = new Settings();
         for (JsonElement element : array) {
             if (!element.isJsonObject()) {
                 continue;
             }
             JsonObject entry = element.getAsJsonObject();
-            if (!hasType(entry)) {
-                // A settings entry: it configures the header and the defaults and is not a line.
-                String tag = text(entry, TYPE_TAG);
-                if (tag != null && !tag.isBlank()) {
-                    typeTag = tag;
-                }
-                Integer width = positive(entry.get(MAX_CHARS));
-                if (width != null) {
-                    defaultMaxChars = width;
-                }
-                continue;
+            if (hasType(entry)) {
+                entries.add(entry(entry));
+            } else {
+                // A settings entry: it configures the header and the defaults, never a line. A block may declare several
+                // of them, and they are merged in the authored order, so the later one wins where both set a key.
+                settings.apply(entry);
             }
-            entries.add(entry(entry));
         }
-        return new GunTooltip(typeTag, defaultMaxChars, entries);
+        return settings.build(entries);
     }
 
     /**
@@ -274,7 +301,9 @@ public record GunTooltip(String typeTag, Integer defaultMaxChars, List<Entry> en
         if (description != null && !description.isBlank()) {
             entries.add(new Entry(Type.DESCRIPTION, description, false, null, null, null, null, null, null));
         }
-        return new GunTooltip(text(object, TYPE_TAG), positive(object.get(MAX_CHARS)), entries);
+        Settings settings = new Settings();
+        settings.apply(object);
+        return settings.build(entries);
     }
 
     /**
@@ -348,5 +377,160 @@ public record GunTooltip(String typeTag, Integer defaultMaxChars, List<Entry> en
                     + "used", raw);
         }
         return null;
+    }
+
+    /**
+     * The style of one header line.
+     *
+     * <p>Authored as an array of names - {@code ["bold"]}, {@code ["italic"]}, {@code ["bold_italic"]}, {@code ["none"]} -
+     * so a pack never has to know the game's own style names, and case does not matter. {@code bolt_itatic} is accepted as the
+     * common misspelling of {@code bold_italic}.</p>
+     *
+     * @param bold   whether the text is bold
+     * @param italic whether the text is italic
+     */
+    public record Formatting(boolean bold, boolean italic) {
+
+        /** Plain text. */
+        public static final Formatting NONE = new Formatting(false, false);
+
+        /** Bold text, the default of the title. */
+        public static final Formatting BOLD = new Formatting(true, false);
+
+        /** Italic text. */
+        public static final Formatting ITALIC = new Formatting(false, true);
+
+        /** Bold and italic text. */
+        public static final Formatting BOLD_ITALIC = new Formatting(true, true);
+
+        /**
+         * @param element an authored value, may be {@code null}
+         * @return the declared style, or {@code null} when the key is absent or names nothing readable
+         */
+        public static Formatting parse(JsonElement element) {
+            if (element == null || element.isJsonNull()) {
+                return null;
+            }
+            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                return token(element.getAsString());
+            }
+            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean()) {
+                return element.getAsBoolean() ? BOLD : NONE;
+            }
+            if (!element.isJsonArray()) {
+                return null;
+            }
+            boolean bold = false;
+            boolean italic = false;
+            boolean recognized = false;
+            for (JsonElement child : element.getAsJsonArray()) {
+                Formatting style = child.isJsonPrimitive() && child.getAsJsonPrimitive().isString()
+                        ? token(child.getAsString()) : null;
+                if (style != null) {
+                    bold |= style.bold();
+                    italic |= style.italic();
+                    recognized = true;
+                }
+            }
+            return recognized ? new Formatting(bold, italic) : null;
+        }
+
+        /**
+         * @param raw one authored style name
+         * @return the style, or {@code null} when the name is unknown
+         */
+        private static Formatting token(String raw) {
+            if (raw == null) {
+                return null;
+            }
+            return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+                case "none", "plain", "normal" -> NONE;
+                case "bold" -> BOLD;
+                case "italic" -> ITALIC;
+                case "bold_italic", "bold-italic", "bolditalic", "bolt_itatic", "bolt_italic", "bold_itatic" ->
+                        BOLD_ITALIC;
+                default -> {
+                    if (REPORTED.add("format:" + raw)) {
+                        Constants.LOG.warn("[ARG] The tooltip formatting '{}' is not 'none', 'bold', 'italic' or "
+                                + "'bold_italic'; it is ignored", raw);
+                    }
+                    yield null;
+                }
+            };
+        }
+
+        /**
+         * @return whether this style needs anything drawn differently from plain text
+         */
+        public boolean isPlain() {
+            return !bold && !italic;
+        }
+    }
+
+    /**
+     * The settings entries of one block, merged in the authored order so a later entry wins where two set the same key.
+     *
+     * <p>A block may declare several of them - the shipped AK-74M has one for the title keys and one for the type tag keys -
+     * and none of them draws a line.</p>
+     */
+    private static final class Settings {
+
+        private String title;
+        private Integer titleRgb;
+        private Formatting titleFormatting;
+        private String typeTag;
+        private Integer typeTagRgb;
+        private Formatting typeTagFormatting;
+        private boolean typeTagUppercase;
+        private Integer maxChars;
+
+        /**
+         * @param entry one settings entry
+         */
+        void apply(JsonObject entry) {
+            String declaredTitle = text(entry, TITLE);
+            if (declaredTitle != null && !declaredTitle.isBlank()) {
+                title = declaredTitle;
+            }
+            String declaredTag = text(entry, TYPE_TAG);
+            if (declaredTag != null && !declaredTag.isBlank()) {
+                typeTag = declaredTag;
+            }
+            Integer width = positive(entry.get(MAX_CHARS));
+            if (width != null) {
+                maxChars = width;
+            }
+            Integer titleColor = color(text(entry, TITLE_COLOR));
+            if (titleColor != null) {
+                titleRgb = titleColor;
+            }
+            Formatting titleStyle = Formatting.parse(entry.get(TITLE_FORMATTING));
+            if (titleStyle != null) {
+                titleFormatting = titleStyle;
+            }
+            Integer tagColor = color(text(entry, TYPE_TAG_COLOR));
+            if (tagColor != null) {
+                typeTagRgb = tagColor;
+            }
+            Formatting tagStyle = Formatting.parse(entry.get(TYPE_TAG_FORMATTING));
+            if (tagStyle != null) {
+                typeTagFormatting = tagStyle;
+            }
+            if (JsonValues.isBoolean(entry.get(TYPE_TAG_UPPERCASE))) {
+                typeTagUppercase = entry.get(TYPE_TAG_UPPERCASE).getAsBoolean();
+            }
+        }
+
+        /**
+         * @param entries the configured lines, in authored order
+         * @return the parsed block
+         */
+        GunTooltip build(List<Entry> entries) {
+            return new GunTooltip(title, titleRgb == null ? DEFAULT_TITLE_RGB : titleRgb,
+                    titleFormatting == null ? Formatting.BOLD : titleFormatting, typeTag,
+                    typeTagRgb == null ? DEFAULT_TYPE_TAG_RGB : typeTagRgb,
+                    typeTagFormatting == null ? Formatting.NONE : typeTagFormatting, typeTagUppercase, maxChars,
+                    entries);
+        }
     }
 }

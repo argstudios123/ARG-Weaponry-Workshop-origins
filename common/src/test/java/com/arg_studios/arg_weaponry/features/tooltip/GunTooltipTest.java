@@ -10,6 +10,9 @@ import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -92,13 +95,13 @@ class GunTooltipTest {
                 {"tooltip": [{"type_tag": "arg_pack:test.type_tag"}, {"damage": true}]}
                 """);
         Plan plan = plan(tagged, false);
-        assertEquals("arg_pack:test.type_tag", plan.typeTagKey());
+        assertEquals("arg_pack:test.type_tag", plan.tag().key());
         assertEquals("item.arg_pack.test_rifle", plan.titleKey(), "the header keeps the item's own name key");
 
         WeaponDefinition plain = weapon("""
                 {"tooltip": [{"damage": true}]}
                 """);
-        assertNull(plan(plain, false).typeTagKey(), "without a key the header omits the tag");
+        assertNull(plan(plain, false).tag(), "without a key the header omits the tag");
     }
 
     @Test
@@ -192,6 +195,106 @@ class GunTooltipTest {
     }
 
     @Test
+    void severalSettingsEntriesAreMergedInAuthoredOrder() {
+        WeaponDefinition definition = weapon("""
+                {"tooltip": [{"title": "arg_pack:a.title", "title_color": "#112233"},
+                             {"type_tag": "arg_pack:a.tag", "title_color": "red",
+                              "max_characters_per_line": 30},
+                             {"damage": true},
+                             {"description": true, "text": "arg_pack:a.desc"}]}
+                """);
+        Plan plan = plan(definition, false);
+
+        assertEquals("arg_pack:a.title", plan.header().overrideKey(),
+                "the title key of the first settings entry survives the second one");
+        assertEquals(0xFF5555, plan.header().rgb(), "the later settings entry wins a key both set");
+        assertEquals("arg_pack:a.tag", plan.tag().key(), "the tag comes from the second settings entry");
+        assertEquals(30, rows(plan, Kind.DESCRIPTION).get(0).maxChars(),
+                "and so does the wrap width, which is also a settings key");
+        assertEquals(List.of(Kind.DIVIDER, Kind.STAT, Kind.DIVIDER, Kind.DESCRIPTION),
+                plan.rows().stream().map(Row::kind).toList(), "neither settings entry draws a line");
+    }
+
+    @Test
+    void theTitleOverrideFallsBackToTheItemName() {
+        WeaponDefinition titled = weapon("""
+                {"tooltip": [{"title": "arg_pack:a.title"}, {"damage": true}]}
+                """);
+        Plan plan = plan(titled, false);
+        assertEquals("arg_pack:a.title", plan.header().overrideKey());
+        assertEquals("item.arg_pack.test_rifle", plan.titleKey(),
+                "the item's own key is kept, so the header can still fall back to the item name");
+        assertEquals("test_rifle", plan.titleFallback());
+
+        WeaponDefinition plain = weapon("""
+                {"tooltip": [{"damage": true}]}
+                """);
+        assertNull(plan(plain, false).header().overrideKey(), "no title key means the item name is drawn");
+    }
+
+    @Test
+    void theHeaderDefaultsToABoldWhiteTitleAndAPlainPurpleTag() {
+        WeaponDefinition plain = weapon("""
+                {"tooltip": [{"type_tag": "arg_pack:a.tag"}, {"damage": true}]}
+                """);
+        Plan defaults = plan(plain, false);
+
+        assertEquals(GunTooltip.DEFAULT_TITLE_RGB, defaults.header().rgb());
+        assertTrue(defaults.header().bold(), "the title is bold unless the block says otherwise");
+        assertFalse(defaults.header().italic());
+        assertEquals(GunTooltip.DEFAULT_TYPE_TAG_RGB, defaults.tag().rgb());
+        assertFalse(defaults.tag().bold(), "the tag is plain unless the block says otherwise");
+        assertFalse(defaults.tag().italic());
+        assertFalse(defaults.tag().uppercase(), "and it keeps the language's own casing by default");
+    }
+
+    @Test
+    void headerColoursAndFormattingAreReadAsAuthored() {
+        WeaponDefinition styled = weapon("""
+                {"tooltip": [{"title": "arg_pack:a.t", "title_color": "gold",
+                              "title_formatting": ["italic"]},
+                             {"type_tag": "arg_pack:a.tag", "type_tag_color": "55E0FF",
+                              "type_tag_formatting": ["bolt_itatic"], "type_tag_uppercase": true},
+                             {"damage": true}]}
+                """);
+        Plan plan = plan(styled, false);
+
+        assertEquals(0xFFAA00, plan.header().rgb(), "a vanilla colour name is accepted");
+        assertFalse(plan.header().bold(), "the declared formatting replaces the bold default");
+        assertTrue(plan.header().italic());
+        assertEquals(0x55E0FF, plan.tag().rgb(), "bare hex without the hash is accepted too");
+        assertTrue(plan.tag().bold(), "bolt_itatic is the misspelling of bold_italic");
+        assertTrue(plan.tag().italic());
+        assertTrue(plan.tag().uppercase(), "the tag is upper cased only when the block asks for it");
+    }
+
+    @Test
+    void theShippedAk74mTooltipBlockParsesAsAuthored() throws Exception {
+        WeaponDefinition definition = weapon(shipped("assets/arg_weaponry/weapon_packs/arg_default_pack/assets/"
+                + "arg_pack/weapons_registry/weapons/assault_rifles/ak74m.json"));
+        Plan plan = plan(definition, false);
+
+        assertEquals("arg_pack:ak74m.tooltip.title", plan.header().overrideKey());
+        assertEquals(0xFFFFFF, plan.header().rgb());
+        assertTrue(plan.header().bold());
+        assertFalse(plan.header().italic());
+        assertEquals("arg_pack:ak74m.type_tag", plan.tag().key());
+        assertEquals(0xA070FF, plan.tag().rgb());
+        assertFalse(plan.tag().bold());
+        assertFalse(plan.tag().uppercase());
+        // The two settings entries draw no line, and every group opens with its own divider. The Uses row is absent here
+        // because it names the ammunition the gun accepts, and those names come from the ammunition registry, which a
+        // headless test does not load.
+        List<Kind> kinds = plan.rows().stream().map(Row::kind).toList();
+        assertEquals(Kind.DIVIDER, kinds.get(0));
+        assertEquals(3, rows(plan, Kind.STAT).size(), "damage, magazine and range");
+        assertTrue(kinds.contains(Kind.SECTION), "the attachment section is declared by the block");
+        assertTrue(kinds.contains(Kind.DESCRIPTION));
+        assertEquals(Kind.HINT, kinds.get(kinds.size() - 1),
+                "the AK declares tag groups, so the Shift hint closes the body");
+    }
+
+    @Test
     void aMissingTooltipBlockPlansNothing() {
         assertNull(GunTooltipBuilder.plan(weapon("{\"damage\": 8.0}"), false, ALL_TRANSLATED),
                 "a gun without the block keeps the vanilla tooltip");
@@ -217,7 +320,14 @@ class GunTooltipTest {
      * @return a weapon definition carrying that document
      */
     private static WeaponDefinition weapon(String json) {
-        JsonObject source = object(json);
+        return weapon(object(json));
+    }
+
+    /**
+     * @param source a weapon document with a {@code tooltip} block
+     * @return a weapon definition carrying that document
+     */
+    private static WeaponDefinition weapon(JsonObject source) {
         return new WeaponDefinition(
                 new ResourceId("arg_pack", "weapons/test"),
                 new ResourceId("arg_pack", "weapons/test"),
@@ -254,6 +364,17 @@ class GunTooltipTest {
                 120.0,
                 null,
                 source);
+    }
+
+    /**
+     * @param path a resource on the test classpath
+     * @return its text
+     * @throws Exception when the resource cannot be read
+     */
+    private static String shipped(String path) throws Exception {
+        URL url = GunTooltipTest.class.getClassLoader().getResource(path);
+        assertNotNull(url, "the bundled content pack must be on the test classpath: " + path);
+        return Files.readString(Path.of(url.toURI()));
     }
 
     private static JsonObject object(String json) {

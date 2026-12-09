@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.client.tooltip;
 
+import com.arg_studios.arg_weaponry.features.tooltip.GunTooltip;
 import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder;
 import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Kind;
 import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Plan;
@@ -22,6 +23,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,9 +45,6 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
     /** The accent of the top strip, the section headers and the type tag. */
     private static final int ACCENT = 0xA070FF;
 
-    /** The colour of the gun name. */
-    private static final int TITLE = 0xFFFFFF;
-
     /** The colour of the pack name. */
     private static final int MUTED = 0x7E7396;
 
@@ -61,7 +60,19 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
 
     private final String title;
 
+    private final boolean titleBold;
+
+    private final boolean titleItalic;
+
+    private final int titleRgb;
+
     private final String typeTag;
+
+    private final boolean tagBold;
+
+    private final boolean tagItalic;
+
+    private final int tagRgb;
 
     private final String packName;
 
@@ -74,8 +85,14 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
 
     public GunTooltipClientComponent(Plan plan) {
         this.plan = plan;
-        this.title = ItemNames.of(plan.titleKey(), plan.titleFallback()).getString();
-        this.typeTag = typeTag(plan);
+        this.title = title(plan);
+        this.titleBold = plan.header().bold();
+        this.titleItalic = plan.header().italic();
+        this.titleRgb = plan.header().rgb();
+        this.typeTag = tagText(plan);
+        this.tagBold = plan.tag() != null && plan.tag().bold();
+        this.tagItalic = plan.tag() != null && plan.tag().italic();
+        this.tagRgb = plan.tag() == null ? GunTooltip.DEFAULT_TYPE_TAG_RGB : plan.tag().rgb();
         this.packName = packName(plan);
         this.lines = lines(plan);
     }
@@ -97,7 +114,7 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
     private GunTooltipLayout.Layout layout(Font font) {
         refresh();
         if (layout == null) {
-            layout = GunTooltipLayout.layout(title, typeTag, packName, lines, font::width);
+            layout = GunTooltipLayout.layout(title, titleBold, typeTag, tagBold, packName, lines, widths(font));
         }
         return layout;
     }
@@ -149,11 +166,11 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
         graphics.fill(left, top, right, top + panel.height(), 0xFF000000 | BACKGROUND);
         graphics.fill(left, top, right, top + GunTooltipLayout.STRIP_HEIGHT, 0xFF000000 | ACCENT);
 
-        graphics.text(font, Component.literal(title).withStyle(ChatFormatting.BOLD), left + GunTooltipLayout.PAD,
-                top + panel.titleY(), 0xFF000000 | TITLE, true);
-        if (typeTag != null) {
-            graphics.text(font, typeTag, right - GunTooltipLayout.PAD - font.width(typeTag), top + panel.titleY(),
-                    0xFF000000 | ACCENT, true);
+        graphics.text(font, styled(title, titleBold, titleItalic), left + GunTooltipLayout.PAD, top + panel.titleY(),
+                0xFF000000 | titleRgb, true);
+        if (typeTag != null && panel.hasTag()) {
+            graphics.text(font, styled(typeTag, tagBold, tagItalic), left + panel.tagX(), top + panel.titleY(),
+                    0xFF000000 | tagRgb, true);
         }
         if (panel.hasPack()) {
             graphics.text(font, packName, left + GunTooltipLayout.PAD, top + panel.packY(), 0xFF000000 | MUTED,
@@ -226,13 +243,51 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
 
     /**
      * @param plan the planned tooltip
-     * @return the type tag in upper case, or {@code null} when the pack declares none
+     * @return the title text: the block's own key when it declares one and the language has it, otherwise the item name
      */
-    private static String typeTag(Plan plan) {
-        if (plan.typeTagKey() == null || !Language.getInstance().has(plan.typeTagKey())) {
+    private static String title(Plan plan) {
+        String override = plan.header().overrideKey();
+        if (override != null && Language.getInstance().has(override)) {
+            return Component.translatable(override).getString();
+        }
+        return ItemNames.of(plan.titleKey(), plan.titleFallback()).getString();
+    }
+
+    /**
+     * @param plan the planned tooltip
+     * @return the type tag as authored, upper cased only when the block asks for it, or {@code null} when it has none
+     */
+    private static String tagText(Plan plan) {
+        if (plan.tag() == null || !Language.getInstance().has(plan.tag().key())) {
             return null;
         }
-        return Component.translatable(plan.typeTagKey()).getString().toUpperCase(Locale.ROOT);
+        String text = Component.translatable(plan.tag().key()).getString();
+        return plan.tag().uppercase() ? text.toUpperCase(Locale.ROOT) : text;
+    }
+
+    /**
+     * @param text   the text
+     * @param bold   whether it is bold
+     * @param italic whether it is italic
+     * @return the component {@link #widths(Font)} and the drawing both use
+     */
+    private static Component styled(String text, boolean bold, boolean italic) {
+        MutableComponent component = Component.literal(text);
+        if (bold) {
+            component = component.withStyle(ChatFormatting.BOLD);
+        }
+        if (italic) {
+            component = component.withStyle(ChatFormatting.ITALIC);
+        }
+        return component;
+    }
+
+    /**
+     * @param font the font
+     * @return a measurer that accounts for bold text, which is wider than the plain font width
+     */
+    private static GunTooltipLayout.Widths widths(Font font) {
+        return (text, bold) -> bold ? font.width(styled(text, true, false)) : font.width(text);
     }
 
     /**

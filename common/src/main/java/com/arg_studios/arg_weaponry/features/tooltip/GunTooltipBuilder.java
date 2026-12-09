@@ -154,22 +154,50 @@ public final class GunTooltipBuilder {
     }
 
     /**
+     * The header title of one gun.
+     *
+     * @param overrideKey the translation key that replaces the item name, or {@code null} to use the item name
+     * @param rgb         the colour of the title
+     * @param bold        whether the title is bold
+     * @param italic      whether the title is italic
+     */
+    public record Header(String overrideKey, int rgb, boolean bold, boolean italic) {
+
+        /** White, bold, and the item's own name. */
+        public static final Header DEFAULT = new Header(null, GunTooltip.DEFAULT_TITLE_RGB, true, false);
+    }
+
+    /**
+     * The type tag of one gun, right-aligned on the title's row.
+     *
+     * @param key       the translation key of the tag
+     * @param rgb       the colour of the tag
+     * @param bold      whether the tag is bold
+     * @param italic    whether the tag is italic
+     * @param uppercase whether the tag is drawn in upper case; false keeps the authored text as written
+     */
+    public record Tag(String key, int rgb, boolean bold, boolean italic, boolean uppercase) {
+    }
+
+    /**
      * The whole tooltip of one gun.
      *
-     * @param titleKey      the translation key of the gun's name
+     * @param titleKey      the translation key of the gun's name, always the item's own key
      * @param titleFallback the declared name, used when the key is untranslated
-     * @param typeTagKey    the translation key of the type tag, or {@code null}
+     * @param header        the title as configured; {@code null} means the default
+     * @param tag           the type tag, or {@code null} when the block declares none
      * @param packNameKey   the translation key of the pack name, or {@code null}
      * @param packName      the pack id, used when the key is untranslated
      * @param rows          the body rows, in display order
      * @param shiftDown     whether these rows were planned with Shift held, so a renderer can tell a stale plan from a
      *                      current one
      */
-    public record Plan(String titleKey, String titleFallback, String typeTagKey, String packNameKey, String packName,
-                       List<Row> rows, boolean shiftDown) {
+    public record Plan(String titleKey, String titleFallback, Header header, Tag tag, String packNameKey,
+                       String packName, List<Row> rows, boolean shiftDown) {
 
         public Plan {
             rows = rows == null ? List.of() : List.copyOf(rows);
+            header = header == null ? Header.DEFAULT : header;
         }
     }
 
@@ -259,7 +287,12 @@ public final class GunTooltipBuilder {
         // The pack's own display name lives on the pack, which the client resolves from the weapon item (pack_id.json's
         // pack_name, exactly what the creative tab shows). Here only the namespace is known, so it is the last resort.
         String packName = ItemDisplayName.humanize(namespace == null ? "" : namespace);
-        return new Plan(titleKey(definition, namespace), definition.name(), config.typeTag(), null,
+        Header header = new Header(blankToNull(config.title()), config.titleRgb(), config.titleFormatting().bold(),
+                config.titleFormatting().italic());
+        Tag tag = config.typeTag() == null ? null
+                : new Tag(config.typeTag(), config.typeTagRgb(), config.typeTagFormatting().bold(),
+                        config.typeTagFormatting().italic(), config.typeTagUppercase());
+        return new Plan(titleKey(definition, namespace), definition.name(), header, tag, null,
                 packName.isBlank() ? namespace : packName, rows, shiftDown);
     }
 
@@ -582,6 +615,14 @@ public final class GunTooltipBuilder {
      * @param definition a weapon definition
      * @return the resource namespace of its pack, or {@code null}
      */
+    /**
+     * @param value an authored string, may be {@code null}
+     * @return the trimmed value, or {@code null} when it is empty
+     */
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private static String namespace(WeaponDefinition definition) {
         return definition.display() == null ? null : definition.display().namespace();
     }

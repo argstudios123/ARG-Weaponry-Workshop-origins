@@ -54,21 +54,25 @@ public final class GunTooltipLayout {
     /** The space between the header and the first row. */
     public static final int HEADER_GAP = 3;
 
+    /** The least space between the title and the type tag, so a long pair still reads as two labels. */
+    public static final int HEADER_MIN_GAP = 10;
+
     /** The fixed indent of a section item, in pixels. */
     public static final int ITEM_INDENT = 8;
 
     /** The extra advance between the letters of a section header, which keeps it small and airy. */
     public static final int SECTION_LETTER_SPACING = 1;
 
-    /** Measures one string, e.g. {@code Font::width} on the client. */
+    /** Measures one string, e.g. the font's width on the client. */
     @FunctionalInterface
     public interface Widths {
 
         /**
          * @param text the text to measure, never {@code null}
+         * @param bold whether the text is drawn bold, which is wider than plain text
          * @return its width in pixels
          */
-        int of(String text);
+        int of(String text, boolean bold);
     }
 
     /**
@@ -124,9 +128,10 @@ public final class GunTooltipLayout {
      * @param bodyTop   the top of the first row
      * @param valueX    the left of the value column
      * @param barX      the left of the bar column, even when nothing draws a bar
+     * @param tagX      the left of the type tag, or {@code -1} when the header carries none
      */
     public record Layout(List<Placed> rows, int width, int height, int titleY, int packY, int bodyTop, int valueX,
-                         int barX) {
+                         int barX, int tagX) {
 
         public Layout {
             rows = rows == null ? List.of() : List.copyOf(rows);
@@ -135,6 +140,11 @@ public final class GunTooltipLayout {
         /** @return whether the header carries a pack line */
         public boolean hasPack() {
             return packY >= 0;
+        }
+
+        /** @return whether the header carries a type tag */
+        public boolean hasTag() {
+            return tagX >= 0;
         }
     }
 
@@ -145,13 +155,16 @@ public final class GunTooltipLayout {
      * Measures the panel.
      *
      * @param title     the gun name
+     * @param titleBold whether the title is drawn bold, which is wider
      * @param typeTag   the type tag shown at the right of the title, or {@code null}
+     * @param typeTagBold whether the type tag is drawn bold
      * @param packName  the pack name, or {@code null}
      * @param lines     the resolved rows, in display order
      * @param widths    measures one string
      * @return the measured panel
      */
-    public static Layout layout(String title, String typeTag, String packName, List<Line> lines, Widths widths) {
+    public static Layout layout(String title, boolean titleBold, String typeTag, boolean typeTagBold, String packName,
+                                List<Line> lines, Widths widths) {
         String heading = title == null ? "" : title;
         List<Line> rows = lines == null ? List.of() : lines;
         int labelColumn = 0;
@@ -161,20 +174,24 @@ public final class GunTooltipLayout {
             if (line.kind() != Kind.STAT) {
                 continue;
             }
-            labelColumn = Math.max(labelColumn, widths.of(text(line.label())));
+            labelColumn = Math.max(labelColumn, widths.of(text(line.label()), false));
             if (line.barFilled() >= 0 && line.value() != null) {
                 // Only the values that actually carry a bar may push the bar column right; a long value without one (the
                 // ammunition a gun uses) is free to run past it instead of leaving a gap after every other bar.
-                barValueColumn = Math.max(barValueColumn, Math.min(widths.of(line.value()), MAX_VALUE_WIDTH));
+                barValueColumn = Math.max(barValueColumn, Math.min(widths.of(line.value(), false), MAX_VALUE_WIDTH));
             }
             anyBar |= line.barFilled() >= 0;
         }
         int valueX = PAD + labelColumn + GAP;
         int barX = anyBar ? valueX + barValueColumn + GAP : valueX;
+        // The header is measured with the styles it is drawn in: a bold title is wider than the plain one, and the tag keeps
+        // a minimum gap from it, so the panel widens instead of the two labels running into each other.
+        int titleWidth = widths.of(heading, titleBold);
+        int tagWidth = typeTag == null ? 0 : widths.of(typeTag, typeTagBold);
         int width = MIN_WIDTH;
-        width = Math.max(width, PAD + widths.of(heading) + (typeTag == null ? 0 : GAP + widths.of(typeTag)) + PAD);
+        width = Math.max(width, PAD + titleWidth + (typeTag == null ? 0 : HEADER_MIN_GAP + tagWidth) + PAD);
         if (packName != null) {
-            width = Math.max(width, PAD + widths.of(packName) + PAD);
+            width = Math.max(width, PAD + widths.of(packName, false) + PAD);
         }
         if (!rows.isEmpty()) {
             int rowWidth = 0;
@@ -182,11 +199,11 @@ public final class GunTooltipLayout {
                 rowWidth = Math.max(rowWidth, switch (line.kind()) {
                     case DIVIDER -> 0;
                     case STAT -> line.barFilled() >= 0 ? barX + BAR_WIDTH + PAD
-                            : valueX + Math.min(widths.of(text(line.value())), MAX_VALUE_WIDTH) + PAD;
-                    case ITEM -> PAD + ITEM_INDENT + widths.of(text(line.label())) + PAD;
-                    case DESCRIPTION -> PAD + widths.of(widest(line.lines(), widths)) + PAD;
+                            : valueX + Math.min(widths.of(text(line.value()), false), MAX_VALUE_WIDTH) + PAD;
+                    case ITEM -> PAD + ITEM_INDENT + widths.of(text(line.label()), false) + PAD;
+                    case DESCRIPTION -> PAD + widths.of(widest(line.lines(), widths), false) + PAD;
                     case SECTION -> PAD + sectionWidth(line.label(), widths) + PAD;
-                    case HINT -> PAD + widths.of(text(line.label())) + PAD;
+                    case HINT -> PAD + widths.of(text(line.label()), false) + PAD;
                 });
             }
             width = Math.max(width, rowWidth);
@@ -199,7 +216,7 @@ public final class GunTooltipLayout {
         int y = bodyTop;
         for (Line line : rows) {
             boolean below = line.kind() == Kind.STAT && line.value() != null
-                    && widths.of(line.value()) > MAX_VALUE_WIDTH;
+                    && widths.of(line.value(), false) > MAX_VALUE_WIDTH;
             List<String> valueLines = switch (line.kind()) {
                 case DESCRIPTION -> line.lines();
                 case STAT -> line.value() == null ? List.of()
@@ -216,8 +233,9 @@ public final class GunTooltipLayout {
                     line.valueRgb(), line.barFilled(), line.barColor(), below));
             y += height;
         }
+        int tagX = typeTag == null ? -1 : Math.max(width - PAD - tagWidth, PAD + titleWidth + HEADER_MIN_GAP);
         return new Layout(placed, Math.max(width, MIN_WIDTH), y + PAD_Y - (rows.isEmpty() ? HEADER_GAP : 0), titleY,
-                packY, bodyTop, valueX, barX);
+                packY, bodyTop, valueX, barX, tagX);
     }
 
     /**
@@ -237,9 +255,9 @@ public final class GunTooltipLayout {
         StringBuilder current = new StringBuilder();
         for (String word : value.split(" ", -1)) {
             String remaining = word;
-            while (widths.of(remaining) > limit && remaining.length() > 1) {
+            while (widths.of(remaining, false) > limit && remaining.length() > 1) {
                 int cut = remaining.length() - 1;
-                while (cut > 1 && widths.of(remaining.substring(0, cut)) > limit) {
+                while (cut > 1 && widths.of(remaining.substring(0, cut), false) > limit) {
                     cut--;
                 }
                 if (current.length() > 0) {
@@ -251,7 +269,7 @@ public final class GunTooltipLayout {
             }
             if (current.length() == 0) {
                 current.append(remaining);
-            } else if (widths.of(current + " " + remaining) <= limit) {
+            } else if (widths.of(current + " " + remaining, false) <= limit) {
                 current.append(' ').append(remaining);
             } else {
                 lines.add(current.toString());
@@ -274,7 +292,7 @@ public final class GunTooltipLayout {
      */
     public static int sectionWidth(String label, Widths widths) {
         String value = text(label);
-        return widths.of(value) + SECTION_LETTER_SPACING * Math.max(0, value.length() - 1);
+        return widths.of(value, false) + SECTION_LETTER_SPACING * Math.max(0, value.length() - 1);
     }
 
     /**
@@ -283,13 +301,13 @@ public final class GunTooltipLayout {
      * @return whether the value has to wrap under the value column
      */
     public static boolean wrapsBelowValueColumn(String value, Widths widths) {
-        return value != null && widths.of(value) > MAX_VALUE_WIDTH;
+        return value != null && widths.of(value, false) > MAX_VALUE_WIDTH;
     }
 
     private static String widest(List<String> lines, Widths widths) {
         String widest = "";
         for (String line : lines) {
-            if (widths.of(line) > widths.of(widest)) {
+            if (widths.of(line, false) > widths.of(widest, false)) {
                 widest = line;
             }
         }
