@@ -24,6 +24,7 @@ import org.jetbrains.annotations.Nullable;
  * @param gizmoMode    move/rotate gizmo, or {@code null} to hide it
  * @param gizmoHover   hovered or dragged axis, or {@code null}
  * @param gizmoOpacity 0..1 gizmo opacity
+ * @param showArm      whether the first-person arm is drawn
  * @param scissorArea  the clipping rectangle, or {@code null}
  */
 public record DisplayPreviewState(int x0, int x1, int y0, int y1, float scale,
@@ -32,6 +33,7 @@ public record DisplayPreviewState(int x0, int x1, int y0, int y1, float scale,
                                   @Nullable DisplayPreviewGizmo.Mode gizmoMode,
                                   @Nullable DisplayPreviewGizmo.Axis gizmoHover,
                                   float gizmoOpacity,
+                                  boolean showArm,
                                   @Nullable ScreenRectangle scissorArea) implements PictureInPictureRenderState {
 
     @Override

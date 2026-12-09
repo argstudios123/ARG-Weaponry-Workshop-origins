@@ -230,12 +230,10 @@ public final class DisplayPreviewProjection {
             case "ground" -> m.translate(0.0F, 0.51F, 0.0F);
             case "gui" -> m.translate(0.0F, 0.0F, 0.06F).scale(0.72F);
             case "head" -> m.translate(0.0F, 0.35F, 0.0F).scale(0.55F);
-            case "fixed" -> m.translate(0.0F, 0.0F, 0.08F).scale(0.5F);
-            case "on_shelf" -> m.translate(0.0F, 0.05F, 0.8F).scale(0.75F);
-            case "firstperson_righthand" -> m.translate(DisplayPreviewArms.HAND_X, DisplayPreviewArms.HAND_Y,
-                    DisplayPreviewArms.HAND_Z);
-            case "firstperson_lefthand" -> m.translate(-DisplayPreviewArms.HAND_X, DisplayPreviewArms.HAND_Y,
-                    DisplayPreviewArms.HAND_Z);
+            case "fixed" -> DisplayPreviewVanilla.itemFrameItem();
+            case "on_shelf" -> DisplayPreviewVanilla.shelfItem(0.0F, 0.0F);
+            case "firstperson_righthand" -> DisplayPreviewVanilla.firstPersonItem(false);
+            case "firstperson_lefthand" -> DisplayPreviewVanilla.firstPersonItem(true);
             case "thirdperson_righthand" -> thirdPersonAnchor(false);
             case "thirdperson_lefthand" -> thirdPersonAnchor(true);
             default -> m;
@@ -247,12 +245,7 @@ public final class DisplayPreviewProjection {
      * third-person item submit and {@code ItemInHandLayer}.
      */
     public static Matrix4f thirdPersonAnchor(boolean leftHand) {
-        Matrix4f m = new Matrix4f()
-                .translate(0.0F, -0.95F, 0.0F)
-                .rotateY((float) Math.PI)
-                .scale(1.6F);
-        m.mul(DisplayPreviewHand.entityItemPlacement(leftHand));
-        return m;
+        return DisplayPreviewVanilla.thirdPersonItem(leftHand);
     }
 
     /**
@@ -261,8 +254,21 @@ public final class DisplayPreviewProjection {
      * @return world matrix of the item origin
      */
     public static Matrix4f itemMatrix(String context, DisplayTransform transform) {
+        return itemMatrix(context, transform, 0.0F, 0.0F);
+    }
+
+    /**
+     * @param context   the serialized context
+     * @param transform the live display_views transform
+     * @param minY      geometry min Y, used by the shelf align
+     * @param maxY      geometry max Y, used by the shelf align
+     * @return world matrix of the item origin
+     */
+    public static Matrix4f itemMatrix(String context, DisplayTransform transform, float minY, float maxY) {
         boolean left = context != null && context.endsWith("_lefthand");
-        Matrix4f item = itemAnchor(context);
+        Matrix4f item = "on_shelf".equals(context)
+                ? DisplayPreviewVanilla.shelfItem(minY, maxY)
+                : itemAnchor(context);
         item.mul(StaticWeaponPlacement.localTransform(transform, left));
         return item;
     }
@@ -293,7 +299,21 @@ public final class DisplayPreviewProjection {
      */
     public static Matrix4f gizmoPose(Matrix4f item, Matrix4f parent, boolean leftHand, boolean rotate,
                                      Camera camera) {
-        Vector3f origin = item.transformPosition(0.0F, 0.0F, 0.0F, new Vector3f());
+        return gizmoPose(item, parent, leftHand, rotate, camera, new Vector3f());
+    }
+
+    /**
+     * @param item     the item world matrix
+     * @param parent   the parent/hand matrix
+     * @param leftHand whether vanilla treats the context as left-handed
+     * @param rotate   whether the axes are RX/RY/RZ rather than TX/TY/TZ
+     * @param camera   the camera
+     * @param pivot    geometry centre in item space
+     * @return the gizmo world matrix
+     */
+    public static Matrix4f gizmoPose(Matrix4f item, Matrix4f parent, boolean leftHand, boolean rotate,
+                                     Camera camera, Vector3f pivot) {
+        Vector3f origin = item.transformPosition(pivot.x, pivot.y, pivot.z, new Vector3f());
         Vector3f x = valueAxis(parent, 0, leftHand, rotate);
         Vector3f y = valueAxis(parent, 1, leftHand, rotate);
         Vector3f z = valueAxis(parent, 2, leftHand, rotate);
@@ -334,10 +354,27 @@ public final class DisplayPreviewProjection {
      * @return the projected gizmo at the transformed item origin
      */
     public static Projected project(Camera camera, String context, DisplayTransform transform, boolean rotate) {
+        return project(camera, context, transform, rotate, new Vector3f(), 0.0F, 0.0F);
+    }
+
+    /**
+     * @param camera   the camera
+     * @param context  the serialized context
+     * @param transform the live display_views transform
+     * @param rotate   whether the gizmo is in rotate mode
+     * @param pivot    geometry centre in item space
+     * @param minY     geometry min Y
+     * @param maxY     geometry max Y
+     * @return the projected gizmo at the transformed geometry centre
+     */
+    public static Projected project(Camera camera, String context, DisplayTransform transform, boolean rotate,
+                                    Vector3f pivot, float minY, float maxY) {
         boolean left = context != null && context.endsWith("_lefthand");
-        Matrix4f parent = itemAnchor(context);
+        Matrix4f parent = "on_shelf".equals(context)
+                ? DisplayPreviewVanilla.shelfItem(minY, maxY)
+                : itemAnchor(context);
         Matrix4f item = new Matrix4f(parent).mul(StaticWeaponPlacement.localTransform(transform, left));
-        return project(camera, item, parent, left, rotate);
+        return project(camera, item, parent, left, rotate, pivot);
     }
 
     /**
@@ -350,7 +387,21 @@ public final class DisplayPreviewProjection {
      */
     public static Projected project(Camera camera, Matrix4f item, Matrix4f parent, boolean leftHand,
                                     boolean rotate) {
-        Matrix4f pip = pipView(camera).mul(gizmoPose(item, parent, leftHand, rotate, camera));
+        return project(camera, item, parent, leftHand, rotate, new Vector3f());
+    }
+
+    /**
+     * @param camera   the camera
+     * @param item     the item world matrix
+     * @param parent   the parent/hand matrix
+     * @param leftHand whether this is a left-hand context
+     * @param rotate   whether the axes are rotation axes
+     * @param pivot    geometry centre in item space
+     * @return the projected gizmo
+     */
+    public static Projected project(Camera camera, Matrix4f item, Matrix4f parent, boolean leftHand,
+                                    boolean rotate, Vector3f pivot) {
+        Matrix4f pip = pipView(camera).mul(gizmoPose(item, parent, leftHand, rotate, camera, pivot));
         float[] origin = projectPoint(pip, 0.0F, 0.0F, 0.0F, camera);
         float[][] axes = new float[3][2];
         float[][][] rings = new float[3][RING_SAMPLES][2];

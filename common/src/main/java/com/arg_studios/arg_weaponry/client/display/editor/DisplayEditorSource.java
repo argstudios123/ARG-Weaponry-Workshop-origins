@@ -5,18 +5,41 @@ import com.arg_studios.arg_weaponry.client.display.AmmunitionDisplay;
 import com.arg_studios.arg_weaponry.client.display.DisplayTransform;
 import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
 
+import java.util.Map;
+
 /**
  * The display_views lookup the in-game renderer uses, so the editor loads the same numbers.
  *
- * <p>Weapons read {@link WeaponDisplay#transform(String)} exactly as
- * {@code WeaponStaticItemModel} does. Attachments go through
- * {@link AttachmentStaticContexts#transform(WeaponDisplay, String)}, including the first-person
- * fallback to the matching third-person key. Ammunition uses the same fallback against its own
- * display document.</p>
+ * <p>Resolution order matches vanilla {@code ItemTransforms} plus ARG's attachment first-person
+ * fallback:</p>
+ * <ol>
+ *   <li>the explicit context key, when present;</li>
+ *   <li>the other hand of the same person (lefthand → righthand), which vanilla copies as identical
+ *   values and then mirrors at view time by negating TX, RY and RZ;</li>
+ *   <li>for attachments and ammo, a missing first-person key falls back to the matching
+ *   third-person key ({@link AttachmentStaticContexts}).</li>
+ * </ol>
  */
 public final class DisplayEditorSource {
 
     private DisplayEditorSource() {
+    }
+
+    /**
+     * @param context a serialized context name
+     * @return the opposite hand of the same person, or {@code null}
+     */
+    public static String otherHand(String context) {
+        if (context == null) {
+            return null;
+        }
+        return switch (context) {
+            case "firstperson_righthand" -> "firstperson_lefthand";
+            case "firstperson_lefthand" -> "firstperson_righthand";
+            case "thirdperson_righthand" -> "thirdperson_lefthand";
+            case "thirdperson_lefthand" -> "thirdperson_righthand";
+            default -> null;
+        };
     }
 
     /**
@@ -25,7 +48,7 @@ public final class DisplayEditorSource {
      * @return the transform the static weapon renderer applies
      */
     public static DisplayTransform weapon(WeaponDisplay display, String context) {
-        return display == null ? DisplayTransform.IDENTITY : display.transform(context);
+        return resolve(display == null ? Map.of() : display.transforms(), context, false);
     }
 
     /**
@@ -34,24 +57,47 @@ public final class DisplayEditorSource {
      * @return the transform {@code AttachmentStaticItemModel} applies
      */
     public static DisplayTransform attachment(WeaponDisplay display, String context) {
-        return AttachmentStaticContexts.transform(display, context);
+        return resolve(display == null ? Map.of() : display.transforms(), context, true);
     }
 
     /**
      * @param display the ammunition display, may be {@code null}
      * @param context a serialized context name
-     * @return the authored transform, with the same first-person fallback attachments use
+     * @return the authored transform, with the same fallbacks attachments use
      */
     public static DisplayTransform ammo(AmmunitionDisplay display, String context) {
-        if (display == null) {
+        return resolve(display == null ? Map.of() : display.transforms(), context, true);
+    }
+
+    /**
+     * Resolves one context against an authored transform map.
+     *
+     * @param transforms          context → transform
+     * @param context             the requested context
+     * @param firstPersonToThird  whether a missing first-person key may use third-person
+     * @return the transform to edit / apply
+     */
+    public static DisplayTransform resolve(Map<String, DisplayTransform> transforms, String context,
+                                           boolean firstPersonToThird) {
+        if (transforms == null || context == null) {
             return DisplayTransform.IDENTITY;
         }
-        if (context != null && display.transforms().containsKey(context)) {
-            return display.transform(context);
+        DisplayTransform direct = transforms.get(context);
+        if (direct != null) {
+            return direct;
         }
-        String fallback = AttachmentStaticContexts.firstPersonFallback(context);
-        if (fallback != null && display.transforms().containsKey(fallback)) {
-            return display.transform(fallback);
+        String other = otherHand(context);
+        if (other != null) {
+            DisplayTransform handed = transforms.get(other);
+            if (handed != null) {
+                return handed;
+            }
+        }
+        if (firstPersonToThird) {
+            String third = AttachmentStaticContexts.firstPersonFallback(context);
+            if (third != null) {
+                return resolve(transforms, third, false);
+            }
         }
         return DisplayTransform.IDENTITY;
     }

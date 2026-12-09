@@ -26,6 +26,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 import java.nio.file.Path;
 
@@ -181,7 +183,13 @@ public final class DisplayEditor {
         status = "Copied " + DisplayEditorValues.chipLabel(context());
     }
 
-    /** Pastes the copied values into the current context. */
+    /**
+     * Pastes the copied values into the current context.
+     *
+     * <p>Vanilla stores left- and right-hand display entries as identical authored numbers and
+     * mirrors TX/RY/RZ at view time. Paste therefore writes the copied numbers unchanged, including
+     * when pasting between opposite hands.</p>
+     */
     public void pasteContext() {
         if (!hasSubject() || clipboard == null || clipboard.length != DisplayEditorValues.FIELD_COUNT) {
             status = "Nothing to paste";
@@ -191,6 +199,64 @@ public final class DisplayEditor {
             values.set(context(), field, clipboard[field], false);
         }
         status = "Pasted into " + DisplayEditorValues.chipLabel(context());
+    }
+
+    /**
+     * Centre of the held item's geometry in item space (after static placement, before
+     * {@code display_views}), or the origin when no model is loaded.
+     *
+     * @return the centre
+     */
+    public Vector3f geometryCenter() {
+        float[] box = geometryBounds();
+        return new Vector3f((box[0] + box[3]) * 0.5F, (box[1] + box[4]) * 0.5F, (box[2] + box[5]) * 0.5F);
+    }
+
+    /**
+     * Axis-aligned bounds of the held item's geometry in item space.
+     *
+     * @return {minX, minY, minZ, maxX, maxY, maxZ}
+     */
+    public float[] geometryBounds() {
+        float[] box = {0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F};
+        com.arg_studios.arg_weaponry.weapon.model.WeaponModel model = null;
+        WeaponStaticRenderer.Target weapon = previewWeaponTarget();
+        if (weapon != null) {
+            model = weapon.model();
+        } else {
+            AttachmentStaticRenderer.Target attachment = previewAttachmentTarget();
+            if (attachment != null) {
+                model = attachment.model();
+            }
+        }
+        if (model == null) {
+            return box;
+        }
+        Vector3fc[] corners = WeaponStaticRenderer.extentsOf(model);
+        if (corners.length == 0) {
+            return box;
+        }
+        float minX = Float.POSITIVE_INFINITY;
+        float minY = Float.POSITIVE_INFINITY;
+        float minZ = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY;
+        float maxY = Float.NEGATIVE_INFINITY;
+        float maxZ = Float.NEGATIVE_INFINITY;
+        for (Vector3fc corner : corners) {
+            minX = Math.min(minX, corner.x());
+            minY = Math.min(minY, corner.y());
+            minZ = Math.min(minZ, corner.z());
+            maxX = Math.max(maxX, corner.x());
+            maxY = Math.max(maxY, corner.y());
+            maxZ = Math.max(maxZ, corner.z());
+        }
+        box[0] = minX;
+        box[1] = minY;
+        box[2] = minZ;
+        box[3] = maxX;
+        box[4] = maxY;
+        box[5] = maxZ;
+        return box;
     }
 
     /**

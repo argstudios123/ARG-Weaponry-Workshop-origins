@@ -127,7 +127,7 @@ public final class DisplayPreviewGizmoDraw {
         if (renderType == null || poseStack == null || collector == null) {
             return;
         }
-        collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
+        collector.order(-10).submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             float length = 1.1F;
             float half = 0.012F;
             axisBar(pose, buffer, 0, length, half, DisplayPreviewGizmo.COLOURS[0]);
@@ -147,7 +147,7 @@ public final class DisplayPreviewGizmoDraw {
         if (renderType == null || poseStack == null || collector == null) {
             return;
         }
-        collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
+        collector.order(-10).submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             float extent = 1.5F;
             float step = 0.5F;
             float half = 0.006F;

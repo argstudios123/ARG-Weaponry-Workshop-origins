@@ -213,7 +213,7 @@ public final class DisplayPreviewCamera {
      * @param scrollY positive when scrolling up/zooming in
      */
     public void zoom(double scrollY) {
-        if (!Double.isFinite(scrollY) || scrollY == 0.0) {
+        if (firstPerson || !Double.isFinite(scrollY) || scrollY == 0.0) {
             return;
         }
         zoom = clamp(zoom * (float) Math.exp(scrollY * 0.18), MIN_ZOOM, MAX_ZOOM);

@@ -62,6 +62,43 @@ class DisplayEditorLoadTest {
     }
 
     @Test
+    void aMissingLefthandKeyFallsBackToTheRighthandValues() {
+        DisplayTransform right = new DisplayTransform(new Vec3(1.0F, 2.0F, 3.0F), new Vec3(10.0F, 20.0F, 30.0F),
+                new Vec3(0.5F, 0.5F, 0.5F));
+        Map<String, DisplayTransform> transforms = Map.of("thirdperson_righthand", right);
+        DisplayTransform left = DisplayEditorSource.resolve(transforms, "thirdperson_lefthand", false);
+        assertSameTransform("thirdperson_lefthand", right, left);
+        DisplayEditorValues values = new DisplayEditorValues();
+        values.loadTransforms(context -> DisplayEditorSource.resolve(transforms, context, false));
+        assertEquals(1.0F, values.get("thirdperson_lefthand", DisplayEditorValues.TRANSLATION), 0.0F);
+        assertEquals(20.0F, values.get("thirdperson_lefthand", DisplayEditorValues.ROTATION + 1), 0.0F);
+    }
+
+    @Test
+    void firstPersonLefthandFallsBackThroughFirstPersonThenThirdPerson() {
+        DisplayTransform thirdRight = new DisplayTransform(new Vec3(4.0F, 5.0F, 6.0F), Vec3.ZERO,
+                new Vec3(1.0F, 1.0F, 1.0F));
+        Map<String, DisplayTransform> transforms = Map.of("thirdperson_righthand", thirdRight);
+        DisplayTransform firstLeft = DisplayEditorSource.resolve(transforms, "firstperson_lefthand", true);
+        assertSameTransform("firstperson_lefthand", thirdRight, firstLeft);
+    }
+
+    @Test
+    void copyBetweenHandsKeepsIdenticalAuthoredValues() {
+        DisplayEditorValues values = new DisplayEditorValues();
+        values.set("thirdperson_righthand", DisplayEditorValues.TRANSLATION, 2.0F);
+        values.set("thirdperson_righthand", DisplayEditorValues.ROTATION + 1, 15.0F);
+        float[] copied = values.get("thirdperson_righthand").clone();
+        for (int field = 0; field < DisplayEditorValues.FIELD_COUNT; field++) {
+            values.set("thirdperson_lefthand", field, copied[field], false);
+        }
+        assertEquals(2.0F, values.get("thirdperson_lefthand", DisplayEditorValues.TRANSLATION), 0.0F);
+        assertEquals(15.0F, values.get("thirdperson_lefthand", DisplayEditorValues.ROTATION + 1), 0.0F);
+        assertEquals("thirdperson_righthand", DisplayEditorSource.otherHand("thirdperson_lefthand"));
+        assertEquals("firstperson_lefthand", DisplayEditorSource.otherHand("firstperson_righthand"));
+    }
+
+    @Test
     void attachmentFirstPersonFallsBackToTheMatchingThirdPersonKey() {
         WeaponDisplay attachment = weaponDisplay(ATTACHMENT);
         assertTrue(!attachment.transforms().containsKey("firstperson_righthand"));

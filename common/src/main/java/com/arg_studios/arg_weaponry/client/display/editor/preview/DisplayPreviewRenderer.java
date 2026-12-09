@@ -56,6 +56,8 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     /** Full-bright light, so the reference scene is readable in any world light level. */
     private static final int LIGHT = 0x00F000F0;
 
+    private boolean showArm;
+
     private static final ItemTransform RIGHT_HAND_CENTRING = centring(false);
     private static final ItemTransform LEFT_HAND_CENTRING = centring(true);
 
@@ -85,6 +87,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         // The PIP base already flipped Z; this yields +Y up and +Z toward the viewer, like the GUI item atlas.
         poseStack.scale(1.0F, -1.0F, -1.0F);
         poseStack.pushPose();
+        showArm = state.showArm();
         poseStack.mulPose(DisplayPreviewProjection.viewMatrix(cameraOf(state)));
         try {
             submitScene(poseStack, collector);
@@ -107,7 +110,7 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     private void submitScene(PoseStack poseStack, SubmitNodeCollector collector) {
         DisplayEditor editor = DisplayEditor.instance();
         String context = editor.context();
-        if (!"gui".equals(context) && !isFirstPerson(context) && !"ground".equals(context)) {
+        if (!"gui".equals(context) && !isFirstPerson(context)) {
             submitGridAndAxes(poseStack, collector);
         }
         if (isThirdPerson(context)) {
@@ -146,10 +149,14 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         String context = editor.context();
         boolean left = context != null && context.endsWith("_lefthand");
         boolean rotate = state.gizmoMode() == DisplayPreviewGizmo.Mode.ROTATE;
-        Matrix4f parent = DisplayPreviewProjection.itemAnchor(context);
-        Matrix4f item = DisplayPreviewProjection.itemMatrix(context, editor.liveTransform(context));
+        float[] box = editor.geometryBounds();
+        Vector3f pivot = editor.geometryCenter();
+        Matrix4f parent = "on_shelf".equals(context)
+                ? DisplayPreviewVanilla.shelfItem(box[1], box[4])
+                : DisplayPreviewProjection.itemAnchor(context);
+        Matrix4f item = DisplayPreviewProjection.itemMatrix(context, editor.liveTransform(context), box[1], box[4]);
         poseStack.pushPose();
-        poseStack.mulPose(DisplayPreviewProjection.gizmoPose(item, parent, left, rotate, cameraOf(state)));
+        poseStack.mulPose(DisplayPreviewProjection.gizmoPose(item, parent, left, rotate, cameraOf(state), pivot));
         DisplayPreviewGizmoDraw.submitGizmo(poseStack, collector, state.gizmoMode(), state.gizmoHover(),
                 state.gizmoOpacity());
         poseStack.popPose();
@@ -172,12 +179,17 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
     }
 
     /**
-     * First-person camera view: the item at the vanilla held-item offset, with no arm.
+     * First-person camera view: the item at vanilla {@code applyItemArmTransform}, optional arm.
      */
     private void submitFirstPerson(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor,
                                    boolean left) {
         String context = left ? "firstperson_lefthand" : "firstperson_righthand";
-        submitSubject(poseStack, collector, editor, context, DisplayPreviewProjection.itemAnchor(context));
+        if (showArm) {
+            DisplayPreviewArms.submitFirstPerson(poseStack, collector, LIGHT, left,
+                    () -> submitSubject(poseStack, collector, editor, context, new Matrix4f()));
+            return;
+        }
+        submitSubject(poseStack, collector, editor, context, DisplayPreviewVanilla.firstPersonItem(left));
     }
 
     // --- contexts ---
@@ -188,30 +200,20 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         submitSubject(poseStack, collector, editor, "ground", DisplayPreviewProjection.itemAnchor("ground"));
     }
 
-    /** Fixed reference: a vanilla item-frame-style border and backing around the weapon. */
+    /** Fixed reference: vanilla item-frame model and {@code ItemFrameRenderer} item placement. */
     private void submitFrame(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
-        // A backing panel plus four border bars reads as an item frame from every orbit angle. The vanilla
-        // item-frame item model is a flat generated icon, so it cannot be used as a 3D reference on its own.
-        submitBlock(Items.OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(0.0F, 0.0F, -0.12F).scale(0.9F, 0.9F, 0.08F));
-        submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(0.0F, 0.46F, -0.01F).scale(0.98F, 0.1F, 0.1F));
-        submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(0.0F, -0.46F, -0.01F).scale(0.98F, 0.1F, 0.1F));
-        submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(-0.44F, 0.0F, -0.01F).scale(0.1F, 0.9F, 0.1F));
-        submitBlock(Items.DARK_OAK_PLANKS, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(0.44F, 0.0F, -0.01F).scale(0.1F, 0.9F, 0.1F));
-        submitSubject(poseStack, collector, editor, "fixed", DisplayPreviewProjection.itemAnchor("fixed"));
+        submitBlock(Items.ITEM_FRAME, ItemDisplayContext.NONE, poseStack, collector,
+                DisplayPreviewVanilla.itemFrameModel());
+        submitSubject(poseStack, collector, editor, "fixed", DisplayPreviewVanilla.itemFrameItem());
     }
 
-    /** Shelf reference: a front-facing oak shelf with the weapon resting in front of its back panel. */
+    /** Shelf reference: vanilla oak shelf block and {@code ShelfRenderer} centre-slot item placement. */
     private void submitShelf(PoseStack poseStack, SubmitNodeCollector collector, DisplayEditor editor) {
         submitBlock(Items.OAK_SHELF, ItemDisplayContext.NONE, poseStack, collector,
-                new Matrix4f().translate(0.0F, 0.15F, -1.0F).rotateY((float) Math.PI).scale(0.8F, 0.8F, 0.8F));
-        // Keep the weapon in front of the shelf's back panel and above its lower lip. The shelf is
-        // deliberately behind the authored transform so it cannot occlude the weapon.
-        submitSubject(poseStack, collector, editor, "on_shelf", DisplayPreviewProjection.itemAnchor("on_shelf"));
+                DisplayPreviewVanilla.shelfBlock());
+        float[] box = editor.geometryBounds();
+        submitSubject(poseStack, collector, editor, "on_shelf",
+                DisplayPreviewVanilla.shelfItem(box[1], box[4]));
     }
 
     // --- the real player mannequin ---
@@ -253,27 +255,14 @@ public final class DisplayPreviewRenderer extends PictureInPictureRenderer<Displ
         avatar.leftHandItemStack = ItemStack.EMPTY;
         stabilizeStandingPose(avatar);
 
-        boolean head = "head".equals(context);
         boolean leftHand = "thirdperson_lefthand".equals(context);
-        poseHoldingArms(avatar, head, leftHand);
-        boolean placed;
-        if (head) {
-            placed = fillSubject(avatar.headItem, editor, context, false);
-        } else if (leftHand) {
-            placed = fillSubject(avatar.leftHandItemState, editor, context, true);
-        } else {
-            placed = fillSubject(avatar.rightHandItemState, editor, context, false);
-        }
+        poseHoldingArms(avatar, false, leftHand);
 
         poseStack.pushPose();
-        poseStack.translate(0.0F, -0.95F, 0.0F);
-        poseStack.mulPose(new Matrix4f().rotateY((float) Math.PI));
-        poseStack.scale(1.6F, 1.6F, 1.6F);
+        poseStack.mulPose(DisplayPreviewVanilla.mannequin());
         render(renderer, avatar, poseStack, collector);
         poseStack.popPose();
-        if (!placed && !head) {
-            submitSubject(poseStack, collector, editor, context, DisplayPreviewProjection.itemAnchor(context));
-        }
+        submitSubject(poseStack, collector, editor, context, DisplayPreviewVanilla.thirdPersonItem(leftHand));
     }
 
     /**
