@@ -163,15 +163,15 @@ public record AttachmentTooltip(String title, int titleRgb, GunTooltip.Formattin
             entries.add(modifier(ModifierKey.HORIZONTAL_RECOIL, object));
             found = true;
         }
-        if (enabled(object, SHOW_AIM_SPEED)) {
-            entries.add(modifier(ModifierKey.AIM_SPEED, object));
-            found = true;
-        }
         for (ModifierKey key : ModifierKey.ALL) {
             if (enabled(object, "show_" + key.key())) {
                 entries.add(modifier(key, object));
                 found = true;
             }
+        }
+        if (enabled(object, SHOW_AIM_SPEED)) {
+            entries.add(modifier(ModifierKey.AIM_SPEED, object));
+            found = true;
         }
         if (enabled(object, SHOW_SUPPORTED_WEAPONS)) {
             entries.add(new Entry(Type.SUPPORTED_WEAPONS, null, null, false, null, null, null));

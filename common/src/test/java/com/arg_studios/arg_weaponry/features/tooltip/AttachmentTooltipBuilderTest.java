@@ -163,6 +163,53 @@ class AttachmentTooltipBuilderTest {
     }
 
     @Test
+    void theShippedSkeletonGripBlockDrawsItsLinesEvenWithoutPackLang() {
+        AttachmentDefinition definition = attachment("""
+                {"feature_type": "weapon_modifiers", "modifiers": {"recoil_multiplier": 0.9,
+                 "horizontal_recoil_multiplier": 0.9, "spread_multiplier": 1.2, "aim_speed": 0.95}}
+                """, """
+                [{"title": "arg_pack:skeleton_grip.tooltip.title", "title_color": "#FFFFFF",
+                  "title_formatting": ["bold"], "max_characters_per_line": 40},
+                 {"attachment_type": "arg_pack:skeleton_grip.tooltip.type",
+                  "category": "arg_pack:skeleton_grip.tooltip.category"},
+                 {"show_recoil_value": true, "show_spread_multiplier": true, "show_aim_speed": true},
+                 {"type_tag": "arg_pack:skeleton_grip.type_tag", "type_tag_color": "#A070FF",
+                  "type_tag_formatting": ["none"], "type_tag_uppercase": false,
+                  "max_characters_per_line": 40},
+                 {"show_supported_weapons": true},
+                 {"description": true, "hold_shift_for_description": false,
+                  "text": "arg_pack:skeleton_grip.tooltip.desc"}]
+                """);
+
+        // The mod's own labels exist, the pack's lines do not: nothing may disappear, it shows the key as written.
+        Predicate<String> packLangMissing = key -> key.startsWith("tooltip.arg_weaponry.");
+        Plan plan = AttachmentTooltipBuilder.plan(definition, false, packLangMissing,
+                GunTooltipBuilder.Names.FALLBACK, List.of());
+        assertNotNull(plan);
+
+        assertEquals(List.of(AttachmentTooltipBuilder.TYPE_KEY, AttachmentTooltipBuilder.CATEGORY_KEY,
+                ModifierKey.RECOIL.labelKey(), ModifierKey.HORIZONTAL_RECOIL.labelKey(),
+                ModifierKey.SPREAD.labelKey(), ModifierKey.AIM_SPEED.labelKey()),
+                rows(plan, Kind.STAT).stream().map(Row::key).toList(),
+                "type, category, both recoil rows, spread and aim speed, in the authored order");
+        assertEquals("arg_pack:skeleton_grip.tooltip.type", rows(plan, Kind.STAT).get(0).value(),
+                "an untranslated key is shown as written");
+        assertEquals("arg_pack:skeleton_grip.tooltip.title", plan.header().overrideKey());
+        assertNotNull(plan.tag(), "the type tag is part of the header the block asked for");
+        assertEquals("arg_pack:skeleton_grip.type_tag", plan.tag().key());
+        assertFalse(plan.tag().uppercase());
+        assertEquals(1, rows(plan, Kind.DESCRIPTION).size(),
+                "an untranslated description is still a row, never a silent omission");
+        assertEquals("arg_pack:skeleton_grip.tooltip.desc", rows(plan, Kind.DESCRIPTION).get(0).key());
+        assertTrue(rows(plan, Kind.HINT).isEmpty(), "hold_shift_for_description is false, so there is no hint");
+
+        Plan translated = AttachmentTooltipBuilder.plan(definition, false, ALL_TRANSLATED,
+                GunTooltipBuilder.Names.FALLBACK, List.of());
+        assertEquals(1, rows(translated, Kind.DESCRIPTION).size());
+        assertEquals(rows(plan, Kind.STAT).size(), rows(translated, Kind.STAT).size());
+    }
+
+    @Test
     void anAttachmentWithoutATooltipBlockPlansNothing() {
         assertNull(AttachmentTooltipBuilder.plan(attachment("""
                 {"feature_type": "weapon_modifiers", "modifiers": {"recoil_multiplier": 0.9}}

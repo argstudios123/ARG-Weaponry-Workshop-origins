@@ -19,5 +19,24 @@
   "arg_pack:ak74m.type_tag": "Assault Rifle",
   "arg_pack:ak74m.tooltip.desc": "A 5.45x39mm assault rifle: reliable, controllable, and always ready.",
 
-  "arg_pack:skeleton_grip.tooltip.title": "Skeleton Grip"
+  "arg_pack:skeleton_grip.tooltip.title": "Skeleton Grip",
+  "arg_pack:skeleton_grip.tooltip.category": "Underbarrel",
+  "arg_pack:skeleton_grip.tooltip.desc": "Steadies the weapon and reduces felt recoil.",
+  "arg_pack:skeleton_grip.tooltip.type": "Grip",
+  "arg_pack:skeleton_grip.type_tag": "Grip",
+  "arg_pack:arg_suppressor.tooltip.category": "Muzzle",
+  "arg_pack:arg_suppressor.tooltip.desc": "Threads onto a compatible muzzle to shape the shot.",
+  "arg_pack:arg_suppressor.tooltip.title": "Arg Suppressor",
+  "arg_pack:arg_suppressor.tooltip.type": "Muzzle Device",
+  "arg_pack:arg_suppressor.type_tag": "Muzzle Device",
+  "arg_pack:dmr_default_scope.tooltip.category": "Optic",
+  "arg_pack:dmr_default_scope.tooltip.desc": "Improves long-range accuracy with a clear sight picture.",
+  "arg_pack:dmr_default_scope.tooltip.type": "Scope",
+  "arg_pack:dmr_default_scope.type_tag": "Scope",
+  "arg_pack:reflex_sight.tooltip.category": "Optic",
+  "arg_pack:reflex_sight.tooltip.desc": "Improves long-range accuracy with a clear sight picture.",
+  "arg_pack:reflex_sight.tooltip.title": "Reflex Sight",
+  "arg_pack:reflex_sight.tooltip.type": "Scope",
+  "arg_pack:reflex_sight.type_tag": "Scope",
+  "arg_pack:dmr_default_scope.tooltip.title": "DMR Marksman Scope"
 }

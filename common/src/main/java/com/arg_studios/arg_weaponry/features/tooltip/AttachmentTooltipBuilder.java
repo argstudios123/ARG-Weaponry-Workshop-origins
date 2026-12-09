@@ -157,7 +157,8 @@ public final class AttachmentTooltipBuilder {
             if (entry.type() != AttachmentTooltip.Type.DESCRIPTION) {
                 continue;
             }
-            if (entry.text() == null || entry.text().isBlank() || !known.test(entry.text())) {
+            if (entry.text() == null || entry.text().isBlank()) {
+                // Only a block that names no text at all is skipped: an untranslated key is shown as written, never hidden.
                 continue;
             }
             if (entry.holdShift() && !shiftDown) {

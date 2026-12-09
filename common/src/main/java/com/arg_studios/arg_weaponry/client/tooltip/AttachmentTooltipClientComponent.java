@@ -273,10 +273,13 @@ public final class AttachmentTooltipClientComponent implements ClientTooltipComp
     }
 
     private static String tagText(Plan plan) {
-        if (plan.tag() == null || !Language.getInstance().has(plan.tag().key())) {
+        if (plan.tag() == null) {
             return null;
         }
-        String text = Component.translatable(plan.tag().key()).getString();
+        // A key the pack has not translated yet is drawn as written: the tag is part of the header the block asked for, so a
+        // missing line must never make it disappear.
+        String text = Language.getInstance().has(plan.tag().key())
+                ? Component.translatable(plan.tag().key()).getString() : plan.tag().key();
         return plan.tag().uppercase() ? text.toUpperCase(Locale.ROOT) : text;
     }
 
