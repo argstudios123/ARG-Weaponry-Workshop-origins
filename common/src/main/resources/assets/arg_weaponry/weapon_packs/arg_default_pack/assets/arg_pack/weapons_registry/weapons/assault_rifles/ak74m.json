@@ -32,9 +32,18 @@
 //    {
 //      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
 //    },
+    {
+      "title": "arg_pack:ak74m.tooltip.title",   // optional, otherwise the item name
+      "title_color": "#FFFFFF",
+      "title_formatting": ["bold"],
+      "max_characters_per_line": 40
+    },
 
     {
       "type_tag" : "arg_pack:ak74m.type_tag", // shown right-aligned in the header
+      "type_tag_color": "#A070FF",
+      "type_tag_formatting": ["none"],
+      "type_tag_uppercase": false,               // optional, default false
       "max_characters_per_line" : 40
     },
     {
