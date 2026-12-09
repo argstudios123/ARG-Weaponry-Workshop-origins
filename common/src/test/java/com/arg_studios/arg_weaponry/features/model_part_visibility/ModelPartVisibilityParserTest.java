@@ -205,7 +205,11 @@ class ModelPartVisibilityParserTest {
                     {"part_name": "sights", "visible": false,
                      "when": {"supports_attachment": "arg_pack:dmr_default_scope"}},
                     {"part_name": "sights", "visible": false,
-                     "when": {"supports_attachment": ["arg_pack:dmr_default_scope", "arg_pack:reflex_sight"]}}
+                     "when": {"supports_attachment": ["arg_pack:dmr_default_scope", "arg_pack:reflex_sight"]}},
+                    {"part_name": "sights", "visible": false,
+                     "when": {"does_not_support_attachment_tag_groups": ["arg_scope_default", "arg_sights_default"]}},
+                    {"part_name": "sights", "visible": false,
+                     "when": {"does_not_support_attachment": ["arg_pack:dmr_default_scope", "arg_pack:reflex_sight"]}}
                   ]
                 }
                 """), CONTEXT, new ValidationReport());
@@ -217,6 +221,36 @@ class ModelPartVisibilityParserTest {
         assertEquals(Set.of("arg_pack:dmr_default_scope"), feature.rules().get(2).when().supportedAttachments());
         assertEquals(Set.of("arg_pack:dmr_default_scope", "arg_pack:reflex_sight"),
                 feature.rules().get(3).when().supportedAttachments());
+        assertEquals(Set.of("arg_scope_default", "arg_sights_default"),
+                feature.rules().get(4).when().unsupportedGroups(),
+                "the does_not_support_ key takes an array as well");
+        assertEquals(Set.of("arg_pack:dmr_default_scope", "arg_pack:reflex_sight"),
+                feature.rules().get(5).when().unsupportedAttachments());
+    }
+
+    @Test
+    void anArrayMeansAnyEntryForSupportsAndNoneForDoesNotSupport() {
+        ModelPartConditions supports = ModelPartVisibilityParser.parse(object("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"supports_attachment_tag_groups": ["arg_scope_default", "arg_sights_default"]}}]}
+                """), CONTEXT, new ValidationReport()).rules().get(0).when();
+        ModelPartConditions forbids = ModelPartVisibilityParser.parse(object("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"does_not_support_attachment_tag_groups":
+                                           ["arg_scope_default", "arg_sights_default"]}}]}
+                """), CONTEXT, new ValidationReport()).rules().get(0).when();
+
+        assertTrue(supports.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+                Set.of("arg_scope_default"), 30)), "the first entry is fitted");
+        assertTrue(supports.attachmentMatches(RenderState.onGun(Set.of("arg_pack:reflex_sight"),
+                Set.of("arg_sights_default"), 30)), "any entry is enough");
+        assertFalse(supports.attachmentMatches(RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30)),
+                "no entry is fitted");
+
+        assertFalse(forbids.attachmentMatches(RenderState.onGun(Set.of(), Set.of("arg_sights_default"), 30)),
+                "one forbidden entry is fitted, so the rule does not apply");
+        assertTrue(forbids.attachmentMatches(RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30)),
+                "none of the forbidden entries is fitted");
     }
 
     @Test

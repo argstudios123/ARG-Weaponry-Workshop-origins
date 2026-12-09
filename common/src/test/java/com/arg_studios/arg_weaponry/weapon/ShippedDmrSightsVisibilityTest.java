@@ -65,6 +65,9 @@ class ShippedDmrSightsVisibilityTest {
     /** The group the shipped optic declares, and the one the shipped rule asks about. */
     private static final String SCOPE_GROUP = "arg_scope_default";
 
+    /** The group the shipped reflex sight declares; the rule lists it as the second array entry. */
+    private static final String SIGHT_GROUP = "arg_sights_default";
+
     /** The id the shipped optic is registered under. */
     private static final String SCOPE_ID = "arg_pack:dmr_default_scope";
 
@@ -79,8 +82,8 @@ class ShippedDmrSightsVisibilityTest {
         assertEquals(1, feature.rules().size(), "one rule: the iron sights");
         assertEquals("sights", feature.rules().get(0).partName());
         assertFalse(feature.rules().get(0).visible());
-        assertEquals(Set.of(SCOPE_GROUP), feature.rules().get(0).when().supportedGroups(),
-                "the rule asks about the group the shipped optic declares");
+        assertEquals(Set.of(SCOPE_GROUP, SIGHT_GROUP), feature.rules().get(0).when().supportedGroups(),
+                "the rule declares both groups as an array, so either optic that declares one of them hides the sights");
         assertEquals(0, report.count(Severity.WARNING), () -> report.diagnostics().toString());
 
         WeaponModel model = model();
@@ -100,10 +103,14 @@ class ShippedDmrSightsVisibilityTest {
         assertTrue(nothingFitted.isEmpty(), "with nothing fitted the gun is drawn exactly as it always was");
 
         // Fitting another optic that does not declare the group is not enough: the condition is about the group, not
-        // about the slot being occupied.
+        // about the slot being occupied. The shipped reflex sight declares the rule's second array entry, so it hides
+        // the iron sights too - and a device that declares neither group leaves them drawn.
         HiddenBones otherOptic = resolver.resolve(RenderState.onGun(Set.of("arg_pack:reflex_sight"),
-                Set.of("arg_sights_default"), 30));
-        assertTrue(otherOptic.isEmpty(), "an optic of another group leaves the iron sights drawn");
+                Set.of(SIGHT_GROUP), 30));
+        assertTrue(otherOptic.contains("sights"), "the reflex sight declares the second array entry, so the sights go");
+        HiddenBones unrelated = resolver.resolve(RenderState.onGun(Set.of("arg_pack:arg_suppressor"),
+                Set.of("arg_muzzle_default"), 30));
+        assertTrue(unrelated.isEmpty(), "a device that declares neither listed group leaves the iron sights drawn");
     }
 
     @Test
@@ -157,6 +164,38 @@ class ShippedDmrSightsVisibilityTest {
         HiddenBones previewed = resolver.resolve(RenderStates.ofGun(AttachmentTree.EMPTY, scope,
                 RenderState.UNKNOWN_AMMO_COUNT));
         assertSubtreeHidden(model, previewed, subtree, "previewed scope");
+    }
+
+    @Test
+    void theArrayRuleHidesTheSightsForEitherOpticAndShowsThemWithNothingFitted(@TempDir Path root) throws Exception {
+        // The shipped rule as it is authored now: 'supports_attachment_tag_groups' is an ARRAY, so any optic declaring
+        // either group hides the iron sights. Everything below is the real content: the weapon document, the model and
+        // the attachment definitions.
+        AttachmentRepository.load(List.of(copyInto(root)), new ValidationReport());
+        WeaponModel model = model();
+        ModelPartVisibilityFeature feature = ModelPartVisibilityParser.gunFromDocument(
+                document(packRoot().resolve(WEAPON_DOCUMENT)), "arg_default_pack", "m100_dmr.json",
+                new ValidationReport());
+        assertNotNull(feature);
+        assertEquals(Set.of(SCOPE_GROUP, SIGHT_GROUP), feature.rules().get(0).when().supportedGroups(),
+                "the array is read as several groups, not as one literal string");
+        ModelPartVisibilityResolver resolver = ModelPartVisibilityResolver.compile(feature, model, part -> {
+        });
+
+        AttachmentInstall scope = new AttachmentInstall(new ResourceId("arg_pack", "dmr_default_scope"),
+                List.of("scope"));
+        AttachmentInstall sight = new AttachmentInstall(new ResourceId("arg_pack", "reflex_sight"),
+                List.of("scope"));
+
+        assertTrue(resolver.resolve(RenderStates.ofGun(AttachmentTree.of(List.of(scope)),
+                        RenderState.UNKNOWN_AMMO_COUNT)).contains("sights"),
+                "a fitted scope (first array entry) hides the iron sights");
+        assertTrue(resolver.resolve(RenderStates.ofGun(AttachmentTree.of(List.of(sight)),
+                        RenderState.UNKNOWN_AMMO_COUNT)).contains("sights"),
+                "a fitted reflex sight (second array entry) hides them too: an array means ANY of its entries");
+        assertTrue(resolver.resolve(RenderStates.ofGun(AttachmentTree.EMPTY, RenderState.UNKNOWN_AMMO_COUNT))
+                        .isEmpty(),
+                "with nothing fitted the iron sights are drawn");
     }
 
     /**
