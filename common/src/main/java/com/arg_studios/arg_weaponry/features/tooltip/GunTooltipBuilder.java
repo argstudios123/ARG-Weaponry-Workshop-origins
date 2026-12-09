@@ -1,8 +1,10 @@
 package com.arg_studios.arg_weaponry.features.tooltip;
 
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
+import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
 import com.arg_studios.arg_weaponry.attachment.weapon.WeaponAttachmentCompatibility;
+import com.arg_studios.arg_weaponry.item.ItemDisplayName;
 import com.arg_studios.arg_weaponry.weapon.AmmoCapacity;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.ammo.AmmunitionEntries;
@@ -90,6 +92,9 @@ public final class GunTooltipBuilder {
 
     /** The line shown below the body while details are hidden. */
     public static final String HOLD_SHIFT_KEY = "tooltip.arg_weaponry.hold_shift";
+
+    /** The older spelling some packs still use for the supported attachment groups. */
+    public static final String LEGACY_SUPPORTED_GROUPS = "supported_attachment_groups";
 
     /** The suffix of the range value. */
     public static final String RANGE_UNIT = "m";
@@ -191,15 +196,23 @@ public final class GunTooltipBuilder {
             return null;
         }
         Predicate<String> known = translations == null ? key -> true : translations;
+        String namespace = namespace(definition);
         List<Row> rows = new ArrayList<>();
-        rows.add(divider());
-
+        List<Row> stats = new ArrayList<>();
         for (GunTooltip.Entry entry : config.entries()) {
-            addStat(rows, definition, entry, known, resolver);
+            addStat(stats, definition, entry, known, resolver, namespace);
+        }
+        if (!stats.isEmpty()) {
+            rows.add(divider());
+            rows.addAll(stats);
         }
         List<String> attachments = values(definition, WeaponAttachmentCompatibility.SUPPORTED_ATTACHMENTS);
         List<String> groups = values(definition, WeaponAttachmentCompatibility.SUPPORTED_GROUPS);
-        List<String> descriptions = new ArrayList<>();
+        if (groups.isEmpty()) {
+            // Older packs wrote the same intent as supported_attachment_groups; a tooltip should not hide the groups of a
+            // weapon that still accepts them through that spelling.
+            groups = values(definition, LEGACY_SUPPORTED_GROUPS);
+        }
         List<GunTooltip.Entry> descriptionEntries = new ArrayList<>();
         boolean holdsDescription = false;
         for (GunTooltip.Entry entry : config.entries()) {
@@ -214,11 +227,12 @@ public final class GunTooltipBuilder {
         boolean hiddenAttachments = attachments.size() > VISIBLE_ATTACHMENTS;
         boolean holdsDetails = hiddenAttachments || !groups.isEmpty() || holdsDescription;
         if (!attachments.isEmpty() && known.test(ATTACHMENTS_KEY)) {
+            rows.add(divider());
             rows.add(new Row(Kind.SECTION, ATTACHMENTS_KEY, null, null, SECTION_RGB, VALUE_RGB, -1, 0, 0));
             int shown = shiftDown ? attachments.size() : Math.min(VISIBLE_ATTACHMENTS, attachments.size());
             for (int index = 0; index < shown; index++) {
-                rows.add(new Row(Kind.ITEM, null, attachmentName(attachments.get(index), resolver), null, VALUE_RGB, VALUE_RGB,
-                        -1, 0, 0));
+                rows.add(new Row(Kind.ITEM, null, attachmentName(attachments.get(index), namespace, resolver), null,
+                        VALUE_RGB, VALUE_RGB, -1, 0, 0));
             }
         }
         if (shiftDown && !groups.isEmpty() && known.test(GROUPS_KEY)) {
@@ -240,9 +254,11 @@ public final class GunTooltipBuilder {
             rows.add(divider());
             rows.add(new Row(Kind.HINT, HOLD_SHIFT_KEY, null, null, HINT_RGB, HINT_RGB, -1, 0, 0));
         }
-        String packId = definition.display() == null ? null : definition.display().namespace();
-        return new Plan(titleKey(definition, packId), definition.name(), config.typeTag(),
-                packId == null ? null : packId + ".name", packId, rows);
+        // The pack's own display name lives on the pack, which the client resolves from the weapon item (pack_id.json's
+        // pack_name, exactly what the creative tab shows). Here only the namespace is known, so it is the last resort.
+        String packName = ItemDisplayName.humanize(namespace == null ? "" : namespace);
+        return new Plan(titleKey(definition, namespace), definition.name(), config.typeTag(), null,
+                packName.isBlank() ? namespace : packName, rows);
     }
 
     /**
@@ -254,7 +270,7 @@ public final class GunTooltipBuilder {
      * @param known      tells whether a translation key exists
      */
     private static void addStat(List<Row> rows, WeaponDefinition definition, GunTooltip.Entry entry,
-                                Predicate<String> known, Names names) {
+                                Predicate<String> known, Names names, String namespace) {
         int labelRgb = entry.labelRgb() == null ? LABEL_RGB : entry.labelRgb();
         int valueRgb = entry.rgb() == null ? VALUE_RGB : entry.rgb();
         switch (entry.type()) {
@@ -281,7 +297,7 @@ public final class GunTooltipBuilder {
                 }
             }
             case AMMO_USES -> {
-                List<String> values = ammunitionNames(definition, names);
+                List<String> values = ammunitionNames(definition, names, namespace);
                 if (!values.isEmpty() && known.test(AMMO_USES_KEY)) {
                     rows.add(new Row(Kind.STAT, AMMO_USES_KEY, null, String.join(", ", values), labelRgb, valueRgb, -1,
                             0, 0));
@@ -420,11 +436,12 @@ public final class GunTooltipBuilder {
 
     /**
      * @param definition a weapon definition
+     * @param names      resolves a translation key
+     * @param namespace  the resource namespace of the weapon's pack
      * @return the display names of the ammunition it accepts, in authored order
      */
-    private static List<String> ammunitionNames(WeaponDefinition definition, Names names) {
+    private static List<String> ammunitionNames(WeaponDefinition definition, Names names, String namespace) {
         List<String> values = new ArrayList<>();
-        String namespace = definition.display() == null ? null : definition.display().namespace();
         for (AmmunitionEntries entry : AmmunitionRegistry.entriesOf(definition)) {
             values.add(entry.isItemId() ? itemName(entry.itemId().asString(), entry.ammunitionName(), names)
                     : declaredName(namespace, entry.authored(), names));
@@ -433,45 +450,138 @@ public final class GunTooltipBuilder {
     }
 
     /**
+     * Resolves one authored attachment id to a display name.
+     *
+     * <p>Packs write the id without a namespace ({@code "dmr_default_scope"}), while the registry stores it qualified
+     * ({@code arg_pack:dmr_default_scope}). Qualifying it with the weapon's own namespace - and, failing that, matching the
+     * path against every loaded attachment - is what lets the line show the attachment's name instead of its raw id.</p>
+     *
      * @param attachmentId an authored attachment id, may be {@code null}
-     * @return the attachment's display name when the definition resolves, otherwise the id as written
+     * @param namespace    the resource namespace of the weapon's pack, may be {@code null}
+     * @param names        resolves a translation key
+     * @return the attachment's display name, or the id as written when nothing resolves
      */
-    private static String attachmentName(String attachmentId, Names names) {
+    private static String attachmentName(String attachmentId, String namespace, Names names) {
         if (attachmentId == null || attachmentId.isBlank()) {
             return "";
         }
-        AttachmentDefinition definition = AttachmentRepository.registry().find(attachmentId).orElse(null);
-        if (definition == null) {
-            return attachmentId;
+        AttachmentDefinition definition = resolveAttachment(attachmentId, namespace);
+        String id = definition != null && definition.id() != null ? definition.id().toString()
+                : qualify(attachmentId, namespace);
+        String itemKey = itemKey(id);
+        String translated = translated(names.resolve(itemKey, null), itemKey);
+        if (translated == null) {
+            String attachmentKey = "attachment." + (itemKey.length() > 5 ? itemKey.substring(5) : itemKey);
+            translated = translated(names.resolve(attachmentKey, null), attachmentKey);
         }
-        return itemName(definition.idString(), definition.name(), names);
+        if (translated != null) {
+            return translated;
+        }
+        if (definition != null && definition.name() != null && !definition.name().isBlank()) {
+            return ItemDisplayName.humanize(definition.name());
+        }
+        return attachmentId;
+    }
+
+    /**
+     * @param written   the attachment id as authored
+     * @param namespace the resource namespace of the weapon's pack, may be {@code null}
+     * @return the parsed attachment, or {@code null} when no loaded pack defines it
+     */
+    private static AttachmentDefinition resolveAttachment(String written, String namespace) {
+        AttachmentRegistry registry = AttachmentRepository.registry();
+        AttachmentDefinition qualified = registry.find(qualify(written, namespace)).orElse(null);
+        if (qualified != null) {
+            return qualified;
+        }
+        String path = pathOf(written);
+        for (AttachmentDefinition candidate : registry.all()) {
+            if (candidate.id() != null && candidate.id().path().equals(path)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /**
      * @param namespace the content pack's resource namespace, may be {@code null}
      * @param name      the authored name
+     * @param names     resolves a translation key
      * @return its translation when the pack declares one, otherwise the name as written
      */
     private static String declaredName(String namespace, String name, Names names) {
         if (namespace == null || name == null || name.isBlank()) {
             return name;
         }
-        return names.resolve("item." + namespace + "." + name.trim(), name.trim());
+        String key = "item." + namespace + "." + name.trim();
+        String translated = translated(names.resolve(key, null), key);
+        return translated == null ? name : translated;
     }
 
     /**
      * @param id       the item id, {@code namespace:path}
      * @param declared the name the definition declared
+     * @param names    resolves a translation key
      * @return that item's display name
      */
     private static String itemName(String id, String declared, Names names) {
         if (id == null || id.isBlank()) {
             return declared == null ? "" : declared;
         }
+        String key = itemKey(id);
+        String translated = translated(names.resolve(key, null), key);
+        if (translated != null) {
+            return translated;
+        }
+        return declared == null || declared.isBlank() ? ItemDisplayName.humanize(pathOf(id)) : declared;
+    }
+
+    /**
+     * A resolver that answers with the key itself has not translated anything; both the client resolver and
+     * {@link Names#FALLBACK} may do that, so a miss is detected instead of drawn.
+     *
+     * @param resolved the resolved name
+     * @param key      the key that was asked for
+     * @return the translated name, or {@code null} when the key has no translation
+     */
+    private static String translated(String resolved, String key) {
+        return resolved == null || resolved.isBlank() || resolved.equals(key) ? null : resolved;
+    }
+
+    /**
+     * @param id an item id
+     * @return its translation key, {@code item.<namespace>.<path>}
+     */
+    private static String itemKey(String id) {
         int colon = id.indexOf(':');
         String namespace = colon < 0 ? "minecraft" : id.substring(0, colon);
-        String path = colon < 0 ? id : id.substring(colon + 1);
-        return names.resolve("item." + namespace + "." + path, declared);
+        return "item." + namespace + "." + pathOf(id);
+    }
+
+    /**
+     * @param id a resource id, with or without a namespace
+     * @return its path
+     */
+    private static String pathOf(String id) {
+        int colon = id.indexOf(':');
+        return colon < 0 ? id : id.substring(colon + 1);
+    }
+
+    /**
+     * @param id        a resource id, with or without a namespace
+     * @param namespace the namespace to add when it carries none, may be {@code null}
+     * @return the qualified id
+     */
+    private static String qualify(String id, String namespace) {
+        return id.indexOf(':') >= 0 || namespace == null || namespace.isBlank() ? id : namespace + ":" + id;
+    }
+
+    /**
+     * @param definition a weapon definition
+     * @return the resource namespace of its pack, or {@code null}
+     */
+    private static String namespace(WeaponDefinition definition) {
+        return definition.display() == null ? null : definition.display().namespace();
     }
 
     /**

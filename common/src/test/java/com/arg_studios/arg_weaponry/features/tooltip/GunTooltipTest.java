@@ -39,13 +39,9 @@ class GunTooltipTest {
                  "supported_attachment_tag_groups": []}
                 """);
         List<Kind> kinds = plan(definition, false).rows().stream().map(Row::kind).toList();
-        assertEquals(Kind.DIVIDER, kinds.get(0), "a divider sits below the header");
-        assertEquals(List.of(Kind.STAT, Kind.STAT, Kind.STAT),
-                kinds.subList(1, 4), "the stats keep the authored order");
-        assertEquals(Kind.SECTION, kinds.get(4), "the attachment section follows the stats");
-        assertEquals(Kind.ITEM, kinds.get(5));
-        assertEquals(Kind.DIVIDER, kinds.get(6), "a divider sits between the body and the description");
-        assertEquals(Kind.DESCRIPTION, kinds.get(7));
+        assertEquals(List.of(Kind.DIVIDER, Kind.STAT, Kind.STAT, Kind.STAT, Kind.DIVIDER, Kind.SECTION,
+                Kind.ITEM, Kind.DIVIDER, Kind.DESCRIPTION), kinds,
+                "every group - stats, attachments, description - opens with its own divider");
         assertFalse(kinds.contains(Kind.HINT), "nothing is hidden, so there is no Shift hint");
     }
 

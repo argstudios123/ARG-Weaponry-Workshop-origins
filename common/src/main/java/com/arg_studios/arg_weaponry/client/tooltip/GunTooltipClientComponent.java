@@ -4,7 +4,17 @@ import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder;
 import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Kind;
 import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Plan;
 import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Row;
+import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipLayout;
+import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipLayout.Line;
+import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipLayout.Placed;
+import com.arg_studios.arg_weaponry.item.ItemDisplayName;
 import com.arg_studios.arg_weaponry.item.ItemNames;
+import com.arg_studios.arg_weaponry.item.WeaponItem;
+import com.arg_studios.arg_weaponry.pack.ContentPack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
@@ -13,13 +23,15 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Draws the gun tooltip as one flat picture: a dark panel with a purple strip on top, the header, the stat columns with
  * their thin bars, dividers, the attachment list, the description and the Shift hint.
  *
- * <p>Everything it draws comes from {@link GunTooltipBuilder.Plan}, so the layout is a pure function of the content and the
- * only thing this class adds is pixels.</p>
+ * <p>Nothing here decides a coordinate on its own. The panel is measured once by {@link GunTooltipLayout} from the real
+ * font, and every row, column and bar is drawn at the place that measurement produced, so a long value or a long
+ * description widens the panel instead of drawing outside it.</p>
  */
 public final class GunTooltipClientComponent implements ClientTooltipComponent {
 
@@ -32,7 +44,7 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
     /** The colour of the gun name. */
     private static final int TITLE = 0xFFFFFF;
 
-    /** The colour of the pack name, the description and the dividers' siblings. */
+    /** The colour of the pack name. */
     private static final int MUTED = 0x7E7396;
 
     /** The colour of a divider. */
@@ -41,159 +53,196 @@ public final class GunTooltipClientComponent implements ClientTooltipComponent {
     /** The colour of the tracked part of a bar. */
     private static final int TRACK = 0x3A2A55;
 
-    /** Horizontal padding. */
-    private static final int PAD = 7;
+    private final String title;
 
-    /** Vertical padding. */
-    private static final int PAD_Y = 5;
+    private final String typeTag;
 
-    /** The height of one text row. */
-    private static final int LINE = 10;
+    private final String packName;
 
-    /** The width of the panel. */
-    private static final int WIDTH = 148;
+    private final List<Line> lines;
 
-    /** Where the value column starts. */
-    private static final int VALUE_X = 62;
-
-    /** Where the bar starts. */
-    private static final int BAR_X = 100;
-
-    /** The width of a bar. */
-    private static final int BAR_WIDTH = 40;
-
-    /** The wrapped description lines of each row, resolved once when the tooltip is built. */
-    private final List<List<String>> wrapped = new ArrayList<>();
-
-    /** Every wrapped description line, in reading order. */
-    private final List<String> description = new ArrayList<>();
-
-    private final Plan plan;
+    /** The measured panel, computed once because a tooltip is measured and drawn from the same instance. */
+    private GunTooltipLayout.Layout layout;
 
     public GunTooltipClientComponent(Plan plan) {
-        this.plan = plan;
-        for (Row row : plan.rows()) {
-            if (row.kind() == Kind.DESCRIPTION && row.key() != null) {
-                List<String> lines = GunTooltipBuilder.wrap(Component.translatable(row.key()).getString(),
-                        Math.max(1, row.maxChars()));
-                wrapped.add(lines);
-                description.addAll(lines);
-            } else {
-                wrapped.add(List.of());
-            }
-        }
+        this.title = ItemNames.of(plan.titleKey(), plan.titleFallback()).getString();
+        this.typeTag = typeTag(plan);
+        this.packName = packName(plan);
+        this.lines = lines(plan);
     }
 
     @Override
     public int getWidth(Font font) {
-        return WIDTH + 2 * PAD;
+        return layout(font).width();
     }
 
     @Override
     public int getHeight(Font font) {
-        return height();
+        return layout(font).height();
     }
 
-    private int height() {
-        int height = PAD_Y + LINE + LINE + 2;
-        for (Row row : plan.rows()) {
-            height += switch (row.kind()) {
-                case DIVIDER -> 5;
-                case DESCRIPTION -> row.key() == null ? 0 : 0;
-                default -> LINE;
-            };
+    /**
+     * @param font the font every width is measured with
+     * @return the measured panel
+     */
+    private GunTooltipLayout.Layout layout(Font font) {
+        if (layout == null) {
+            layout = GunTooltipLayout.layout(title, typeTag, packName, lines, font::width);
         }
-        height += Math.max(0, description.size() - 1) * LINE;
-        return height + PAD_Y;
+        return layout;
     }
 
     @Override
     public void extractImage(Font font, int x, int y, int width, int height, GuiGraphicsExtractor graphics) {
+        GunTooltipLayout.Layout panel = layout(font);
         int left = x;
-        int right = x + getWidth(font);
-        graphics.fill(left, y, right, y + height, 0xFF000000 | BACKGROUND);
-        graphics.fill(left, y, right, y + 2, 0xFF000000 | ACCENT);
+        int right = x + panel.width();
+        int top = y;
+        graphics.fill(left, top, right, top + panel.height(), 0xFF000000 | BACKGROUND);
+        graphics.fill(left, top, right, top + GunTooltipLayout.STRIP_HEIGHT, 0xFF000000 | ACCENT);
 
-        int cursor = y + PAD_Y + 1;
-        String name = ItemNames.of(plan.titleKey(), plan.titleFallback()).getString();
-        graphics.text(font, Component.literal(name).withStyle(net.minecraft.ChatFormatting.BOLD), left + PAD, cursor,
-                0xFF000000 | TITLE, true);
-        String tag = typeTag();
-        if (tag != null) {
-            graphics.text(font, tag, right - PAD - font.width(tag), cursor, 0xFF000000 | ACCENT, true);
+        graphics.text(font, Component.literal(title).withStyle(ChatFormatting.BOLD), left + GunTooltipLayout.PAD,
+                top + panel.titleY(), 0xFF000000 | TITLE, true);
+        if (typeTag != null) {
+            graphics.text(font, typeTag, right - GunTooltipLayout.PAD - font.width(typeTag), top + panel.titleY(),
+                    0xFF000000 | ACCENT, true);
         }
-        cursor += LINE;
-        String pack = packName();
-        if (pack != null) {
-            graphics.text(font, pack, left + PAD, cursor, 0xFF000000 | MUTED, false);
+        if (panel.hasPack()) {
+            graphics.text(font, packName, left + GunTooltipLayout.PAD, top + panel.packY(), 0xFF000000 | MUTED,
+                    false);
         }
-        cursor += LINE;
 
-        for (int index = 0; index < plan.rows().size(); index++) {
-            Row row = plan.rows().get(index);
-            switch (row.kind()) {
-                case DIVIDER -> {
-                    graphics.fill(left + PAD, cursor + 2, right - PAD, cursor + 3, 0xFF000000 | DIVIDER);
-                    cursor += 5;
+        for (Placed row : panel.rows()) {
+            drawRow(font, graphics, panel, row, left, right, top);
+        }
+    }
+
+    private void drawRow(Font font, GuiGraphicsExtractor graphics, GunTooltipLayout.Layout panel, Placed row, int left,
+                         int right, int top) {
+        int rowY = top + row.y();
+        switch (row.kind()) {
+            case DIVIDER -> graphics.fill(left + GunTooltipLayout.PAD, rowY + GunTooltipLayout.DIVIDER_OFFSET,
+                    right - GunTooltipLayout.PAD, rowY + GunTooltipLayout.DIVIDER_OFFSET + 1, 0xFF000000 | DIVIDER);
+            case SECTION -> graphics.text(font, row.label(), left + GunTooltipLayout.PAD, rowY,
+                    0xFF000000 | row.labelRgb(), false);
+            case ITEM -> graphics.text(font, row.label(), left + GunTooltipLayout.PAD + GunTooltipLayout.ITEM_INDENT,
+                    rowY, 0xFF000000 | row.valueRgb(), false);
+            case HINT -> graphics.text(font, row.label(), left + GunTooltipLayout.PAD, rowY,
+                    0xFF000000 | row.labelRgb(), false);
+            case DESCRIPTION -> {
+                int lineY = rowY;
+                for (String value : row.valueLines()) {
+                    graphics.text(font, value, left + GunTooltipLayout.PAD, lineY, 0xFF000000 | row.labelRgb(), false);
+                    lineY += GunTooltipLayout.LINE;
                 }
-                case SECTION -> {
-                    graphics.text(font, Component.translatable(row.key()), left + PAD, cursor,
-                            0xFF000000 | ACCENT, false);
-                    cursor += LINE;
-                }
-                case ITEM -> {
-                    graphics.text(font, row.text() == null ? "" : row.text(), left + PAD + 2, cursor,
-                            0xFF000000 | row.valueRgb(), false);
-                    cursor += LINE;
-                }
-                case STAT -> {
-                    graphics.text(font, Component.translatable(row.key()), left + PAD, cursor,
-                            0xFF000000 | row.labelRgb(), false);
-                    if (row.value() != null) {
-                        graphics.text(font, row.value(), left + PAD + VALUE_X, cursor,
-                                0xFF000000 | row.valueRgb(), false);
-                    }
-                    if (row.barFilled() >= 0) {
-                        drawBar(graphics, left + PAD + BAR_X, cursor + 4, row);
-                    }
-                    cursor += LINE;
-                }
-                case DESCRIPTION -> {
-                    for (String line : wrapped.get(index)) {
-                        graphics.text(font, line, left + PAD, cursor, 0xFF000000 | row.labelRgb(), false);
-                        cursor += LINE;
-                    }
-                }
-                case HINT -> {
-                    graphics.text(font, Component.translatable(row.key()), left + PAD, cursor,
-                            0xFF000000 | row.labelRgb(), false);
-                    cursor += LINE;
-                }
+            }
+            case STAT -> drawStat(font, graphics, panel, row, left, rowY);
+        }
+    }
+
+    private void drawStat(Font font, GuiGraphicsExtractor graphics, GunTooltipLayout.Layout panel, Placed row, int left,
+                          int rowY) {
+        graphics.text(font, row.label(), left + GunTooltipLayout.PAD, rowY, 0xFF000000 | row.labelRgb(), false);
+        int valueY = row.valueBelowLabel() ? rowY + GunTooltipLayout.LINE : rowY;
+        for (String value : row.valueLines()) {
+            graphics.text(font, value, left + panel.valueX(), valueY, 0xFF000000 | row.valueRgb(), false);
+            valueY += GunTooltipLayout.LINE;
+        }
+        if (row.barFilled() >= 0) {
+            int barX = left + panel.barX();
+            int barY = (row.valueBelowLabel() ? rowY + GunTooltipLayout.LINE : rowY) + GunTooltipLayout.BAR_OFFSET;
+            graphics.fill(barX, barY, barX + GunTooltipLayout.BAR_WIDTH, barY + GunTooltipLayout.BAR_HEIGHT,
+                    0xFF000000 | TRACK);
+            int filled = row.barFilled() * GunTooltipLayout.BAR_WIDTH / GunTooltipBuilder.BAR_SEGMENTS;
+            if (filled > 0) {
+                graphics.fill(barX, barY, barX + filled, barY + GunTooltipLayout.BAR_HEIGHT,
+                        0xFF000000 | row.barColor());
             }
         }
     }
 
-    private void drawBar(GuiGraphicsExtractor graphics, int x, int y, Row row) {
-        int segment = BAR_WIDTH / GunTooltipBuilder.BAR_SEGMENTS;
-        graphics.fill(x, y, x + BAR_WIDTH, y + 2, 0xFF000000 | TRACK);
-        int filled = row.barFilled() * segment;
-        if (filled > 0) {
-            graphics.fill(x, y, x + filled, y + 2, 0xFF000000 | row.barColor());
-        }
-    }
-
-    private String typeTag() {
+    /**
+     * @param plan the planned tooltip
+     * @return the type tag in upper case, or {@code null} when the pack declares none
+     */
+    private static String typeTag(Plan plan) {
         if (plan.typeTagKey() == null || !Language.getInstance().has(plan.typeTagKey())) {
             return null;
         }
-        return Component.translatable(plan.typeTagKey()).getString().toUpperCase(java.util.Locale.ROOT);
+        return Component.translatable(plan.typeTagKey()).getString().toUpperCase(Locale.ROOT);
     }
 
-    private String packName() {
-        if (plan.packNameKey() == null) {
+    /**
+     * Resolves the pack's display name from the weapon's own content pack.
+     *
+     * <p>{@code pack_id.json} declares it as {@code pack_name}, which is either a translation key or a display name; that is
+     * the same field the creative tab shows. The plan cannot carry it, because the pack sits on the item, so it is read here
+     * once per hover from the item id the plan already names.</p>
+     *
+     * @param plan the planned tooltip
+     * @return the pack's display name, or the plan's last-resort name
+     */
+    private static String packName(Plan plan) {
+        WeaponItem weapon = weaponOf(plan);
+        ContentPack pack = weapon == null ? null : weapon.pack();
+        if (pack == null) {
             return plan.packName();
         }
-        return Language.getInstance().has(plan.packNameKey())
-                ? Component.translatable(plan.packNameKey()).getString() : plan.packName();
+        String declared = pack.metadata() == null ? null : pack.metadata().nameKey();
+        if (declared != null && !declared.isBlank()) {
+            return declared.indexOf('.') >= 0 && declared.indexOf(' ') < 0
+                    && Language.getInstance().has(declared)
+                    ? Component.translatable(declared).getString() : declared;
+        }
+        return ItemDisplayName.humanize(pack.id());
+    }
+
+    /**
+     * @param plan the planned tooltip
+     * @return the weapon item the plan was built for, or {@code null}
+     */
+    private static WeaponItem weaponOf(Plan plan) {
+        if (plan.titleKey() == null || !plan.titleKey().startsWith("item.")) {
+            return null;
+        }
+        String key = plan.titleKey().substring("item.".length());
+        int dot = key.indexOf('.');
+        if (dot <= 0 || dot == key.length() - 1) {
+            return null;
+        }
+        Identifier id = Identifier.tryParse(key.substring(0, dot) + ":" + key.substring(dot + 1));
+        Item item = id == null ? null : BuiltInRegistries.ITEM.getValue(id);
+        return item instanceof WeaponItem weapon ? weapon : null;
+    }
+
+    /**
+     * Translates and wraps every planned row, so the layout can measure plain strings.
+     *
+     * @param plan the planned tooltip
+     * @return the resolved rows, in display order
+     */
+    private static List<Line> lines(Plan plan) {
+        List<Line> lines = new ArrayList<>();
+        for (Row row : plan.rows()) {
+            lines.add(switch (row.kind()) {
+                case DIVIDER -> new Line(Kind.DIVIDER, null, null, List.of(), row.labelRgb(), row.valueRgb(), -1, 0);
+                case SECTION -> new Line(Kind.SECTION, translate(row.key()), null, List.of(), row.labelRgb(),
+                        row.valueRgb(), -1, 0);
+                case ITEM -> new Line(Kind.ITEM, row.text() == null ? "" : row.text(), null, List.of(),
+                        row.labelRgb(), row.valueRgb(), -1, 0);
+                case HINT -> new Line(Kind.HINT, translate(row.key()), null, List.of(), row.labelRgb(), row.valueRgb(),
+                        -1, 0);
+                case STAT -> new Line(Kind.STAT, translate(row.key()), row.value(), List.of(), row.labelRgb(),
+                        row.valueRgb(), row.barFilled(), row.barColor());
+                case DESCRIPTION -> new Line(Kind.DESCRIPTION, null, null,
+                        GunTooltipBuilder.wrap(translate(row.key()), Math.max(1, row.maxChars())), row.labelRgb(),
+                        row.valueRgb(), -1, 0);
+            });
+        }
+        return lines;
+    }
+
+    private static String translate(String key) {
+        return key == null ? "" : Component.translatable(key).getString();
     }
 }
