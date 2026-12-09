@@ -140,22 +140,18 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * First-person camera at the origin looking down {@code -Z}, matching Blockbench
-     * {@code loadFirstRight} camera-relative space (position {@code [0,24,32.4]} →
-     * {@code [0,24,0]} and item {@code (±0.56, -0.52, -0.72)}). {@code w = -z} so TZ
-     * foreshortens on screen inside the PIP's orthographic pass.
+     * Real 70° perspective at the eye, looking down {@code -Z}. The PIP pass is
+     * orthographic, so this matrix is the full projection (FOV, aspect of the
+     * letterboxed frame, near/far) mapped into PIP world units. The item sits in
+     * that camera space at vanilla {@code applyItemArmTransform}.
      */
     private static Matrix4f firstPersonView(Camera camera) {
-        float s = firstPersonViewScale(camera);
-        float rest = Math.abs(DisplayPreviewVanilla.FIRST_PERSON_Z);
-        Matrix4f view = new Matrix4f();
-        view.m00(s);
-        view.m11(s);
-        view.m22(0.0F);
-        view.m32(-1.0F);
-        view.m23(-1.0F / rest);
-        view.m33(0.0F);
-        return view;
+        float aspect = Math.max(0.2F, camera.width() / (float) Math.max(1, camera.height()));
+        Matrix4f projection = new Matrix4f().perspective(
+                (float) Math.toRadians(DEFAULT_FOV_DEGREES), aspect, FIRST_PERSON_NEAR, FIRST_PERSON_FAR);
+        float pipX = (camera.width() / 2.0F) / PIP_SCALE;
+        float pipY = (camera.height() / 2.0F) / PIP_SCALE;
+        return new Matrix4f().scale(pipX, pipY, 1.0F).mul(projection);
     }
 
     /**
@@ -174,6 +170,12 @@ public final class DisplayPreviewProjection {
 
     /** Vanilla default FOV, used when the client options are unavailable. */
     public static final float DEFAULT_FOV_DEGREES = 70.0F;
+
+    /** First-person perspective near plane, in blocks. */
+    public static final float FIRST_PERSON_NEAR = 0.05F;
+
+    /** First-person perspective far plane, in blocks. */
+    public static final float FIRST_PERSON_FAR = 32.0F;
 
     /**
      * Game-FOV pixel scale, divided by {@link #PIP_SCALE} so vanilla's PIP scale does not apply it twice.
@@ -224,8 +226,9 @@ public final class DisplayPreviewProjection {
     }
 
     /**
-     * World-space size of a unit gizmo axis at a world origin. First-person divides by depth
-     * so the gizmo stays {@link DisplayPreviewGizmo#ARM} pixels after the {@code w = -z} view.
+     * World-space size of a unit gizmo axis at a world origin. First-person uses the
+     * perspective Jacobian at that depth so the gizmo stays {@link DisplayPreviewGizmo#ARM}
+     * pixels.
      *
      * @param camera the camera
      * @param origin world-space gizmo origin
@@ -235,10 +238,10 @@ public final class DisplayPreviewProjection {
         if (!camera.firstPerson()) {
             return gizmoWorldScale(camera);
         }
-        float rest = Math.abs(DisplayPreviewVanilla.FIRST_PERSON_Z);
-        float z = Math.max(0.05F, Math.abs(origin.z));
-        return DisplayPreviewGizmo.ARM * z / rest
-                / (PIP_SCALE * Math.max(1.0E-4F, viewScale(camera)));
+        float z = Math.max(FIRST_PERSON_NEAR, Math.abs(origin.z));
+        float f = 1.0F / (float) Math.tan(Math.toRadians(DEFAULT_FOV_DEGREES * 0.5));
+        float pixelsPerUnit = (camera.height() / 2.0F) * f / z;
+        return DisplayPreviewGizmo.ARM / Math.max(1.0E-4F, pixelsPerUnit);
     }
 
     /**

@@ -10,7 +10,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * First-person preview matches Blockbench's first-person display slot.
+ * First-person preview uses a real 70° perspective camera at the eye.
  */
 class DisplayPreviewFirstPersonTest {
 
@@ -38,6 +38,47 @@ class DisplayPreviewFirstPersonTest {
     }
 
     @Test
+    void increasingTzEnlargesTheItemAndDoesNotSlideItLinearlyOffScreen() {
+        DisplayPreviewProjection.Camera camera = letterboxedFirstPerson();
+        DisplayTransform far = pose(4.25F, -3.5F, -16.0F);
+        DisplayTransform mid = pose(4.25F, -3.5F, -11.5F);
+        DisplayTransform near = pose(4.25F, -3.5F, -6.0F);
+        float sizeFar = projectedHeight(camera, far);
+        float sizeMid = projectedHeight(camera, mid);
+        float sizeNear = projectedHeight(camera, near);
+        assertTrue(sizeNear > sizeMid, "TZ toward the camera enlarges the item, near="
+                + sizeNear + " mid=" + sizeMid);
+        assertTrue(sizeMid > sizeFar, "TZ away from the camera shrinks the item, mid="
+                + sizeMid + " far=" + sizeFar);
+        float[] a = center(camera, far);
+        float[] b = center(camera, mid);
+        float[] c = center(camera, near);
+        assertTrue(camera.contains(a[0], a[1]), "TZ=-16 stays in the frame");
+        assertTrue(camera.contains(b[0], b[1]), "TZ=-11.5 stays in the frame");
+        assertTrue(camera.contains(c[0], c[1]), "TZ=-6 stays in the frame");
+        float step0 = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+        float step1 = Math.abs(c[0] - b[0]) + Math.abs(c[1] - b[1]);
+        assertTrue(Math.abs(step1 - step0) > 0.5F,
+                "perspective motion is not a linear 2D slide, step0=" + step0 + " step1=" + step1);
+    }
+
+    @Test
+    void gizmoOriginMatchesTheItemCentreAtSeveralTzValues() {
+        DisplayPreviewProjection.Camera camera = letterboxedFirstPerson();
+        Vector3f pivot = new Vector3f(0.1F, -0.2F, 0.05F);
+        for (float tz : new float[] {-16.0F, -11.5F, -6.0F}) {
+            DisplayTransform transform = pose(4.25F, -3.5F, tz);
+            Matrix4f item = DisplayPreviewProjection.itemMatrix("firstperson_righthand", transform);
+            DisplayPreviewProjection.Projected expected = DisplayPreviewProjection.project(camera, item, item,
+                    false, false, pivot);
+            DisplayPreviewProjection.Projected gizmo = DisplayPreviewProjection.project(camera,
+                    "firstperson_righthand", transform, false, pivot, 0.0F, 0.0F);
+            assertEquals(expected.x(), gizmo.x(), 0.05F, "TZ=" + tz);
+            assertEquals(expected.y(), gizmo.y(), 0.05F, "TZ=" + tz);
+        }
+    }
+
+    @Test
     void firstPersonZDragMovesAlongTheForeshortenedAxis() {
         DisplayPreviewProjection.Camera camera = letterboxedFirstPerson();
         DisplayPreviewProjection.Projected gizmo = DisplayPreviewProjection.project(camera,
@@ -45,6 +86,24 @@ class DisplayPreviewFirstPersonTest {
         float[] screen = gizmo.axes()[2];
         float delta = DisplayPreviewGizmo.moveDelta(screen[0], screen[1], screen);
         assertTrue(delta > 0.0F, "dragging along +Z increases TZ, delta=" + delta);
+    }
+
+    private static DisplayTransform pose(float tx, float ty, float tz) {
+        return new DisplayTransform(new Vec3(tx, ty, tz), Vec3.ZERO, new Vec3(1.0F, 1.0F, 1.0F));
+    }
+
+    private static float[] center(DisplayPreviewProjection.Camera camera, DisplayTransform transform) {
+        return DisplayPreviewProjection.projectItemOrigin(camera,
+                DisplayPreviewProjection.itemMatrix("firstperson_righthand", transform));
+    }
+
+    private static float projectedHeight(DisplayPreviewProjection.Camera camera, DisplayTransform transform) {
+        Matrix4f item = DisplayPreviewProjection.itemMatrix("firstperson_righthand", transform);
+        float[] a = DisplayPreviewProjection.projectItemOrigin(camera, item);
+        float[] b = DisplayPreviewProjection.projectItemOrigin(camera, new Matrix4f(item).translate(0.0F, 0.25F, 0.0F));
+        float dx = b[0] - a[0];
+        float dy = b[1] - a[1];
+        return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
     private static DisplayPreviewProjection.Camera letterboxedFirstPerson() {

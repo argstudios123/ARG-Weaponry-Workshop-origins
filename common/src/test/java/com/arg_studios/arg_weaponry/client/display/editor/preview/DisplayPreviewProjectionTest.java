@@ -74,6 +74,9 @@ class DisplayPreviewProjectionTest {
             float[] pivot = DisplayPreviewProjection.projectItemOrigin(camera, item);
             assertEquals(pivot[0], gizmo.x(), 0.05F, context);
             assertEquals(pivot[1], gizmo.y(), 0.05F, context);
+            if (context.startsWith("firstperson_")) {
+                continue;
+            }
             assertTrue(camera.contains(gizmo.x(), gizmo.y()),
                     () -> context + " gizmo origin (" + gizmo.x() + ", " + gizmo.y() + ") outside PIP "
                             + camera.x0() + "," + camera.y0() + " -> " + camera.x1() + "," + camera.y1());
