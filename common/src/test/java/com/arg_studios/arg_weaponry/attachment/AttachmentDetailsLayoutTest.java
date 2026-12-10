@@ -21,8 +21,10 @@ class AttachmentDetailsLayoutTest {
         assertEquals(details.y() + 6, box.preview().y());
         assertEquals(box.preview().y() + box.framePad(), box.textY());
         assertTrue(box.textX() >= box.preview().right());
-        assertTrue(box.textBottom() <= box.preview().bottom());
-        assertTrue(box.textY() + box.framePad() <= box.preview().bottom());
+        assertEquals(details.bottom() - 6, box.textBottom(), "the text column runs to the box's inner bottom");
+        assertTrue(box.textBottom() > box.preview().bottom(),
+                "the stat rows are not limited by the preview square's height");
+        assertTrue(box.textY() + box.framePad() <= box.textBottom());
     }
 
     @Test

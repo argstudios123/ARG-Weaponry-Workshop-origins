@@ -17,7 +17,8 @@ import java.util.function.Predicate;
  * <h2>One source of numbers</h2>
  * <p>The modifier rows are not formatted here: {@link AttachmentTooltipBuilder#modifierRows} produces exactly the rows
  * the item tooltip draws, so the panel and the tooltip share one opt-in rule ({@code show_*}), one signed percentage and
- * one pair of colours. This class only adds the zoom row of an optic and respects the panel's row limit.</p>
+ * one pair of colours. This class only adds the zoom row of an optic; how the rows are laid out or scrolled is the
+ * panel's business, and nothing here caps them.</p>
  *
  * <h2>Nothing is invented</h2>
  * <p>A row appears only when the attachment's own tooltip block enables it and its effective multiplier is not exactly
@@ -25,9 +26,6 @@ import java.util.function.Predicate;
  * reads the same code, and the panel no longer says anything about an attachment that its tooltip does not say.</p>
  */
 public final class AttachmentStatLines {
-
-    /** How many rows the information panel has room for. */
-    public static final int MAX_LINES = 6;
 
     /**
      * The direction a row is coloured in.
@@ -126,7 +124,7 @@ public final class AttachmentStatLines {
      * @return the rows, in a stable order, never {@code null}
      */
     public static List<Line> of(AttachmentDefinition definition, Function<String, String> translations) {
-        List<Line> lines = new ArrayList<>(MAX_LINES);
+        List<Line> lines = new ArrayList<>();
         if (definition == null) {
             return lines;
         }
@@ -151,7 +149,7 @@ public final class AttachmentStatLines {
     }
 
     private static void add(List<Line> lines, Line line) {
-        if (line != null && lines.size() < MAX_LINES) {
+        if (line != null) {
             lines.add(line);
         }
     }

@@ -31,6 +31,7 @@ class AttachmentStatLinesTest {
             ModifierKey.RECOIL.labelKey(), "Recoil",
             ModifierKey.HORIZONTAL_RECOIL.labelKey(), "Horizontal Recoil",
             ModifierKey.SPREAD.labelKey(), "Spread",
+            ModifierKey.RANGE.labelKey(), "Range",
             ModifierKey.AIM_SPEED.labelKey(), "Aim Speed");
 
     private static final Function<String, String> TRANSLATIONS = LABELS::get;
@@ -168,6 +169,38 @@ class AttachmentStatLinesTest {
 
         assertTrue(AttachmentStatLines.of(bare, TRANSLATIONS).isEmpty());
         assertTrue(AttachmentStatLines.of(null, TRANSLATIONS).isEmpty());
+    }
+
+    @Test
+    void thereIsNoRowCap() {
+        AttachmentDefinition scope = parse("full_scope", "scope", """
+                {
+                  "tooltip": [{
+                    "show_damage_multiplier": true,
+                    "show_recoil_multiplier": true,
+                    "show_horizontal_recoil_multiplier": true,
+                    "show_spread_multiplier": true,
+                    "show_range_multiplier": true,
+                    "show_aim_speed": true
+                  }],
+                  "advanced_features": [{
+                    "feature_type": "Aiming",
+                    "zooming_levels": [1, 4]
+                  }, {
+                    "feature_type": "weapon_modifiers",
+                    "modifiers": {
+                      "damage_multiplier": 1.1,
+                      "recoil_multiplier": 0.9,
+                      "horizontal_recoil_multiplier": 0.9,
+                      "spread_multiplier": 1.1,
+                      "range_multiplier": 1.2,
+                      "aim_speed_multiplier": 1.3
+                    }
+                  }]
+                }""");
+
+        // The zoom row plus six modifier rows: the panel must return all seven, not stop at an arbitrary limit.
+        assertEquals(7, AttachmentStatLines.of(scope, TRANSLATIONS).size());
     }
 
     private static AttachmentDefinition parse(String id, String category, String extra) {

@@ -11,7 +11,8 @@ package com.arg_studios.arg_weaponry.attachment.client.gui.layout;
  * @param textX       the shared left edge of the name, tag, description and stats
  * @param textY       the top of the name, equal to the preview's inner top
  * @param textWidth   how wide the text column is
- * @param textBottom  the last y the text column may occupy, clipped to the preview's inner bottom when it fits
+ * @param textBottom  the last y the text column may occupy: the details box's inner bottom, so the stat rows are not
+ *                    limited by the square's height
  * @param iconPad     padding used to fit the slot icon inside the preview square
  * @param framePad    the inner padding the name shares with the preview frame
  */
@@ -38,7 +39,10 @@ public record AttachmentDetailsLayout(Rect preview, int textX, int textY, int te
         int textRight = details.right() - pad;
         int textWidth = Math.max(0, textRight - textX);
         int textY = preview.y() + framePad;
-        int textBottom = Math.min(details.bottom() - pad, preview.bottom() - framePad);
+        // The text column and the preview share a top, not a bottom: the comments column holds the name, the description
+        // and every stat row, and a preview square limited by the box's width would otherwise leave room for about one
+        // stat row. The column therefore runs to the box's own inner bottom.
+        int textBottom = details.bottom() - pad;
         return new AttachmentDetailsLayout(preview, textX, textY, textWidth, Math.max(textY, textBottom), iconPad,
                 framePad);
     }

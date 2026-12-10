@@ -31,6 +31,7 @@ import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentDetai
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentFooterBar;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentPanelLayout;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentPreviewFit;
+import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentStatRows;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.Rect;
 import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentInventoryCounts;
 import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemTransfer;
@@ -142,6 +143,12 @@ public final class AttachmentScreen extends Screen {
     private int selectedCandidate;
     private int slotScroll;
     private int listScroll;
+    /** The first modifier row the details panel shows; the wheel moves it when the rows do not all fit. */
+    private int statScroll;
+    /** The details panel's stat-row plan of the last frame, so the wheel hit-tests what was actually drawn. */
+    private AttachmentStatRows statPlan;
+    /** The attachment the last frame's stat plan described, so a new selection starts at its first row. */
+    private String statPlanKey = "";
     private String selectedPreset = "";
     /** The answer count the screen has already reacted to. */
     private int answeredCues = AttachmentScreenSession.answered();
@@ -1400,6 +1407,7 @@ public final class AttachmentScreen extends Screen {
      * @param graphics the graphics of the frame
      */
     private void drawDetails(GuiGraphicsExtractor graphics) {
+        statPlan = null;
         Rect details = layout.details();
         if (details.width() <= 0 || details.height() <= 0) {
             return;
@@ -1411,6 +1419,8 @@ public final class AttachmentScreen extends Screen {
         int textWidth = box.textWidth();
         int inset = layout.rowInset() + px(2);
         if (candidate == null || textWidth < 16) {
+            statPlanKey = "";
+            statScroll = 0;
             String hint = selectedSlot.isEmpty() ? "Select a slot to browse its attachments"
                     : "Select an attachment to read its details";
             drawWrapped(graphics, hint, details.x() + inset, details.y() + inset,
@@ -1444,9 +1454,19 @@ public final class AttachmentScreen extends Screen {
         List<AttachmentStatLines.Line> stats = AttachmentStatLines.of(candidate.definition(),
                 key -> translated(key, null));
         int statLineHeight = bodyLineHeight() + px(6);
-        int statRows = Math.max(0, (bottom - y) / statLineHeight);
+        // The stat area is whatever the name and the description left, and the plan turns it into a page of whole rows.
+        // There is no row cap: every row the attachment declared is in the plan, and the wheel reaches the ones that do
+        // not fit instead of the panel silently drawing only the first few.
+        Rect statArea = new Rect(textX, y, textWidth, Math.max(0, bottom - y));
+        String planKey = selectedSlot + "|" + selectedCandidate + "|" + candidate.definition().idString();
+        if (!planKey.equals(statPlanKey)) {
+            statPlanKey = planKey;
+            statScroll = 0;
+        }
+        statPlan = AttachmentStatRows.of(statArea, statLineHeight, stats.size(), statScroll);
+        statScroll = statPlan.firstRow();
         if (stats.isEmpty()) {
-            if (statRows > 0) {
+            if (statPlan.viewport().height() >= bodyLineHeight()) {
                 body(graphics, "No stat changes", textX, y, AttachmentScreenTheme.TEXT_MUTED);
             }
             return;
@@ -1458,8 +1478,8 @@ public final class AttachmentScreen extends Screen {
                 valueColumn = Math.max(valueColumn, bodyWidth(line.value()) + extra);
             }
         }
-        for (int index = 0; index < Math.min(stats.size(), statRows); index++) {
-            drawStatRow(graphics, stats.get(index), textX, y + index * statLineHeight, textWidth, valueColumn,
+        for (int index = statPlan.firstRow(); index < statPlan.lastRow(); index++) {
+            drawStatRow(graphics, stats.get(index), textX, statPlan.yOf(index), textWidth, valueColumn,
                     statLineHeight);
         }
     }
@@ -2753,6 +2773,13 @@ public final class AttachmentScreen extends Screen {
         int pointerY = toVirtual(mouseY);
         if (layout.slots().contains(pointerX, pointerY)) {
             slotScroll = clampScroll(slotScroll + step, model.slots().size(), Math.max(1, slotCapacity() - 1));
+            return true;
+        }
+        // The details panel scrolls its own rows: the wheel only takes over when the pointer is inside it and the
+        // attachment really has more rows than fit, so it never steals a scroll from the slot or option lists.
+        if (statPlan != null && statPlan.scrollable() && statPlan.visibleRows() > 0
+                && layout.details().contains(pointerX, pointerY)) {
+            statScroll = clampScroll(statScroll + step, statPlan.rowCount(), statPlan.visibleRows());
             return true;
         }
         if (layout.options().contains(pointerX, pointerY)) {
