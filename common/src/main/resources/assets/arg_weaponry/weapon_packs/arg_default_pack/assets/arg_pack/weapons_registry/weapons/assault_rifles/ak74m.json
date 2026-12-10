@@ -193,13 +193,6 @@
     }
   ],
 
-  // Now i will have to make my gun accept attachmets type simple mention their names here it will accept them
-  "supported_attachment_groups": [
-    "scopes_default"
-  ],
-  "supported_attachments": [
-    "dmr_default_scope"
-  ],
 
   "reload_sequences": [
     {

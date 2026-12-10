@@ -7,7 +7,7 @@
     "arg_sights_default"
   ],
   "display": "arg_pack:attachments/scopes/reflex_sight",
-  "tooltip": "arg_pack:attachments/arg_suppressor_tooltip",
+  "tooltip": "arg_pack:attachments/reflex_sight_tooltip",
   "advanced_features": [
     {
       "feature_type": "scope_zooming",

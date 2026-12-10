@@ -19,6 +19,10 @@
   "arg_pack:ak74m.type_tag": "Assault Rifle",
   "arg_pack:ak74m.tooltip.desc": "A 5.45x39mm assault rifle: reliable, controllable, and always ready.",
 
+  "arg_pack:m100_dmr.tooltip.title": "M100 DMR",
+  "arg_pack:m100_dmr.type_tag": "Marksman Rifle",
+  "arg_pack:m100_dmr.tooltip.desc": "High damage AR15 Sassy DMR marksman rifle",
+
   "arg_pack:skeleton_grip.tooltip.title": "Skeleton Grip",
   "arg_pack:skeleton_grip.tooltip.category": "Underbarrel",
   "arg_pack:skeleton_grip.tooltip.desc": "Steadies the weapon and reduces felt recoil.",

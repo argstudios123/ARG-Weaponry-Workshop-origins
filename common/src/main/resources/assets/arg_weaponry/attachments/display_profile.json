@@ -4,6 +4,6 @@
   "texture_opacity": 0.8,
   "background_opacity": 0.56,
   "sound_volume": 0.7,
-  "element_opacity": 0.58,
+  "element_opacity": 1.0,
   "font": "minecraft"
 }
