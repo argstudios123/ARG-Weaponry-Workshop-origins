@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="128" height="128"
+     viewBox="0 0 128 128">
+  <title>Slash decorations</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Slashes 128x128" data-frame="0,0,128,128"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Slashes" data-artboard="Slashes 128x128">
+      <path id="slash-1-1-1" data-name="Slash 1" d="M 10 96 L 30 96 L 68 32 L 48 32 Z" fill="#b177ea" fill-opacity="0.8627"/>
+      <path id="slash-2-1-2" data-name="Slash 2" d="M 48 96 L 68 96 L 106 32 L 86 32 Z" fill="#b177ea" fill-opacity="0.8627"/>
+      <path id="slash-3-1-3" data-name="Slash 3" d="M 86 96 L 106 96 L 144 32 L 124 32 Z" fill="#b177ea" fill-opacity="0.8627"/>
+    </g>
+  </g>
+</svg>

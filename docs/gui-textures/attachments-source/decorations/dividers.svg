@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="8"
+     viewBox="0 0 256 8">
+  <title>Divider</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Divider 256x8" data-frame="0,0,256,8"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Divider" data-artboard="Divider 256x8">
+      <path id="hairline--core-1-1" data-name="Hairline (core)" d="M 56 3 L 200 3 L 200 5 L 56 5 Z" fill="#b084e8" fill-opacity="0.3765"/>
+      <path id="hairline--fade-in-1-2" data-name="Hairline (fade in)" d="M 0 3 L 56 3 L 56 5 L 0 5 Z" fill="#b084e8" fill-opacity="0.1804"/>
+      <path id="hairline--fade-out-1-3" data-name="Hairline (fade out)" d="M 200 3 L 256 3 L 256 5 L 200 5 Z" fill="#b084e8" fill-opacity="0.1804"/>
+    </g>
+  </g>
+</svg>

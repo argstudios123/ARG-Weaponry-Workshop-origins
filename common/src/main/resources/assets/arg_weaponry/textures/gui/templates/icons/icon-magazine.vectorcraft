@@ -1,0 +1,484 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Icon - magazine",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Icon 256",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 256.0,
+          "y1": 256.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Silhouette",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Magazine spine",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    },
+                    "width": 50.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            124.0,
+                            72
+                          ]
+                        },
+                        {
+                          "p": [
+                            134.0,
+                            112
+                          ]
+                        },
+                        {
+                          "p": [
+                            150.0,
+                            154
+                          ]
+                        },
+                        {
+                          "p": [
+                            168.0,
+                            188
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 3,
+              "name": "Top block",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            108.0,
+                            46
+                          ],
+                          "in": [
+                            101.3725830024,
+                            46
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            150.0,
+                            46
+                          ],
+                          "out": [
+                            156.6274169976,
+                            46
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            162.0,
+                            58
+                          ],
+                          "in": [
+                            162.0,
+                            51.3725830024
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            162.0,
+                            68
+                          ],
+                          "out": [
+                            162.0,
+                            74.6274169976
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            150.0,
+                            80
+                          ],
+                          "in": [
+                            156.6274169976,
+                            80
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            108.0,
+                            80
+                          ],
+                          "out": [
+                            101.3725830024,
+                            80
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            96.0,
+                            68
+                          ],
+                          "in": [
+                            96.0,
+                            74.6274169976
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            96.0,
+                            58
+                          ],
+                          "out": [
+                            96.0,
+                            51.3725830024
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "Floor plate",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            140.0,
+                            178
+                          ],
+                          "in": [
+                            135.5817220016,
+                            178
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            188.0,
+                            178
+                          ],
+                          "out": [
+                            192.4182779984,
+                            178
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            196.0,
+                            186
+                          ],
+                          "in": [
+                            196.0,
+                            181.5817220016
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            196.0,
+                            192
+                          ],
+                          "out": [
+                            196.0,
+                            196.4182779984
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            188.0,
+                            200
+                          ],
+                          "in": [
+                            192.4182779984,
+                            200
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            140.0,
+                            200
+                          ],
+                          "out": [
+                            135.5817220016,
+                            200
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            132.0,
+                            192
+                          ],
+                          "in": [
+                            132.0,
+                            196.4182779984
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            132.0,
+                            186
+                          ],
+                          "out": [
+                            132.0,
+                            181.5817220016
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 5,
+              "name": "Rib 1",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            140.0,
+                            104
+                          ]
+                        },
+                        {
+                          "p": [
+                            172.0,
+                            104
+                          ]
+                        },
+                        {
+                          "p": [
+                            172.0,
+                            110
+                          ]
+                        },
+                        {
+                          "p": [
+                            140.0,
+                            110
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 6,
+              "name": "Rib 2",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            146.0,
+                            132
+                          ]
+                        },
+                        {
+                          "p": [
+                            178.0,
+                            132
+                          ]
+                        },
+                        {
+                          "p": [
+                            178.0,
+                            138
+                          ]
+                        },
+                        {
+                          "p": [
+                            146.0,
+                            138
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

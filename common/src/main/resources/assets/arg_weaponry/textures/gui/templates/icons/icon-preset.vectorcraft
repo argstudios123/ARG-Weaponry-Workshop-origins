@@ -1,0 +1,179 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Icon - preset",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Icon 256",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 256.0,
+          "y1": 256.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Silhouette",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Bookmark",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            92.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            164.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            164.0,
+                            212
+                          ]
+                        },
+                        {
+                          "p": [
+                            128.0,
+                            176
+                          ]
+                        },
+                        {
+                          "p": [
+                            92.0,
+                            212
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 3,
+              "name": "Notch",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            112.0,
+                            64
+                          ]
+                        },
+                        {
+                          "p": [
+                            144.0,
+                            64
+                          ]
+                        },
+                        {
+                          "p": [
+                            144.0,
+                            170
+                          ]
+                        },
+                        {
+                          "p": [
+                            128.0,
+                            154
+                          ]
+                        },
+                        {
+                          "p": [
+                            112.0,
+                            170
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

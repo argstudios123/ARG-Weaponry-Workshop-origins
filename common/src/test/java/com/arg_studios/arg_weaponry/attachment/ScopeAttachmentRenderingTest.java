@@ -263,7 +263,7 @@ class ScopeAttachmentRenderingTest {
         ValidationReport report = new ValidationReport();
         AttachmentLoadResult loaded = AttachmentDefinitionLoader.load(List.of(pack), report);
         AttachmentRegistry registry = AttachmentRegistry.of(loaded.definitions(), report);
-        AttachmentDefinition definition = registry.find("arg_pack:dmr_default_scope").orElse(null);
+        AttachmentDefinition definition = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElse(null);
         assertNotNull(definition, "the shipped pack declares the DMR scope: " + loaded.rejected());
         return definition;
     }

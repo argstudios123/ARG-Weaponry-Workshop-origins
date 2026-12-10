@@ -54,6 +54,17 @@ public final class AttachmentPreview {
         return ghost;
     }
 
+    /**
+     * @param key the weapon being drawn
+     * @return the ghost installation previewed for that weapon, or {@code null}
+     */
+    public static AttachmentInstall ghostOf(String key) {
+        if (ghost == null || key == null || !key.equals(weaponKey)) {
+            return null;
+        }
+        return ghost;
+    }
+
     /** @return the previewed installation, or {@code null}; for diagnostics and the screen's info panel. */
     public static AttachmentInstall ghost() {
         return ghost;

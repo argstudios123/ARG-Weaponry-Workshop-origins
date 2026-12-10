@@ -1,0 +1,357 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Icon - muzzle",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Icon 256",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 256.0,
+          "y1": 256.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Silhouette",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Suppressor body",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            55.0,
+                            100
+                          ],
+                          "in": [
+                            38.983742255799996,
+                            100
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            197.0,
+                            100
+                          ],
+                          "out": [
+                            213.0162577442,
+                            100
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            226.0,
+                            129
+                          ],
+                          "in": [
+                            226.0,
+                            112.9837422558
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            226.0,
+                            129
+                          ],
+                          "out": [
+                            226.0,
+                            145.0162577442
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            197.0,
+                            158
+                          ],
+                          "in": [
+                            213.0162577442,
+                            158
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            55.0,
+                            158
+                          ],
+                          "out": [
+                            38.983742255799996,
+                            158
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            26.0,
+                            129
+                          ],
+                          "in": [
+                            26.0,
+                            145.0162577442
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            26.0,
+                            129
+                          ],
+                          "out": [
+                            26.0,
+                            112.9837422558
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 3,
+              "name": "Groove 1",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            76.0,
+                            100
+                          ]
+                        },
+                        {
+                          "p": [
+                            82.0,
+                            100
+                          ]
+                        },
+                        {
+                          "p": [
+                            82.0,
+                            158
+                          ]
+                        },
+                        {
+                          "p": [
+                            76.0,
+                            158
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "Groove 2",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            118.0,
+                            100
+                          ]
+                        },
+                        {
+                          "p": [
+                            124.0,
+                            100
+                          ]
+                        },
+                        {
+                          "p": [
+                            124.0,
+                            158
+                          ]
+                        },
+                        {
+                          "p": [
+                            118.0,
+                            158
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 5,
+              "name": "Groove 3",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            160.0,
+                            100
+                          ]
+                        },
+                        {
+                          "p": [
+                            166.0,
+                            100
+                          ]
+                        },
+                        {
+                          "p": [
+                            166.0,
+                            158
+                          ]
+                        },
+                        {
+                          "p": [
+                            160.0,
+                            158
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

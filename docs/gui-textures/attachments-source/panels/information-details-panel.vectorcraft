@@ -1,0 +1,183 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Information / details panel",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Card 256",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 256.0,
+          "y1": 256.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Background",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Surface fill",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.109804,
+                        "g": 0.105882,
+                        "b": 0.145098
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            0.0,
+                            0
+                          ]
+                        },
+                        {
+                          "p": [
+                            256.0,
+                            0
+                          ]
+                        },
+                        {
+                          "p": [
+                            256.0,
+                            256
+                          ]
+                        },
+                        {
+                          "p": [
+                            0.0,
+                            256
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.9804
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "name": "Frame",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 1
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 3,
+              "name": "Hairline frame",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 1.0,
+                        "g": 1.0,
+                        "b": 1.0
+                      }
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            0.5,
+                            0.5
+                          ]
+                        },
+                        {
+                          "p": [
+                            255.5,
+                            0.5
+                          ]
+                        },
+                        {
+                          "p": [
+                            255.5,
+                            255.5
+                          ]
+                        },
+                        {
+                          "p": [
+                            0.5,
+                            255.5
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.102
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

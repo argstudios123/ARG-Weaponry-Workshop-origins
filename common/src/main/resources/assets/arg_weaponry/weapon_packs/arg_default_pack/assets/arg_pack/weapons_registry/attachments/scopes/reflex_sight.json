@@ -3,10 +3,13 @@
   "attachment_id": "arg_pack:reflex_sight",
   "type": "attachment",
   "attachment_category": "scope", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.scope.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/scope_category.png",
   "attachment_tag_groups": [
     "arg_sights_default"
   ],
   "display": "arg_pack:attachments/scopes/reflex_sight",
+  "tooltip": "arg_pack:attachments/reflex_sight_tooltip",
   "advanced_features": [
     {
       "feature_type": "scope_zooming",
@@ -14,12 +17,11 @@
         1.5  // 1x scope zoom (1.0 is a magnification factor: no magnification)
       ]
     },
+
     {
-      // A generic overlay: the configured texture is drawn on the configured bone of this model.
       "feature_type": "reticle",
       "reticle_overlay" : "textures/gui/crosshairs/sight_reticles/red_dot_scope.png",
       "overlay_bone" : "reticle",
-      // When the dot is drawn: "aiming_only" (the default) fades it in with the ADS animation, "always" draws it at the hip too.
       "reticle_visibility" : "aiming_only",
       "glow" : true
     }

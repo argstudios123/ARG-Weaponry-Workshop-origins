@@ -3,10 +3,13 @@
   "attachment_id": "arg_pack:dmr_default_scope",
   "type": "attachment",
   "attachment_category": "scope", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.scope.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/grip_category.png",
   "attachment_tag_groups": [
     "arg_scope_default"
   ],
   "display": "arg_pack:attachments/scopes/dmr_default_scope",
+  "tooltip": "arg_pack:attachments/dmr_default_scope_tooltip",
   "advanced_features": [
     {
       "feature_type": "scope_zooming",
@@ -16,6 +19,7 @@
         8   // 8x scope zoom
       ]
     },
+
     {
       "feature_type": "scope_view",
       "scope_overlay_texture": "textures/gui/crosshairs/scope_crosshairs/default_scope_reticle.png",
@@ -23,6 +27,27 @@
       "aperture_bone": "scope_aperture", // Must add this or else you wont be seeing through the scope
       "aperture_ring_bone": "scope_aperture_ring",
       "parallax": true
+    },
+
+
+    {
+      "feature_type": "model_part_visibility",
+      "model_parts": [
+        {
+          "part_name" : "reticle",
+          "visible" : false,
+          "when" : {
+            "is_attached_to_the_weapon" : false
+          }
+        },
+        {
+          "part_name" : "scope_overlay",
+          "visible" : false,
+          "when" : {
+            "is_attached_to_the_weapon" : false
+          }
+        }
+      ]
     }
   ]
 }

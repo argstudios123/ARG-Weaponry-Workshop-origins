@@ -13,23 +13,21 @@ import net.minecraft.world.item.ItemStack;
  * so two stacks of {@code arg_pack:dmr_scope} are interchangeable and the item id resolves straight back to the definition.</p>
  *
  * <h2>Stack size</h2>
- * <p>{@link #DEFAULT_STACK_SIZE} is 16 rather than ammunition's 64: an optic, a grip or a suppressor is a piece of equipment a
- * player carries a handful of, not a consumable counted by the hundred. The definition schema has no stack-size field, and
- * adding one for no demonstrated need would only let packs disagree.</p>
+ * <p>{@link #DEFAULT_STACK_SIZE} is 1: every attachment is a unique piece of equipment. Packs cannot override this.</p>
  *
  * <h2>Name</h2>
  * <p>{@code item.<namespace>.<path>}, translated by the content pack when it provides a line, otherwise the declared
  * attachment name, humanised - never a raw key, and never a crash when the translation is missing.</p>
  *
  * <h2>Installing</h2>
- * <p>The item is a real registry entry and the GUI's authority is unchanged: installing still happens through the
- * server-authoritative slot-and-id request, and the item is <em>not</em> consumed. See the implementation report for why that
- * is the chosen interaction today.</p>
+ * <p>The item is a real registry entry. Installing happens through a server-authoritative slot-and-id request: the
+ * server consumes exactly one of this item in survival and creative, stores that stack - components included - on
+ * the weapon, and returns that same stack when the attachment is removed.</p>
  */
 public class AttachmentItem extends Item {
 
-    /** Stack size used by every attachment item. */
-    public static final int DEFAULT_STACK_SIZE = 16;
+    /** Stack size used by every attachment item: never stackable. */
+    public static final int DEFAULT_STACK_SIZE = 1;
 
     private final ContentPack pack;
     private final AttachmentDefinition definition;
@@ -63,5 +61,54 @@ public class AttachmentItem extends Item {
     @Override
     public Component getName(ItemStack itemStack) {
         return ItemNames.of(getDescriptionId(), definition.name());
+    }
+
+    /**
+     * Hands the client the planned attachment tooltip, which draws it exactly like a gun tooltip.
+     *
+     * <p>An attachment without a {@code tooltip} block returns nothing here, so its tooltip stays the vanilla one. The plan is
+     * made per call because the Shift state is part of it; the client also re-reads Shift while drawing.</p>
+     *
+     * @param stack the stack being hovered
+     * @return the tooltip image, or empty when the attachment declares no tooltip block
+     */
+    @Override
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack) {
+        if (definition == null) {
+            return java.util.Optional.empty();
+        }
+        com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Plan plan =
+                com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.plan(definition, shiftDown(),
+                        net.minecraft.locale.Language.getInstance()::has,
+                        (key, fallback) -> ItemNames.of(key, fallback).getString(), supportedWeapons());
+        return plan == null ? java.util.Optional.empty()
+                : java.util.Optional.of(
+                        new com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipImage(plan));
+    }
+
+    /**
+     * @return every registered weapon, so the supported-weapons grid can name the ones this attachment fits
+     */
+    private static java.util.List<com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.SupportedWeapon>
+    supportedWeapons() {
+        java.util.List<com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.SupportedWeapon> weapons =
+                new java.util.ArrayList<>();
+        for (WeaponRegistration.RegisteredWeapon weapon : WeaponRegistration.registeredWeapons()) {
+            if (weapon.plan() != null && weapon.plan().definition() != null) {
+                weapons.add(com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder.SupportedWeapon
+                        .of(String.valueOf(weapon.itemId()), weapon.plan().definition()));
+            }
+        }
+        return weapons;
+    }
+
+    /**
+     * @return whether the player is holding either Shift key
+     */
+    private static boolean shiftDown() {
+        return com.mojang.blaze3d.platform.InputConstants.isKeyDown(
+                com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT)
+                || com.mojang.blaze3d.platform.InputConstants.isKeyDown(
+                        com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT);
     }
 }

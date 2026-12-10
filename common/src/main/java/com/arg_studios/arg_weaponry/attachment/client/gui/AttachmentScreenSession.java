@@ -22,6 +22,10 @@ public final class AttachmentScreenSession {
     private static String lastStatus = "";
     private static AttachmentRequestPayload.Action lastAction;
     private static int answered;
+    private static String pendingNewName = "";
+    private static String pendingOldName = "";
+    private static String lastNewName = "";
+    private static String lastOldName = "";
 
     private AttachmentScreenSession() {
     }
@@ -41,9 +45,24 @@ public final class AttachmentScreenSession {
      * @param attachmentId the attachment to install
      */
     public static void requestInstall(String slotPath, String attachmentId) {
+        requestInstall(slotPath, attachmentId, "", "");
+    }
+
+    /**
+     * Asks the server to install one attachment, remembering the names the toast will use.
+     *
+     * @param slotPath     the slot path
+     * @param attachmentId the attachment to install
+     * @param newName      the display name of the attachment being installed
+     * @param oldName      the display name of the occupant being replaced, or empty
+     */
+    public static void requestInstall(String slotPath, String attachmentId, String newName, String oldName) {
         if (slotPath == null || slotPath.isBlank() || attachmentId == null || attachmentId.isBlank()) {
             return;
         }
+        pendingNewName = newName == null ? "" : newName;
+        pendingOldName = oldName == null ? "" : oldName;
+        lastMessage = "";
         Services.NETWORK.sendToServer(new AttachmentRequestPayload(AttachmentRequestPayload.Action.INSTALL,
                 slotPath, attachmentId, nextSequence()));
     }
@@ -54,9 +73,22 @@ public final class AttachmentScreenSession {
      * @param slotPath the slot path
      */
     public static void requestRemove(String slotPath) {
+        requestRemove(slotPath, "");
+    }
+
+    /**
+     * Asks the server to remove whatever is installed at one slot path, remembering the name the toast will use.
+     *
+     * @param slotPath the slot path
+     * @param oldName  the display name of the occupant
+     */
+    public static void requestRemove(String slotPath, String oldName) {
         if (slotPath == null || slotPath.isBlank()) {
             return;
         }
+        pendingNewName = "";
+        pendingOldName = oldName == null ? "" : oldName;
+        lastMessage = "";
         Services.NETWORK.sendToServer(new AttachmentRequestPayload(AttachmentRequestPayload.Action.REMOVE,
                 slotPath, "", nextSequence()));
     }
@@ -110,7 +142,21 @@ public final class AttachmentScreenSession {
         lastMessage = (lastAccepted ? "" : payload.verdict().description());
         lastStatus = describe(payload);
         lastAction = payload.action();
+        lastNewName = pendingNewName;
+        lastOldName = pendingOldName;
+        pendingNewName = "";
+        pendingOldName = "";
         answered++;
+    }
+
+    /** @return the display name of the attachment the last request installed, or empty. */
+    public static synchronized String lastNewName() {
+        return lastNewName;
+    }
+
+    /** @return the display name of the occupant the last request replaced or removed, or empty. */
+    public static synchronized String lastOldName() {
+        return lastOldName;
     }
 
     /** @return the last refusal reason, or an empty string after an accepted change. */
@@ -166,5 +212,9 @@ public final class AttachmentScreenSession {
         lastStatus = "";
         lastAction = null;
         answered = 0;
+        pendingNewName = "";
+        pendingOldName = "";
+        lastNewName = "";
+        lastOldName = "";
     }
 }

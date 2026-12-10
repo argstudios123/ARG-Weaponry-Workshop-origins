@@ -1,13 +1,47 @@
 {
-  "model" : "arg_pack:attachments/scopes/sassy_dmr_scope",
-  "texture" : "arg_pack:attachments/scopes/sassy_dmr_scope",
+  "model": "arg_pack:attachments/scopes/sassy_dmr_scope",
+  "texture": "arg_pack:attachments/scopes/sassy_dmr_scope",
   "slot": "arg_pack:gui/attachments/slots/sassy_dmr_scope",
   "display_views": {
+    "firstperson_righthand": {
+      "translation": [
+        -3.2691665,
+        6.9690185,
+        2.3269947
+      ],
+      "rotation": [
+        -30.610928,
+        1.0411842,
+        2.9441555
+      ],
+      "scale": [
+        0.59,
+        0.59,
+        0.59
+      ]
+    },
+    "firstperson_lefthand": {
+      "translation": [
+        -3.2691665,
+        6.9690185,
+        2.3269947
+      ],
+      "rotation": [
+        -30.610928,
+        1.0411842,
+        2.9441555
+      ],
+      "scale": [
+        0.59,
+        0.59,
+        0.59
+      ]
+    },
     "thirdperson_righthand": {
       "translation": [
-        0.02,
-        1.19,
-        -3.33
+        1.1020685,
+        4.5615263,
+        2.2103364
       ],
       "scale": [
         0.59,
@@ -17,19 +51,14 @@
     },
     "thirdperson_lefthand": {
       "translation": [
-        0,
-        -2.5,
-        2.75
-      ],
-      "rotation": [
-        -90,
-        0,
-        0
+        1.1020685,
+        4.5615263,
+        2.2103364
       ],
       "scale": [
-        0.3,
-        0.3,
-        0.3
+        0.59,
+        0.59,
+        0.59
       ]
     },
     "gui": {
@@ -52,8 +81,8 @@
     "ground": {
       "translation": [
         0,
-        5.16,
-        0
+        2.1747153,
+        4.46745
       ],
       "scale": [
         1.25,
@@ -63,9 +92,9 @@
     },
     "fixed": {
       "translation": [
-        14.01,
-        0.88,
-        0.76
+        -7.970474,
+        12.136395,
+        -1.74212
       ],
       "rotation": [
         0.93,
@@ -86,17 +115,21 @@
       ]
     },
     "on_shelf": {
+      "translation": [
+        6.197374,
+        4.996777,
+        0
+      ],
       "rotation": [
         8.55,
         44.15,
         4.01
       ],
       "scale": [
-        0.4,
-        0.4,
-        0.4
+        1.7099999,
+        1.7099999,
+        1.7099999
       ]
     }
   }
-
 }

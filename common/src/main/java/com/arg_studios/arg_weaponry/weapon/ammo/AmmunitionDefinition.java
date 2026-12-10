@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.weapon.ammo;
 
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 
 /**
@@ -30,6 +31,11 @@ import com.arg_studios.arg_weaponry.weapon.ResourceId;
  * {@code AmmunitionDisplayLoader}); it is not a model or texture path. A definition without one is valid:
  * its item simply uses the documented fallback item model instead of custom artwork.</p>
  *
+ * <h2>Optional advanced features</h2>
+ * <p>{@link #modelPartVisibility()} carries the parsed {@code advanced_features → model_part_visibility} entry, which
+ * hides bones of the ammunition's own model in a given render state. An ammunition definition without it keeps every
+ * bone visible, exactly as it rendered before the feature existed.</p>
+ *
  * <p>This record is immutable and holds no Minecraft types, so it can be parsed, indexed and tested without
  * a running game. Mutable state (registered items, caches) lives elsewhere.</p>
  *
@@ -39,16 +45,33 @@ import com.arg_studios.arg_weaponry.weapon.ResourceId;
  * @param ammoId       the Minecraft item id this ammunition is registered under
  * @param type         the declared {@code type}; always {@code "ammo"} for an accepted definition
  * @param display      the display-definition reference, or {@code null} when none is declared
+ * @param modelPartVisibility the parsed {@code advanced_features → model_part_visibility} entry, or {@code null} when the
+ *                     ammunition declares none (in which case its model renders exactly as before)
  */
 public record AmmunitionDefinition(
         ResourceId fileIdentity,
         String ammoName,
         ResourceId ammoId,
         String type,
-        ResourceId display) {
+        ResourceId display,
+        ModelPartVisibilityFeature modelPartVisibility) {
 
     /** The only {@code type} value this schema accepts. */
     public static final String TYPE_AMMO = "ammo";
+
+    /**
+     * The form every definition used before {@code model_part_visibility} existed.
+     *
+     * @param fileIdentity the identity derived from the definition's file location
+     * @param ammoName     the logical ammunition name referenced by weapons
+     * @param ammoId       the Minecraft item id this ammunition is registered under
+     * @param type         the declared {@code type}
+     * @param display      the display-definition reference, or {@code null}
+     */
+    public AmmunitionDefinition(ResourceId fileIdentity, String ammoName, ResourceId ammoId, String type,
+                                ResourceId display) {
+        this(fileIdentity, ammoName, ammoId, type, display, null);
+    }
 
     public AmmunitionDefinition {
         if (ammoName == null || ammoName.isBlank()) {
@@ -66,5 +89,12 @@ public record AmmunitionDefinition(
     /** @return {@code true} when this definition declares a display definition to render from. */
     public boolean hasDisplay() {
         return display != null;
+    }
+
+    /**
+     * @return {@code true} when this definition hides at least one of its own bones in some render state
+     */
+    public boolean hasModelPartVisibility() {
+        return modelPartVisibility != null && !modelPartVisibility.isEmpty();
     }
 }

@@ -1,0 +1,43 @@
+{
+  "name" : "ak74m_tooltip",
+  "tooltip" : [
+    {
+      "title": "arg_pack:ak74m.tooltip.title",
+      "title_color": "#FFFFFF",
+      "title_formatting": ["bold"],
+      "max_characters_per_line": 40
+    },
+    {
+      "type_tag" : "arg_pack:ak74m.type_tag", // shown right-aligned in the header
+      "type_tag_color": "#A070FF",
+      "type_tag_formatting": ["none"],
+      "type_tag_uppercase": false,  // optional, default false
+      "max_characters_per_line" : 40
+    },
+    {
+      "damage" : true,
+      "bar_max" : 20
+    },
+    {
+      "show_ammo_capacity" : true,
+      "bar_max" : 100
+    },
+    {
+      "show_max_range" : true,
+      "bar_max" : 300
+    },
+    {
+      "show_which_ammo_it_uses" : true
+    },
+    {
+      "show_supported_attachments" : false, //completely optional
+      "show_supported_attachment_tag_groups" : false //completely optional
+    },
+    {
+      "description" : true, //completely optional
+      "hold_shift_for_description" : true, // true = only while Shift is held
+      "text" : "arg_pack:ak74m.tooltip.desc"
+    }
+
+  ]
+}

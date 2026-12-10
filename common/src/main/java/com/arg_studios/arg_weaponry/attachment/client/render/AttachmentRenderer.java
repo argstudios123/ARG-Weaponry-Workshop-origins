@@ -21,6 +21,10 @@ import com.arg_studios.arg_weaponry.client.render.BoneOverlayQuad;
 import com.arg_studios.arg_weaponry.client.render.BoneOverlayRenderer;
 import com.arg_studios.arg_weaponry.client.render.MuzzleFlashDraw;
 import com.arg_studios.arg_weaponry.client.render.PolyMeshRenderer;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.HiddenBones;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.RenderState;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.model.BoneMesh;
@@ -111,10 +115,12 @@ public final class AttachmentRenderer {
      * @param depth       how many attachments deep this submission already is
      * @param aimProgress the eased aim progress, used to fade the scope mask and the parallax
      * @param flashes     the muzzle-flash draws of this frame; only the ones this attachment owns are submitted
+     * @param weaponState the state of the gun this bone belongs to - its fitted attachments, their tag groups and its
+     *                    ammunition count - used by a {@code model_part_visibility} rule that asks about them
      */
     public static void submitAtBone(AttachmentTree tree, String key, String hostPath, WeaponModel hostModel, ModelBone bone,
                                     PoseStack poseStack, SubmitNodeCollector collector, int lightCoords, int depth,
-                                    float aimProgress, List<MuzzleFlashDraw> flashes) {
+                                    float aimProgress, List<MuzzleFlashDraw> flashes, RenderState weaponState) {
         AttachmentConnector connector = AttachmentConnector.parse(bone == null ? null : bone.name());
         if (connector == null || collector == null || poseStack == null) {
             return;
@@ -127,7 +133,8 @@ public final class AttachmentRenderer {
         poseStack.pushPose();
         try {
             poseStack.mulPose(ConnectorTransform.mountPlacement(hostModel, bone.name()));
-            submitAttachment(tree, key, path, poseStack, collector, lightCoords, depth, aimProgress, flashes);
+            submitAttachment(tree, key, path, poseStack, collector, lightCoords, depth, aimProgress, flashes,
+                    weaponState);
         } finally {
             poseStack.popPose();
         }
@@ -145,10 +152,12 @@ public final class AttachmentRenderer {
      * @param depth       how many attachments deep this submission already is
      * @param aimProgress the eased aim progress
      * @param flashes     the muzzle-flash draws of this frame
+     * @param weaponState the state of the gun this attachment is fitted to, may be {@code null} (read as "fitted to a gun
+     *                    whose configuration is not known")
      */
     public static void submitAttachment(AttachmentTree tree, String key, String path, PoseStack poseStack,
                                         SubmitNodeCollector collector, int lightCoords, int depth,
-                                        float aimProgress, List<MuzzleFlashDraw> flashes) {
+                                        float aimProgress, List<MuzzleFlashDraw> flashes, RenderState weaponState) {
         if (depth >= AttachmentLimits.current().maxDepth()) {
             return;
         }
@@ -188,6 +197,15 @@ public final class AttachmentRenderer {
             return;
         }
         ResolvedOverlays resolvedOverlays = overlays(registry, definition);
+        // [model_part_visibility] The bones this attachment hides while it is drawn as part of the gun's stack. The
+        // rules are compiled against this model once per attachment and remembered, and the answer for this draw is
+        // resolved once from the gun's own state - its fitted attachments, their tag groups and its ammunition count - so
+        // the bone loop below pays one set lookup. An attachment that does not declare the feature gets the empty
+        // resolver and is drawn exactly as before.
+        RenderState attachmentState = RenderState.asAttachedToWeapon(weaponState);
+        ModelPartVisibilityResolver visibility = ModelPartVisibilityResolver.of(definition.idString(), model,
+                () -> modelPartVisibility(definition));
+        HiddenBones hidden = visibility.resolve(attachmentState);
         String overlayKey = definition.idString() + "@" + path;
         // The aperture ring's foreground layer. A ghost preview never lifts the ring: it is not an optic the player is looking
         // through, and lifting it would paint a ring over the preview panel's own content.
@@ -215,7 +233,8 @@ public final class AttachmentRenderer {
             boolean lensOverlay = ScopeLens.submit(definition, model, poseStack, collector, aimProgress);
             for (ModelBone root : model.roots()) {
                 submitBone(root, resolvedOverlays, overlayKey, renderType, ringPlan, ringCollector, tree, key, path, model,
-                        poseStack, collector, lightCoords, depth + 1, aimProgress, lensOverlay, false, flashes);
+                        poseStack, collector, lightCoords, depth + 1, aimProgress, lensOverlay, false, flashes,
+                        hidden, attachmentState);
             }
         } finally {
             poseStack.popPose();
@@ -260,12 +279,21 @@ public final class AttachmentRenderer {
                                    AttachmentTree tree, String key,
                                    String hostPath, WeaponModel model, PoseStack poseStack, SubmitNodeCollector collector,
                                    int lightCoords, int depth, float aimProgress, boolean lensOverlay,
-                                   boolean insideRing, List<MuzzleFlashDraw> flashes) {
+                                   boolean insideRing, List<MuzzleFlashDraw> flashes,
+                                   HiddenBones hidden, RenderState weaponState) {
         poseStack.pushPose();
         try {
             // An attachment model carries no animation document in this milestone: the authored transform is the pose,
             // and the host's animation reaches it through the pose stack.
             AnimatedBoneTransform.apply(poseStack, bone, null);
+            // [model_part_visibility] A bone the definition hides in this render state is not submitted at all, and
+            // neither is anything below it: its cubes, its overlay quad, a nested attachment mounted on it and every
+            // child bone are part of the hidden part, which is exactly what "hiding a bone hides its children" means.
+            // The set was resolved once for this attachment and this draw, so this is one set lookup - no rule is
+            // evaluated here.
+            if (hidden.contains(bone.name())) {
+                return;
+            }
             // A bone an overlay positions its texture on is a reference plate: its cube is geometry for the renderer to
             // read (position, orientation, size), never geometry to draw. Submitting it would cover the lens the world is
             // seen through, and its mesh data stays available to the overlay quad, which is what keeps the dimensions.
@@ -308,7 +336,7 @@ public final class AttachmentRenderer {
                 // A nested attachment is mounted on this attachment's connector, so this model is its host and the same
                 // mount-then-inverse-frame rule applies one level down.
                 submitAtBone(tree, key, hostPath, model, bone, poseStack, collector, lightCoords, depth, aimProgress,
-                        flashes);
+                        flashes, weaponState);
             }
             if (!flashes.isEmpty()) {
                 // A muzzle device may claim the weapon's flash for one of its own bones. The pose stack is exactly the one
@@ -322,7 +350,8 @@ public final class AttachmentRenderer {
             }
             for (ModelBone child : bone.children()) {
                 submitBone(child, overlays, overlayKey, renderType, ringPlan, ringCollector, tree, key, hostPath, model,
-                        poseStack, collector, lightCoords, depth, aimProgress, lensOverlay, ring, flashes);
+                        poseStack, collector, lightCoords, depth, aimProgress, lensOverlay, ring, flashes, hidden,
+                        weaponState);
             }
         } finally {
             poseStack.popPose();
@@ -361,6 +390,14 @@ public final class AttachmentRenderer {
             }
         }
         return null;
+    }
+
+    /**
+     * @param definition an attachment definition
+     * @return its {@code model_part_visibility} feature, or {@code null} when it declares none
+     */
+    private static ModelPartVisibilityFeature modelPartVisibility(AttachmentDefinition definition) {
+        return definition.feature(ModelPartVisibilityFeature.class);
     }
 
     /**

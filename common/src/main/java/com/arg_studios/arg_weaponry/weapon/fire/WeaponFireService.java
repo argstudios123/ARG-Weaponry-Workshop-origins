@@ -204,10 +204,13 @@ public final class WeaponFireService {
         // weapon definition is never touched, so removing the device makes the next shot read NONE again.
         com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle =
                 com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.of(stack);
+        // The generic per-statistic modifiers of every fitted attachment, folded once for this trigger pull.
+        com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers modifiers =
+                com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers.of(stack);
         ShotgunDamage shotgun = definition.shotgunDamage();
         ShotOutcome outcome = shotgun != null && shotgun.isValid()
-                ? fireShotgun(player, level, definition, weaponItemId, shotgun, muzzle)
-                : fireSingle(player, level, definition, weaponItemId, muzzle);
+                ? fireShotgun(player, level, definition, weaponItemId, shotgun, muzzle, modifiers)
+                : fireSingle(player, level, definition, weaponItemId, muzzle, modifiers);
         EntityHitResult hit = outcome.hit();
         boolean headshot = outcome.headshot();
         boolean killed = outcome.killed();
@@ -238,10 +241,11 @@ public final class WeaponFireService {
      */
     private static ShotOutcome fireSingle(ServerPlayer player, ServerLevel level, WeaponDefinition definition,
                                           Identifier weaponItemId,
-                                          com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle) {
+                                          com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle,
+                                          com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers modifiers) {
         // The muzzle device modifies the ray length and the damage of this one shot; the definition keeps its own values.
-        double range = muzzle.range(definition.fireRange());
-        double damage = muzzle.damage(definition.damage());
+        double range = muzzle.range(definition.fireRange()) * modifiers.rangeCapped();
+        double damage = muzzle.damage(definition.damage()) * modifiers.damage();
         ShotTrace trace = hitscan(player, range);
         EntityHitResult hit = trace.entity();
         // The trail follows the ray that was actually used, and it is announced before any damage bookkeeping: it is
@@ -280,11 +284,12 @@ public final class WeaponFireService {
      */
     private static ShotOutcome fireShotgun(ServerPlayer player, ServerLevel level, WeaponDefinition definition,
                                            Identifier weaponItemId, ShotgunDamage shotgun,
-                                           com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle) {
+                                           com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile muzzle,
+                                           com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers modifiers) {
         Vec3 aim = player.getViewVector(1.0F);
         // The muzzle device scales the pattern, the reach and the damage of this trigger pull, each exactly once.
-        double spreadDegrees = muzzle.spread(shotgun.spreadDegrees());
-        double pelletRange = muzzle.range(shotgun.pelletRange());
+        double spreadDegrees = muzzle.spread(shotgun.spreadDegrees()) * modifiers.spread();
+        double pelletRange = muzzle.range(shotgun.pelletRange()) * modifiers.rangeCapped();
         List<ShotgunSpread.Direction> directions = ShotgunSpread.directions(
                 new ShotgunSpread.Direction(aim.x, aim.y, aim.z), spreadDegrees, shotgun.pelletCount(),
                 level.getRandom()::nextDouble);
@@ -292,7 +297,7 @@ public final class WeaponFireService {
         double primaryDistance = Double.MAX_VALUE;
         boolean headshot = false;
         boolean killed = false;
-        double pelletDamage = shotgun.damageForPellet(muzzle.damage(definition.damage()));
+        double pelletDamage = shotgun.damageForPellet(muzzle.damage(definition.damage()) * modifiers.damage());
         // One budget for the whole trigger pull: eight pellets must not produce eight trails.
         com.arg_studios.arg_weaponry.weapon.effects.TrailBudget trailBudget =
                 com.arg_studios.arg_weaponry.weapon.effects.EnvironmentalEffectsService.newTrailBudget();

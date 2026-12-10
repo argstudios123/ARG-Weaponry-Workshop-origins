@@ -135,7 +135,7 @@ class AttachmentGuiSelectionTest {
         // Once something is installed, the same rule prefers the occupied connector.
         AttachmentTree installed = AttachmentTree.EMPTY.with(
                 com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall.of(
-                        new com.arg_studios.arg_weaponry.weapon.ResourceId("arg_pack", "dmr_default_scope"), "scope"));
+                        new com.arg_studios.arg_weaponry.weapon.ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), "scope"));
         AttachmentScreenModel withOptic = AttachmentScreenModel.build(registry, installed,
                 hostPath -> hostPath.isEmpty() ? host : AttachmentHost.none(), AttachmentLimits.defaults());
         assertEquals("scope", withOptic.preferredSlot(), "a fitted optic is what the screen opens on");

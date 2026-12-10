@@ -34,13 +34,13 @@ class AttachmentDefaultsTest {
     void explicitIdsAndGroupsExpandWithoutDuplicates(@TempDir Path root) throws Exception {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
         JsonObject document = JsoncReader.parse("""
-                { "default_attachments": [ "arg_pack:dmr_default_scope" ],
+                { "default_attachments": [ "arg_pack:dmr_default_scope_tooltip.json" ],
                   "default_attachment_tag_groups": [ "arg_scope_default" ] }
                 """).getAsJsonObject();
 
         List<String> ids = AttachmentDefaults.expand(WeaponAttachmentCompatibility.of(document), registry);
 
-        assertEquals(List.of("arg_pack:dmr_default_scope"), ids,
+        assertEquals(List.of("arg_pack:dmr_default_scope_tooltip.json"), ids,
                 "the scope is named explicitly and is also the only member of its group, so it appears once");
     }
 
@@ -57,7 +57,7 @@ class AttachmentDefaultsTest {
         ContentPack pack = ShippedPackFixture.copyInto(root);
         AttachmentRegistry registry = registry(pack);
 
-        var scope = registry.find("arg_pack:dmr_default_scope").orElseThrow();
+        var scope = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElseThrow();
         assertEquals("scope", AttachmentDefaults.firstConnectorSlot(registry, scope),
                 "ac_scope means the default belongs on the weapon's scope connector");
     }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="256"
+     viewBox="0 0 256 256">
+  <title>Icon - preset</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Icon 256" data-frame="0,0,256,256"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Silhouette" data-artboard="Icon 256">
+      <path id="bookmark-1-1" data-name="Bookmark" d="M 92 44 L 164 44 L 164 212 L 128 176 L 92 212 Z" fill="#e8e2f4"/>
+      <path id="notch-1-2" data-name="Notch" d="M 112 64 L 144 64 L 144 170 L 128 154 L 112 170 Z" fill="#968dac"/>
+    </g>
+  </g>
+</svg>

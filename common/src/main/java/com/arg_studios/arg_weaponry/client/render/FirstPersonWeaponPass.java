@@ -61,6 +61,10 @@ public final class FirstPersonWeaponPass {
         if (RecoilPreviewRenderer.render(playerState, cameraState, collector)) {
             return;
         }
+        if (com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor.instance().isActive()) {
+            // The display editor owns the screen: the first-person held item would sit on top of the preview.
+            return;
+        }
         // The hand selection is what keeps F1, the "hide hand" paths and the off-hand swap behaving the
         // way vanilla does; without it there would be no statement about which hands to draw at all.
         FirstPersonHandsAndItemsRenderState.HandRenderSelection selection = hands.handRenderSelection;
@@ -435,7 +439,10 @@ public final class FirstPersonWeaponPass {
             // The muzzle flash of this hand, if a shot was accepted a few milliseconds ago: it is resolved here because
             // this is where the hand is known, so the renderer never has to inspect the player.
             WeaponRenderer.submitFirstPerson(weaponItem, poseStack, collector, lightCoords, pose, armRig, placement,
-                    MuzzleFlash.activeFor(hand, weaponItem), AttachmentStorage.tree(stack), scopeAimProgress);
+                    MuzzleFlash.activeFor(hand, weaponItem), AttachmentStorage.tree(stack), scopeAimProgress,
+                    // The exact stack is drawn here, so the ammunition count a visibility rule sees is this stack's own -
+                    // the same value the idle and firing animation conditions are selected with.
+                    weaponItem.animationAmmoCount(stack));
         } finally {
             poseStack.popPose();
         }

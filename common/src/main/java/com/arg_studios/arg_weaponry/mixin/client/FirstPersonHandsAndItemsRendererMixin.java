@@ -67,10 +67,11 @@ public abstract class FirstPersonHandsAndItemsRendererMixin {
         if (renderState.isScoping) {
             return;
         }
-        if (RecoilPreview.instance().isActive()) {
-            // The previewer draws the selected weapon itself and owns the first-person pass. Suppressing vanilla here keeps
-            // the player's empty hand or ordinary held item from appearing behind the preview model; no held weapon is
-            // released, because the preview path never touches the visual-weapon registry.
+        if (RecoilPreview.instance().isActive()
+                || com.arg_studios.arg_weaponry.client.display.editor.DisplayEditor.instance().isActive()) {
+            // The recoil previewer and the display editor each own the first-person pass while their screen is open.
+            // Suppressing vanilla here keeps the held item from appearing behind the editor preview. The player's F1
+            // option is never written.
             callbackInfo.cancel();
             return;
         }

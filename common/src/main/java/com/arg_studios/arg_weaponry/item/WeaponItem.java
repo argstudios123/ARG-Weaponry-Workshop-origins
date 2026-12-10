@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.item;
 
+import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.AmmoCapacity;
 import com.arg_studios.arg_weaponry.weapon.AmmunitionPolicy;
@@ -7,9 +8,15 @@ import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.state.FireMode;
 import com.arg_studios.arg_weaponry.weapon.state.WeaponComponents;
 import com.arg_studios.arg_weaponry.weapon.state.WeaponState;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Item.TooltipContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
+
+import java.util.function.Consumer;
 
 /**
  * The Minecraft item that represents one weapon definition.
@@ -85,6 +92,35 @@ public class WeaponItem extends Item {
     @Override
     public Component getName(ItemStack itemStack) {
         return ItemNames.of(getDescriptionId(), definition == null ? null : definition.name());
+    }
+
+    /**
+     * Hands the client the planned gun tooltip, which it draws as one flat picture: background, header, columns, bars,
+     * dividers, attachments and description.
+     *
+     * <p>A weapon without a {@code tooltip} block returns nothing here and adds no line in {@code appendHoverText}, so its
+     * tooltip stays exactly the vanilla one.</p>
+     *
+     * @param stack the stack being hovered
+     * @return the tooltip image, or empty when the weapon declares no tooltip block
+     */
+    @Override
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack) {
+        if (definition == null) {
+            return java.util.Optional.empty();
+        }
+        GunTooltipBuilder.Plan plan = GunTooltipBuilder.plan(definition, shiftDown(),
+                net.minecraft.locale.Language.getInstance()::has, (key, fallback) -> ItemNames.of(key, fallback).getString());
+        return plan == null ? java.util.Optional.empty()
+                : java.util.Optional.of(new com.arg_studios.arg_weaponry.features.tooltip.GunTooltipImage(plan));
+    }
+
+    /**
+     * @return whether the player is holding either Shift key; it reveals the tooltip's extra details
+     */
+    private static boolean shiftDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
     }
 
     // --- weapon state ---

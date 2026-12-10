@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="256"
+     viewBox="0 0 256 256">
+  <title>Preview frame</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Frame 256" data-frame="0,0,256,256"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Well" data-artboard="Frame 256">
+      <path id="preview-well-1-1" data-name="Preview well" d="M 4 4 L 252 4 L 252 252 L 4 252 Z" fill="#0e0c14" fill-opacity="0.8392"/>
+    </g>
+    <g id="layer-1-2" data-layer="Inset line" data-artboard="Frame 256">
+      <path id="inner-hairline-1-1" data-name="Inner hairline" d="M 8 8 L 248 8 L 248 248 L 8 248 Z" fill="none" stroke="#8c58d8" stroke-width="2.000" stroke-opacity="0.4314"/>
+    </g>
+    <g id="layer-1-3" data-layer="Brackets" data-artboard="Frame 256">
+      <path id="corner-brackets-1-1" data-name="Corner brackets" d="M 12 12 L 64 12 L 64 16 L 12 16 Z M 12 12 L 16 12 L 16 64 L 12 64 Z M 192 12 L 244 12 L 244 16 L 192 16 Z M 240 12 L 244 12 L 244 64 L 240 64 Z M 12 240 L 64 240 L 64 244 L 12 244 Z M 12 192 L 16 192 L 16 244 L 12 244 Z M 192 240 L 244 240 L 244 244 L 192 244 Z M 240 192 L 244 192 L 244 244 L 240 244 Z" fill="#ce96ff" fill-opacity="0.9412"/>
+    </g>
+  </g>
+</svg>

@@ -1,14 +1,37 @@
 {
-  // The suppressor's own geometry and atlas. It is drawn at the weapon's 'am_muzzle' connector, aligned by this model's
-  // own 'ac_muzzle' connector, so no display view is involved in fitting it.
-  "model" : "arg_pack:attachments/muzzle/arg_suppressor",
-  "texture" : "arg_pack:attachments/muzzle/arg_suppressor",
+  "model": "arg_pack:attachments/muzzle/arg_suppressor",
+  "texture": "arg_pack:attachments/muzzle/arg_suppressor",
+  "slot": "arg_pack:gui/attachments/slots/arg_suppressor",
   "display_views": {
+    "firstperson_righthand": {
+      "translation": [
+        2.1699982,
+        8.7599945,
+        8.220001
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "firstperson_lefthand": {
+      "translation": [
+        2.1699982,
+        8.7599945,
+        8.220001
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
     "thirdperson_righthand": {
       "translation": [
-        0.02,
-        1.19,
-        -3.33
+        0.5012045,
+        4.7482686,
+        6.457906
       ],
       "scale": [
         0.59,
@@ -18,25 +41,20 @@
     },
     "thirdperson_lefthand": {
       "translation": [
-        0,
-        -2.5,
-        2.75
-      ],
-      "rotation": [
-        -90,
-        0,
-        0
+        0.5012045,
+        4.7482686,
+        6.457906
       ],
       "scale": [
-        0.3,
-        0.3,
-        0.3
+        0.59,
+        0.59,
+        0.59
       ]
     },
     "gui": {
       "translation": [
         1.25,
-        -1.75,
+        2.039925,
         0
       ],
       "rotation": [
@@ -53,8 +71,8 @@
     "ground": {
       "translation": [
         0,
-        5.16,
-        0
+        2.8960133,
+        10.513681
       ],
       "scale": [
         1.25,
@@ -64,9 +82,9 @@
     },
     "fixed": {
       "translation": [
-        14.01,
-        0.88,
-        0.76
+        -17.823391,
+        14.914329,
+        -0.9671101
       ],
       "rotation": [
         0.93,
@@ -87,17 +105,21 @@
       ]
     },
     "on_shelf": {
+      "translation": [
+        12.209152,
+        -10.121748,
+        11.607101
+      ],
       "rotation": [
-        8.55,
+        58.703693,
         44.15,
         4.01
       ],
       "scale": [
-        0.4,
-        0.4,
-        0.4
+        1.38,
+        1.38,
+        1.38
       ]
     }
   }
-
 }

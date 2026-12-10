@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="256"
+     viewBox="0 0 256 256">
+  <title>Icon - chevron</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Icon 256" data-frame="0,0,256,256"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Silhouette" data-artboard="Icon 256">
+      <path id="chevron-1-1" data-name="Chevron" d="M 96 52 L 168 128 L 96 204" fill="none" stroke="#e8e2f4" stroke-width="30.000"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="256"
+     viewBox="0 0 256 256">
+  <title>Icon - empty</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Icon 256" data-frame="0,0,256,256"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Silhouette" data-artboard="Icon 256">
+      <path id="fallback-marker-1-1" data-name="Fallback marker" d="M 28 28 L 46 28 L 46 34 L 28 34 Z M 28 222 L 46 222 L 46 228 L 28 228 Z M 58 28 L 76 28 L 76 34 L 58 34 Z M 58 222 L 76 222 L 76 228 L 58 228 Z M 88 28 L 106 28 L 106 34 L 88 34 Z M 88 222 L 106 222 L 106 228 L 88 228 Z M 118 28 L 136 28 L 136 34 L 118 34 Z M 118 222 L 136 222 L 136 228 L 118 228 Z M 148 28 L 166 28 L 166 34 L 148 34 Z M 148 222 L 166 222 L 166 228 L 148 228 Z M 178 28 L 196 28 L 196 34 L 178 34 Z M 178 222 L 196 222 L 196 228 L 178 228 Z M 208 28 L 226 28 L 226 34 L 208 34 Z M 208 222 L 226 222 L 226 228 L 208 228 Z M 28 28 L 34 28 L 34 46 L 28 46 Z M 222 28 L 228 28 L 228 46 L 222 46 Z M 28 58 L 34 58 L 34 76 L 28 76 Z M 222 58 L 228 58 L 228 76 L 222 76 Z M 28 88 L 34 88 L 34 106 L 28 106 Z M 222 88 L 228 88 L 228 106 L 222 106 Z M 28 118 L 34 118 L 34 136 L 28 136 Z M 222 118 L 228 118 L 228 136 L 222 136 Z M 28 148 L 34 148 L 34 166 L 28 166 Z M 222 148 L 228 148 L 228 166 L 222 166 Z M 28 178 L 34 178 L 34 196 L 28 196 Z M 222 178 L 228 178 L 228 196 L 222 196 Z M 28 208 L 34 208 L 34 226 L 28 226 Z M 222 208 L 228 208 L 228 226 L 222 226 Z" fill="#968dac"/>
+    </g>
+  </g>
+</svg>

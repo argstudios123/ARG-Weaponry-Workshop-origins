@@ -10,6 +10,7 @@ import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentLimits;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
+import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentInventoryCounts;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 
 import java.util.ArrayList;
@@ -71,7 +72,24 @@ public final class AttachmentScreenModel {
      */
     public static AttachmentScreenModel build(AttachmentRegistry registry, AttachmentTree tree,
                                               Function<String, AttachmentHost> hostLookup, AttachmentLimits limits) {
-        return build(registry, tree, hostLookup, AttachmentConnectors::slots, limits);
+        return build(registry, tree, hostLookup, AttachmentConnectors::slots, limits,
+                AttachmentInventoryCounts.UNRESTRICTED);
+    }
+
+    /**
+     * Builds the model of one weapon with the player's owned-attachment counts.
+     *
+     * @param registry   the current attachment registry
+     * @param tree       the weapon's installed attachments
+     * @param hostLookup the host description of any slot path
+     * @param limits     the limits to evaluate against
+     * @param owned      what the player is carrying
+     * @return the model
+     */
+    public static AttachmentScreenModel build(AttachmentRegistry registry, AttachmentTree tree,
+                                              Function<String, AttachmentHost> hostLookup, AttachmentLimits limits,
+                                              AttachmentInventoryCounts owned) {
+        return build(registry, tree, hostLookup, AttachmentConnectors::slots, limits, owned);
     }
 
     /**
@@ -105,12 +123,31 @@ public final class AttachmentScreenModel {
     public static AttachmentScreenModel build(AttachmentRegistry registry, AttachmentTree tree,
                                               Function<String, AttachmentHost> hostLookup,
                                               AttachmentSlotLookup attachmentSlots, AttachmentLimits limits) {
+        return build(registry, tree, hostLookup, attachmentSlots, limits, AttachmentInventoryCounts.UNRESTRICTED);
+    }
+
+    /**
+     * Builds the model of one weapon with an explicit attachment-side connector lookup and owned-attachment counts.
+     *
+     * @param registry        the current attachment registry
+     * @param tree            the weapon's installed attachments
+     * @param hostLookup      the host description of any slot path
+     * @param attachmentSlots the attachment-side connector lookup
+     * @param limits          the limits to evaluate against
+     * @param owned           what the player is carrying
+     * @return the model
+     */
+    public static AttachmentScreenModel build(AttachmentRegistry registry, AttachmentTree tree,
+                                              Function<String, AttachmentHost> hostLookup,
+                                              AttachmentSlotLookup attachmentSlots, AttachmentLimits limits,
+                                              AttachmentInventoryCounts owned) {
         if (registry == null || hostLookup == null) {
             return empty();
         }
         AttachmentTree effectiveTree = tree == null ? AttachmentTree.EMPTY : tree;
         AttachmentLimits effectiveLimits = limits == null ? AttachmentLimits.current() : limits;
         AttachmentSlotLookup effectiveSlots = attachmentSlots == null ? (ignored, definition) -> null : attachmentSlots;
+        AttachmentInventoryCounts effectiveOwned = owned == null ? AttachmentInventoryCounts.UNRESTRICTED : owned;
 
         List<AttachmentSlotEntry> slots = new ArrayList<>();
         collectSlots(registry, effectiveTree, hostLookup, "", null, 0, slots, effectiveLimits);
@@ -118,7 +155,7 @@ public final class AttachmentScreenModel {
         Map<String, List<AttachmentListEntry>> candidates = new LinkedHashMap<>();
         for (AttachmentSlotEntry slot : slots) {
             candidates.put(slot.path(), candidatesFor(registry, effectiveTree, hostLookup, effectiveSlots, slot,
-                    effectiveLimits));
+                    effectiveLimits, effectiveOwned));
         }
         return new AttachmentScreenModel(slots, candidates, effectiveTree, effectiveLimits);
     }
@@ -151,7 +188,8 @@ public final class AttachmentScreenModel {
     private static List<AttachmentListEntry> candidatesFor(AttachmentRegistry registry, AttachmentTree tree,
                                                            Function<String, AttachmentHost> hostLookup,
                                                            AttachmentSlotLookup attachmentSlots,
-                                                           AttachmentSlotEntry slot, AttachmentLimits limits) {
+                                                           AttachmentSlotEntry slot, AttachmentLimits limits,
+                                                           AttachmentInventoryCounts owned) {
         AttachmentHost host = hostLookup.apply(hostPathOf(slot.path()));
         List<AttachmentListEntry> entries = new ArrayList<>();
         if (host == null) {
@@ -162,10 +200,15 @@ public final class AttachmentScreenModel {
             AttachmentVerdict verdict = AttachmentAuthority.check(tree, definition, host.policy(), host.slots(),
                     attachmentSlots.slotsOf(registry, definition), slot.path(), limits);
             boolean installed = definition.idString().equals(installedId);
-            if (!verdict.isAccepted() && !installed) {
+            // The weapon supports this attachment when the empty-slot rules accept it, or when the only refusal is
+            // occupancy - occupancy is a swap, not a hide. Unsupported attachments never reach the list.
+            boolean supported = verdict.isAccepted() || verdict == AttachmentVerdict.SLOT_OCCUPIED || installed;
+            if (!supported) {
                 continue;
             }
-            entries.add(AttachmentListEntry.of(definition, installed));
+            int count = owned.countOf(definition.idString());
+            boolean locked = !installed && !owned.unlocked(definition.idString());
+            entries.add(AttachmentListEntry.of(definition, installed, locked, count));
         }
         entries.sort(Comparator.comparing(AttachmentListEntry::name, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(entry -> entry.definition().idString()));

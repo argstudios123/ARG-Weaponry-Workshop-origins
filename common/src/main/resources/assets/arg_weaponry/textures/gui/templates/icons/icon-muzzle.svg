@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="256"
+     viewBox="0 0 256 256">
+  <title>Icon - muzzle</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Icon 256" data-frame="0,0,256,256"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Silhouette" data-artboard="Icon 256">
+      <path id="suppressor-body-1-1" data-name="Suppressor body" d="M 55 100 L 197 100 C 213.016 100 226 112.984 226 129 L 226 129 C 226 145.016 213.016 158 197 158 L 55 158 C 38.984 158 26 145.016 26 129 L 26 129 C 26 112.984 38.984 100 55 100 Z" fill="#e8e2f4"/>
+      <path id="groove-1-1-2" data-name="Groove 1" d="M 76 100 L 82 100 L 82 158 L 76 158 Z" fill="#968dac"/>
+      <path id="groove-2-1-3" data-name="Groove 2" d="M 118 100 L 124 100 L 124 158 L 118 158 Z" fill="#968dac"/>
+      <path id="groove-3-1-4" data-name="Groove 3" d="M 160 100 L 166 100 L 166 158 L 160 158 Z" fill="#968dac"/>
+    </g>
+  </g>
+</svg>

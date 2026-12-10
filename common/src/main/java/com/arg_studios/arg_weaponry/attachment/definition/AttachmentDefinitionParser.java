@@ -28,6 +28,8 @@ import java.util.Set;
  * <p>The creator-facing names are kept exactly as the shipped content and the design use them:</p>
  * <ul>
  *   <li>{@code attachment_name}, {@code attachment_id}, {@code type}, {@code attachment_category};</li>
+ *   <li>{@code attachment_category_name} (a language key) and {@code attachment_category_icon} (a texture id), the two
+ *   optional properties that give the category its label and its icon;</li>
  *   <li>{@code attachment_groups} (documented) and {@code attachment_tag_groups} (the shipped spelling) — both are
  *   read and merged;</li>
  *   <li>{@code advanced_features};</li>
@@ -46,9 +48,13 @@ public final class AttachmentDefinitionParser {
     /** Every top-level property this build recognises. */
     private static final Set<String> KNOWN_PROPERTIES = Set.of(
             "attachment_name", "attachment_id", "attachment_Id", "type", "attachment_category",
+            "attachment_category_name", "attachment_category_icon",
             "attachment_groups", "attachment_tag_groups", "advanced_features", "attachment_description",
             "attachment_model", "attachment_texture", "attachment_icon", "supported_attachments",
             "supported_attachment_tag_groups",
+            // The optional tooltip block. It is read by the attachment tooltip plan, not by this parser, but the block belongs
+            // to the definition: recognising it here keeps a pack that declares one from being warned about its own key.
+            "tooltip",
             // Weapon-style alias: one resource id that names both the model and the texture.
             "display", "attachment_display");
 
@@ -113,12 +119,16 @@ public final class AttachmentDefinitionParser {
         ResourceId model = resolveResource(document, "attachment_model", display, id);
         ResourceId texture = resolveResource(document, "attachment_texture", display, id);
         ResourceId icon = readOptionalResource(document, "attachment_icon");
+        // The two optional properties that describe the category itself. They are content, like the name: the pack owns
+        // both the language key and the PNG, so a category needs no entry anywhere in this build.
+        String categoryNameKey = optionalString(document, "attachment_category_name");
+        ResourceId categoryIcon = readOptionalResource(document, "attachment_category_icon");
         String description = optionalString(document, "attachment_description");
         Set<String> supportedAttachments = readResourceIds(document, "supported_attachments", "attachment id");
         List<String> supportedGroups = readGroups(document, "supported_attachment_tag_groups", null);
 
         return new AttachmentDefinition(fileIdentity, id, name, type, category, groups, features, model, texture,
-                description, icon, supportedAttachments, supportedGroups, document);
+                description, icon, categoryNameKey, categoryIcon, supportedAttachments, supportedGroups, document);
     }
 
     // --- properties ---

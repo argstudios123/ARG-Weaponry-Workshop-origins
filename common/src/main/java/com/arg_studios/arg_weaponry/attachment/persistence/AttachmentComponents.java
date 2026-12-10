@@ -81,6 +81,25 @@ public final class AttachmentComponents {
                     .persistent(com.mojang.serialization.Codec.BOOL)
                     .build();
 
+    /** The registry id of the stored attachment items component. */
+    public static final Identifier ATTACHMENT_ITEMS_ID =
+            Identifier.fromNamespaceAndPath(Constants.MOD_ID, "attachment_items");
+
+    private static final ResourceKey<DataComponentType<?>> ATTACHMENT_ITEMS_KEY =
+            ResourceKey.create(Registries.DATA_COMPONENT_TYPE, ATTACHMENT_ITEMS_ID);
+
+    /**
+     * Persistent, network-synchronized map of slot path to the real attachment item installed there.
+     *
+     * <p>This is what makes install/remove move items instead of just ids: the consumed stack (count 1, with every
+     * data component it had) lives here until it is returned. An empty store removes the component.</p>
+     */
+    public static final DataComponentType<AttachmentItemStore> ATTACHMENT_ITEMS =
+            DataComponentType.<AttachmentItemStore>builder()
+                    .persistent(AttachmentItemStoreCodecs.CODEC)
+                    .networkSynchronized(AttachmentItemStoreCodecs.STREAM_CODEC)
+                    .build();
+
     private static boolean registered;
 
     private AttachmentComponents() {
@@ -137,6 +156,20 @@ public final class AttachmentComponents {
             } catch (RuntimeException e) {
                 report.error(ValidationReport.frameworkScope(), ATTACHMENT_SEEDED_ID.toString(),
                         "Failed to register the attachment seeding marker '" + ATTACHMENT_SEEDED_ID + "': "
+                                + e.getMessage());
+            }
+        }
+
+        if (BuiltInRegistries.DATA_COMPONENT_TYPE.containsKey(ATTACHMENT_ITEMS_ID)) {
+            report.error(ValidationReport.frameworkScope(), ATTACHMENT_ITEMS_ID.toString(),
+                    "The data component id '" + ATTACHMENT_ITEMS_ID + "' is already registered; the stored attachment"
+                            + " items component was skipped and nothing was overwritten");
+        } else {
+            try {
+                Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, ATTACHMENT_ITEMS_KEY, ATTACHMENT_ITEMS);
+            } catch (RuntimeException e) {
+                report.error(ValidationReport.frameworkScope(), ATTACHMENT_ITEMS_ID.toString(),
+                        "Failed to register the stored attachment items component '" + ATTACHMENT_ITEMS_ID + "': "
                                 + e.getMessage());
             }
         }

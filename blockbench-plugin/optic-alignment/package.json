@@ -1,0 +1,25 @@
+{
+  "name": "optic-alignment-tool-blockbench",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blockbench 5.2.x plugin that aligns weapon optic components to the camera optical axis",
+  "author": "ARG Studios",
+  "license": "UNLICENSED",
+  "keywords": [
+    "blockbench",
+    "minecraft",
+    "bedrock",
+    "scope",
+    "optic",
+    "alignment"
+  ],
+  "scripts": {
+    "build": "python3 build.py",
+    "build:check": "python3 build.py --check",
+    "test": "python3 tools/run-tests.py",
+    "test:live": "python3 tools/run-tests.py --live"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

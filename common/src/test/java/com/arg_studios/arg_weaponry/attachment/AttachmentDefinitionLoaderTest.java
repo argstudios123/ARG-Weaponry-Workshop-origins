@@ -27,7 +27,7 @@ class AttachmentDefinitionLoaderTest {
 
     @Test
     void everyDefinitionOfAPackIsReadAndEmptyPlaceholdersAreSkipped(@TempDir Path root) throws IOException {
-        write(root, "attachments/scopes/skeleton_grip.json", """
+        write(root, "attachments/scopes/skeleton_grip_tooltip.json", """
                 {"attachment_name": "dmr_scope", "attachment_id": "arg_pack:dmr_scope",
                  "attachment_category": "scope"}
                 """);
@@ -66,7 +66,7 @@ class AttachmentDefinitionLoaderTest {
 
     @Test
     void theSamePassBuildsTheSameRegistryTwiceWithoutDuplicateErrors(@TempDir Path root) throws IOException {
-        write(root, "attachments/scopes/skeleton_grip.json", """
+        write(root, "attachments/scopes/skeleton_grip_tooltip.json", """
                 {"attachment_name": "dmr_scope", "attachment_id": "arg_pack:dmr_scope", "attachment_category": "scope"}
                 """);
 

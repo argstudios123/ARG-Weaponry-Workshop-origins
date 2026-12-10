@@ -1,14 +1,14 @@
 {
   "animations": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr",
-  "model" : "arg_pack:weapons/dmrs/m100_dmr/m100_dmr",
-  "texture" : "arg_pack:weapons/dmrs/m100_dmr/m100_dmr",
+  "model": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr",
+  "texture": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr",
   "slot": "arg_pack:gui/hud/slots/m100_dmr",
   "display_views": {
     "thirdperson_righthand": {
       "translation": [
         0,
-        -2.25,
-        -4.25
+        2.7956536,
+        -3.5624132
       ],
       "rotation": [
         1.5,
@@ -23,9 +23,14 @@
     },
     "thirdperson_lefthand": {
       "translation": [
-        0,
-        -2.5,
-        -4.25
+        0.788726,
+        2.7956536,
+        -3.5624132
+      ],
+      "rotation": [
+        1.5,
+        -6.0434504,
+        0
       ],
       "scale": [
         0.6,
@@ -33,18 +38,11 @@
         0.6
       ]
     },
-    "gui": {
-      "rotation": [
-        0,
-        -71.25,
-        0
-      ]
-    },
     "ground": {
       "translation": [
-        0,
-        -3.8200000000000003,
-        0
+        -2.757058,
+        -2.273662,
+        -4.8288274
       ],
       "rotation": [
         0,
@@ -52,23 +50,16 @@
         0
       ],
       "scale": [
-        1,
-        1,
-        1
-      ]
-    },
-    "head": {
-      "scale": [
-        0,
-        0,
-        0
+        0.58,
+        0.58,
+        0.58
       ]
     },
     "fixed": {
       "translation": [
         -4.75,
-        -2.75,
-        -2.89
+        4.3989615,
+        -1.6802061
       ],
       "rotation": [
         0,
@@ -81,21 +72,33 @@
         1
       ]
     },
-    "on_shelf": {
+    "head": {
       "translation": [
-        4.1,
-        16,
-        -1.03
-      ],
-      "rotation": [
-        30.31,
-        -77.16,
-        31.98
+        0,
+        -9.589232,
+        0
       ],
       "scale": [
-        0.8,
-        0.8,
-        0.8
+        0,
+        0,
+        0
+      ]
+    },
+    "on_shelf": {
+      "translation": [
+        0,
+        -3.0437257,
+        0
+      ],
+      "rotation": [
+        6.604234,
+        87.85963,
+        -56.269855
+      ],
+      "scale": [
+        0.84,
+        0.84,
+        0.84
       ]
     }
   }

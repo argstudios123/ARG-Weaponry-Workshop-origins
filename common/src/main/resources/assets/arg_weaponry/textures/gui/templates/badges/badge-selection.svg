@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="128" height="64"
+     viewBox="0 0 128 64">
+  <title>Selection badge</title>
+  <desc>ARG Weaponry Workshop Origins - attachment interface source template. Each artboard is 
+one export frame; every layer is a named group.</desc>
+  <g id="artboard-1" data-artboard="Selection 128x64" data-frame="0,0,128,64"
+     transform="translate(0,0)">
+    <g id="layer-1-1" data-layer="Selection" data-artboard="Selection 128x64">
+      <path id="selection-frame-1-1" data-name="Selection frame" d="M 2 2 L 126 2 L 126 62 L 2 62 Z" fill="none" stroke="#d69cff" stroke-width="2.000"/>
+    </g>
+  </g>
+</svg>

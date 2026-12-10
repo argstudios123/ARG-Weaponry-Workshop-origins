@@ -1,0 +1,73 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R 7 0 R] /D << /Order [6 0 R 7 0 R] /ON [6 0 R 7 0 R] >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 256 128] /Contents 4 0 R /Resources << /ProcSet [/PDF] /ExtGState << /GS34 8 0 R /GS250 9 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 277 >>
+stream
+q
+1 0 0 -1 0 128.000 cm
+/OC /OCG6 BDC
+q
+/GS9 gs
+0.1020 0.1020 0.1373 rg
+0.000 0.000 m
+256.000 0.000 l
+256.000 128.000 l
+0.000 128.000 l
+h
+f
+Q
+EMC
+/OC /OCG7 BDC
+q
+/GS8 gs
+1.0000 1.0000 1.0000 RG
+1.000 w
+0.500 0.500 m
+255.500 0.500 l
+255.500 127.500 l
+0.500 127.500 l
+h
+S
+Q
+EMC
+Q
+endstream
+endobj
+6 0 obj
+<< /Type /OCG /Name (Background) >>
+endobj
+7 0 obj
+<< /Type /OCG /Name (Frame) >>
+endobj
+8 0 obj
+<< /Type /ExtGState /ca 0.1333 /CA 0.1333 >>
+endobj
+9 0 obj
+<< /Type /ExtGState /ca 0.9804 /CA 0.9804 >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000152 00000 n 
+0000000209 00000 n 
+0000000371 00000 n 
+0000000000 00000 n 
+0000000699 00000 n 
+0000000750 00000 n 
+0000000796 00000 n 
+0000000856 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+916
+%%EOF

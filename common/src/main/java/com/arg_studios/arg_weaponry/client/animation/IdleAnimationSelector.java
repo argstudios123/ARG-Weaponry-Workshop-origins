@@ -100,15 +100,26 @@ public final class IdleAnimationSelector {
         return evaluate(condition, ammoCount);
     }
 
-    private static Boolean evaluate(String condition, int ammoCount) {
+    /**
+     * Parses one {@code when} expression into the comparison it describes.
+     *
+     * <p>This is the <em>same</em> grammar {@link #matches(String, int)} evaluates - the tokenizer below is the one that
+     * method has always used - split into "read once, compare many times". A caller that tests the same authored
+     * expression every frame (the {@code model_part_visibility} feature does) compiles it once and then pays one integer
+     * comparison, instead of re-splitting a string per frame.</p>
+     *
+     * @param condition the raw {@code when} text, may be {@code null}
+     * @return the compiled comparison - {@link AmmoCondition#ALWAYS} for an absent, empty or {@code *} condition - or
+     *         {@code null} when the expression is outside the documented grammar
+     */
+    public static AmmoCondition compile(String condition) {
         if (condition == null) {
-            return Boolean.TRUE;
+            return AmmoCondition.ALWAYS;
         }
         String trimmed = condition.trim();
         if (trimmed.isEmpty() || "*".equals(trimmed)) {
-            return Boolean.TRUE;
+            return AmmoCondition.ALWAYS;
         }
-
         String[] parts = trimmed.split("\\s+");
         if (parts.length != 3 || !AMMO_VARIABLE.equals(parts[0])) {
             return null;
@@ -120,13 +131,51 @@ public final class IdleAnimationSelector {
             return null;
         }
         return switch (parts[1]) {
-            case "==" -> ammoCount == value;
-            case "!=" -> ammoCount != value;
-            case ">" -> ammoCount > value;
-            case ">=" -> ammoCount >= value;
-            case "<" -> ammoCount < value;
-            case "<=" -> ammoCount <= value;
+            case "==", "!=", ">", ">=", "<", "<=" -> new AmmoCondition(parts[1], value);
             default -> null;
         };
+    }
+
+    private static Boolean evaluate(String condition, int ammoCount) {
+        AmmoCondition compiled = compile(condition);
+        return compiled == null ? null : compiled.matches(ammoCount);
+    }
+
+    /**
+     * One compiled {@code ammoCount <op> <n>} condition.
+     *
+     * <p>Produced by {@link IdleAnimationSelector#compile(String)}, so every feature that reads the same condition
+     * vocabulary compares the same way. {@link #ALWAYS} is the condition that carries no restriction - an absent, empty
+     * or {@code *} expression - and matches every count.</p>
+     *
+     * @param operator the comparison operator, one of {@code == != > >= < <=}, or empty for "always"
+     * @param value    the integer the ammunition count is compared with
+     */
+    public record AmmoCondition(String operator, int value) {
+
+        /** The condition that matches every ammunition count: what an absent condition means. */
+        public static final AmmoCondition ALWAYS = new AmmoCondition("", 0);
+
+        /**
+         * @param ammoCount the current ammunition count
+         * @return whether this comparison holds for that count
+         */
+        public boolean matches(int ammoCount) {
+            return switch (operator) {
+                case "" -> true;
+                case "==" -> ammoCount == value;
+                case "!=" -> ammoCount != value;
+                case ">" -> ammoCount > value;
+                case ">=" -> ammoCount >= value;
+                case "<" -> ammoCount < value;
+                case "<=" -> ammoCount <= value;
+                default -> false;
+            };
+        }
+
+        /** @return whether this condition restricts nothing, i.e. it matches every count. */
+        public boolean isAlways() {
+            return operator.isEmpty();
+        }
     }
 }

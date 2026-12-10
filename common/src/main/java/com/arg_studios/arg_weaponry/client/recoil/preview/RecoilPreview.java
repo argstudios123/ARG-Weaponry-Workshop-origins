@@ -105,6 +105,11 @@ public final class RecoilPreview {
             return readable + "  [" + identifier + "]";
         }
 
+        /** @return the translated item name from the language file. */
+        public String displayName() {
+            return item.getName(stack).getString();
+        }
+
         /** @return the registered Minecraft item id, used for held-weapon detection. */
         public String itemId() {
             return String.valueOf(BuiltInRegistries.ITEM.getKey(item));
@@ -476,15 +481,33 @@ public final class RecoilPreview {
 
     /** @return a readable description of the item currently in the main hand. */
     public String heldWeaponDescription() {
+        Weapon held = heldWeapon();
+        if (held != null) {
+            return held.displayName();
+        }
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return "no player";
         }
-        ItemStack held = player.getMainHandItem();
-        if (held.isEmpty()) {
+        ItemStack stack = player.getMainHandItem();
+        if (stack.isEmpty()) {
             return "empty hand";
         }
-        return held.getHoverName().getString();
+        return stack.getHoverName().getString();
+    }
+
+    /** @return the registered ARG weapon in the main hand, or {@code null} when the hand is empty or unsupported. */
+    public Weapon heldWeapon() {
+        String id = heldItemId();
+        if (id == null) {
+            return null;
+        }
+        for (Weapon weapon : weapons) {
+            if (id.equals(weapon.itemId())) {
+                return weapon;
+            }
+        }
+        return null;
     }
 
     /** @return the live preview session, or {@code null} when the preview is not open. */

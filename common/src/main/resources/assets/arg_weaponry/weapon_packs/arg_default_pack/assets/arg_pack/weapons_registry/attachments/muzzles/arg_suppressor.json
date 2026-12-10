@@ -3,22 +3,25 @@
   "attachment_id": "arg_pack:arg_suppressor",
   "type": "attachment",
   "attachment_category": "muzzle", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.muzzle.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/grip_category.png",
   "attachment_tag_groups": [
     "arg_muzzle_default",
     "arg_suppressors_default"
   ],
   "display": "arg_pack:attachments/muzzles/arg_suppressor",
+  "tooltip": "arg_pack:attachments/arg_suppressor_tooltip",
   "advanced_features": [
     {
       "feature_type": "muzzles",
-      "suppressor": false, // Only use this if you are want your muzzle to be a suppressor
-      "show_muzzle_flash" : true, //Use this if you want to show muzzle flashes right now it is disabled
-      "use_suppressor_sound" : false,
+      "suppressor": true, // Only use this if you are want your muzzle to be a suppressor
+      "show_muzzle_flash" : false, //Use this if you want to show muzzle flashes right now it is disabled
+      "use_suppressor_sound" : true,
       "tracers" : {
         "visible" : true
       },
       // this will override the base weapon muzzle flash bone when the muzzle attachment is installed
-      "use_muzzle_flash_bone" : "muzzle_flash",
+      "use_muzzle_flash_bone" : "muzzle_flash"
 
       //only use this if you also want multiple muzzleflash bones to be overriden aswell
 //      "bones": [
@@ -34,10 +37,10 @@
         "damage_multiplier": 0.92,
         "recoil_multiplier": 0.9,
         "spread_multiplier": 1.2,
-        "range_multiplier": 0.95
+        "range_multiplier": 0.95,
+        "horizontal_recoil_multiplier": 0.9,
+        "aim_speed_multiplier": 0.95
       }
     }
-
-
   ]
 }

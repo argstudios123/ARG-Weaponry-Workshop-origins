@@ -4,6 +4,7 @@
   "type" : "gun",   //gun , melee , throwable
   "ammo_to_use": ["assault_rifles_ammo" ,"creative_ammo"],
   "display": "arg_pack:weapons/assault_rifles/ak74m/ak74m",
+  "tooltip": "arg_pack:weapons/ak74m_tooltip",
   "damage" : 5,
   "ammo_capacity": 30,   //"ammo_capacity": "unlimited",
   "firing_mode": ["auto","semi"],
@@ -192,13 +193,6 @@
     }
   ],
 
-  // Now i will have to make my gun accept attachmets type simple mention their names here it will accept them
-  "supported_attachment_groups": [
-    "scopes_default"
-  ],
-  "supported_attachments": [
-    "dmr_default_scope"
-  ],
 
   "reload_sequences": [
     {

@@ -41,13 +41,17 @@ public final class AttachmentProtocol {
         if (player == null) {
             return;
         }
-        AttachmentVerdict verdict = payload.isPreset()
+        AttachmentVerdict ignored = AttachmentService.ignored(player, payload.sequence());
+        AttachmentVerdict verdict = ignored != null ? ignored : payload.isPreset()
                 ? AttachmentService.preset(player, payload.action(), payload.presetName())
                 : switch (payload.action()) {
                     case INSTALL -> AttachmentService.install(player, payload.slotPath(), payload.attachmentId());
                     case REMOVE -> AttachmentService.remove(player, payload.slotPath());
                     default -> AttachmentVerdict.PRESET_UNKNOWN;
                 };
+        if (ignored == null) {
+            AttachmentService.remember(player, payload.sequence(), verdict);
+        }
         if (!verdict.isAccepted()) {
             Constants.LOG.debug("[ARG] The attachment request {} ({}) from {} was refused: {}", payload.sequence(),
                     payload.action(), player.getName().getString(), verdict);

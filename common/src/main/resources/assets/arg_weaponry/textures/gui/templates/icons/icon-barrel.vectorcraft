@@ -1,0 +1,549 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Icon - barrel",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Icon 256",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 256.0,
+          "y1": 256.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Silhouette",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Barrel tube",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            31.0,
+                            116
+                          ],
+                          "in": [
+                            23.8202982526,
+                            116
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            225.0,
+                            116
+                          ],
+                          "out": [
+                            232.1797017474,
+                            116
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            238.0,
+                            129
+                          ],
+                          "in": [
+                            238.0,
+                            121.8202982526
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            238.0,
+                            129
+                          ],
+                          "out": [
+                            238.0,
+                            136.1797017474
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            225.0,
+                            142
+                          ],
+                          "in": [
+                            232.1797017474,
+                            142
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            31.0,
+                            142
+                          ],
+                          "out": [
+                            23.8202982526,
+                            142
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            18.0,
+                            129
+                          ],
+                          "in": [
+                            18.0,
+                            136.1797017474
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            18.0,
+                            129
+                          ],
+                          "out": [
+                            18.0,
+                            121.8202982526
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 3,
+              "name": "Gas block",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            155.0,
+                            84
+                          ],
+                          "in": [
+                            150.0294372518,
+                            84
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            187.0,
+                            84
+                          ],
+                          "out": [
+                            191.9705627482,
+                            84
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            196.0,
+                            93
+                          ],
+                          "in": [
+                            196.0,
+                            88.0294372518
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            196.0,
+                            107
+                          ],
+                          "out": [
+                            196.0,
+                            111.9705627482
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            187.0,
+                            116
+                          ],
+                          "in": [
+                            191.9705627482,
+                            116
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            155.0,
+                            116
+                          ],
+                          "out": [
+                            150.0294372518,
+                            116
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            146.0,
+                            107
+                          ],
+                          "in": [
+                            146.0,
+                            111.9705627482
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            146.0,
+                            93
+                          ],
+                          "out": [
+                            146.0,
+                            88.0294372518
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "Muzzle tip",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            223.0,
+                            106
+                          ],
+                          "in": [
+                            218.0294372518,
+                            106
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            231.0,
+                            106
+                          ],
+                          "out": [
+                            235.9705627482,
+                            106
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            240.0,
+                            115
+                          ],
+                          "in": [
+                            240.0,
+                            110.0294372518
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            240.0,
+                            143
+                          ],
+                          "out": [
+                            240.0,
+                            147.9705627482
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            231.0,
+                            152
+                          ],
+                          "in": [
+                            235.9705627482,
+                            152
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            223.0,
+                            152
+                          ],
+                          "out": [
+                            218.0294372518,
+                            152
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            214.0,
+                            143
+                          ],
+                          "in": [
+                            214.0,
+                            147.9705627482
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            214.0,
+                            115
+                          ],
+                          "out": [
+                            214.0,
+                            110.0294372518
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 5,
+              "name": "Bore",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            230.0,
+                            118
+                          ],
+                          "in": [
+                            226.6862915012,
+                            118
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            230.0,
+                            118
+                          ],
+                          "out": [
+                            233.3137084988,
+                            118
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            236.0,
+                            124
+                          ],
+                          "in": [
+                            236.0,
+                            120.6862915012
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            236.0,
+                            134
+                          ],
+                          "out": [
+                            236.0,
+                            137.3137084988
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            230.0,
+                            140
+                          ],
+                          "in": [
+                            233.3137084988,
+                            140
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            230.0,
+                            140
+                          ],
+                          "out": [
+                            226.6862915012,
+                            140
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            224.0,
+                            134
+                          ],
+                          "in": [
+                            224.0,
+                            137.3137084988
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            224.0,
+                            124
+                          ],
+                          "out": [
+                            224.0,
+                            120.6862915012
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

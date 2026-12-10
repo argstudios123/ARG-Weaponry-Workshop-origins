@@ -101,6 +101,11 @@ public final class AttachmentDefaults {
                 continue;
             }
             tree = result.tree();
+            ItemStack stored = com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemTransfer
+                    .createDefault(attachment);
+            if (!stored.isEmpty()) {
+                com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemTransfer.store(stack, slot, stored);
+            }
             installed++;
         }
         if (installed > 0) {

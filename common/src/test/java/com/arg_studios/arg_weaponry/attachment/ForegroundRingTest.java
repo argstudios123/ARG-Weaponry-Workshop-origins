@@ -207,22 +207,22 @@ class ForegroundRingTest {
     @Test
     void theLedgerFollowsTheFrameAndIsClearedByAReload() {
         long now = 1_000_000_000L;
-        ForegroundRingState.record("arg_pack:dmr_default_scope@scope", 96, now);
+        ForegroundRingState.record("arg_pack:dmr_default_scope_tooltip.json@scope", 96, now);
 
-        assertTrue(ForegroundRingState.isLifted("arg_pack:dmr_default_scope@scope"));
+        assertTrue(ForegroundRingState.isLifted("arg_pack:dmr_default_scope_tooltip.json@scope"));
         assertEquals(1, ForegroundRingState.lifted());
         assertEquals(96, ForegroundRingState.lastFrameTriangles());
-        assertEquals(List.of("arg_pack:dmr_default_scope@scope"), ForegroundRingState.keys());
+        assertEquals(List.of("arg_pack:dmr_default_scope_tooltip.json@scope"), ForegroundRingState.keys());
 
         // A second optic in the same frame is a second entry; the same optic twice is still one.
         ForegroundRingState.record("arg_pack:reflex_sight@scope", 24, now + 1_000L);
-        ForegroundRingState.record("arg_pack:dmr_default_scope@scope", 96, now + 2_000L);
+        ForegroundRingState.record("arg_pack:dmr_default_scope_tooltip.json@scope", 96, now + 2_000L);
         assertEquals(2, ForegroundRingState.lifted());
 
         // A later frame starts a new ledger, so nothing can be reported as lifted when it is not.
         ForegroundRingState.record("arg_pack:reflex_sight@scope", 24, now + ForegroundRingState.FRAME_WINDOW_NANOS + 1L);
         assertEquals(1, ForegroundRingState.lifted());
-        assertFalse(ForegroundRingState.isLifted("arg_pack:dmr_default_scope@scope"),
+        assertFalse(ForegroundRingState.isLifted("arg_pack:dmr_default_scope_tooltip.json@scope"),
                 "the optic that is no longer aimed through is gone from the ledger");
 
         ForegroundRingState.clear();
@@ -233,7 +233,7 @@ class ForegroundRingTest {
     @Test
     void aRemovedOrReplacedOpticCannotLeaveARingBehind() {
         WeaponModel model = model(ring(RING, List.of(mesh(6)), List.of()));
-        ForegroundRingState.record("arg_pack:dmr_default_scope@scope", 96, 1_000_000_000L);
+        ForegroundRingState.record("arg_pack:dmr_default_scope_tooltip.json@scope", 96, 1_000_000_000L);
 
         // Removing the optic removes it from the installed tree, so the renderer never reaches this model again; and a model
         // whose ring group is gone plans nothing at all. Nothing is pending that could still be drawn.
@@ -241,7 +241,7 @@ class ForegroundRingTest {
         assertFalse(ForegroundRing.plan(feature(RING), withoutRing, 1.0F).isForeground());
 
         ForegroundRingState.clear();
-        assertFalse(ForegroundRingState.isLifted("arg_pack:dmr_default_scope@scope"),
+        assertFalse(ForegroundRingState.isLifted("arg_pack:dmr_default_scope_tooltip.json@scope"),
                 "the tree change drops the ledger entry with it");
         assertTrue(ForegroundRing.plan(feature(RING), model, 1.0F).isForeground(),
                 "while a still-installed optic plans normally again on the next frame");

@@ -1,0 +1,318 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Interface indicators",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Indicators 64x64",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 64.0,
+          "y1": 64.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Indicators",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Rail",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 1.0,
+                        "g": 1.0,
+                        "b": 1.0
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            6.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            58.0,
+                            12
+                          ]
+                        },
+                        {
+                          "p": [
+                            58.0,
+                            15
+                          ]
+                        },
+                        {
+                          "p": [
+                            6.0,
+                            15
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.2745
+            },
+            {
+              "id": 3,
+              "name": "Knob",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.901961,
+                        "g": 0.796078,
+                        "b": 1.0
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            28.0,
+                            8
+                          ]
+                        },
+                        {
+                          "p": [
+                            34.0,
+                            8
+                          ]
+                        },
+                        {
+                          "p": [
+                            34.0,
+                            19
+                          ]
+                        },
+                        {
+                          "p": [
+                            28.0,
+                            19
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "Increase",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.388235,
+                        "g": 0.890196,
+                        "b": 0.607843
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            10.0,
+                            48
+                          ]
+                        },
+                        {
+                          "p": [
+                            10.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            14.0,
+                            50
+                          ]
+                        },
+                        {
+                          "p": [
+                            18.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            18.0,
+                            48
+                          ]
+                        },
+                        {
+                          "p": [
+                            14.0,
+                            54
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 5,
+              "name": "Decrease",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 1.0,
+                        "g": 0.501961,
+                        "b": 0.568627
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            40.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            40.0,
+                            48
+                          ]
+                        },
+                        {
+                          "p": [
+                            44.0,
+                            42
+                          ]
+                        },
+                        {
+                          "p": [
+                            48.0,
+                            48
+                          ]
+                        },
+                        {
+                          "p": [
+                            48.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            44.0,
+                            38
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

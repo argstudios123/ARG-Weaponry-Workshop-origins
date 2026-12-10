@@ -38,7 +38,7 @@ class AttachmentRegistryTest {
         assertTrue(registry.find("arg_pack:missing").isEmpty());
         assertTrue(registry.find("not an id").isEmpty(), "a malformed lookup is empty, never an exception");
 
-        assertEquals(1, registry.inCategory(AttachmentCategory.SCOPE).size());
+        assertEquals(1, registry.inCategory(new AttachmentCategory("scope")).size());
         assertEquals(1, registry.inGroup("arg_scope_default").size());
         assertEquals(List.of("arg_scope_default"), List.copyOf(registry.groups()));
         assertTrue(registry.packOf(new ResourceId(NAMESPACE, "dmr_scope")) != null, "the owning pack is kept");
@@ -60,20 +60,21 @@ class AttachmentRegistryTest {
     }
 
     @Test
-    void customCategoriesAppearNextToTheDefaults() {
+    void theCategoriesAreExactlyTheOnesTheDefinitionsDeclare() {
         AttachmentRegistry registry = registry(
                 definition("thermal_scope", "thermal", List.of()),
                 definition("dmr_scope", "scope", List.of()));
 
-        assertEquals(6, registry.categories().size(), "five defaults plus the custom one");
+        assertEquals(2, registry.categories().size(), "there is no built-in category to merge in");
         assertTrue(registry.categories().contains("thermal"));
         assertTrue(registry.categories().contains("scope"));
-        assertEquals(AttachmentCategory.SCOPE, registry.categories().all().get(0), "defaults come first");
+        assertEquals(new AttachmentCategory("thermal"), registry.categories().all().get(0),
+                "declaration order is kept, so the interface can offer them predictably");
     }
 
     @Test
-    void anEmptyRegistryOnlyKnowsTheDefaultCategories() {
-        assertEquals(5, AttachmentRegistry.empty().categories().size());
+    void anEmptyRegistryKnowsNoCategoryAtAll() {
+        assertEquals(0, AttachmentRegistry.empty().categories().size());
         assertTrue(AttachmentRegistry.empty().isEmpty());
         assertTrue(AttachmentRegistry.empty().all().isEmpty());
     }
@@ -82,7 +83,7 @@ class AttachmentRegistryTest {
     void theFileIdentityFollowsTheAttachmentsDirectoryConvention(@org.junit.jupiter.api.io.TempDir Path root)
             throws java.io.IOException {
         Path file = root.resolve("assets").resolve(NAMESPACE)
-                .resolve("weapons_registry/attachments/scopes/skeleton_grip.json");
+                .resolve("weapons_registry/attachments/scopes/skeleton_grip_tooltip.json");
         java.nio.file.Files.createDirectories(file.getParent());
         java.nio.file.Files.writeString(file, "{}");
         Path attachmentsRoot = root.resolve("assets").resolve(NAMESPACE).resolve("weapons_registry/attachments");
@@ -90,7 +91,7 @@ class AttachmentRegistryTest {
         ResourceId identity = com.arg_studios.arg_weaponry.attachment.registry.AttachmentDefinitionLoader
                 .identity(NAMESPACE, attachmentsRoot, file);
 
-        assertEquals("arg_pack:attachments/scopes/dmr_default_scope", identity.asString(),
+        assertEquals("arg_pack:attachments/scopes/dmr_default_scope_tooltip.json", identity.asString(),
                 "the file identity mirrors the definition file, whatever the file is called");
     }
 

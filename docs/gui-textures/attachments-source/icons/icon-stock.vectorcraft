@@ -1,0 +1,421 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Icon - stock",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Icon 256",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 256.0,
+          "y1": 256.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Silhouette",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Butt plate",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            186.0,
+                            78
+                          ],
+                          "in": [
+                            177.1634440032,
+                            78
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            198.0,
+                            78
+                          ],
+                          "out": [
+                            206.8365559968,
+                            78
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            214.0,
+                            94
+                          ],
+                          "in": [
+                            214.0,
+                            85.1634440032
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            214.0,
+                            184
+                          ],
+                          "out": [
+                            214.0,
+                            192.8365559968
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            198.0,
+                            200
+                          ],
+                          "in": [
+                            206.8365559968,
+                            200
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            186.0,
+                            200
+                          ],
+                          "out": [
+                            177.1634440032,
+                            200
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            170.0,
+                            184
+                          ],
+                          "in": [
+                            170.0,
+                            192.8365559968
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            170.0,
+                            94
+                          ],
+                          "out": [
+                            170.0,
+                            85.1634440032
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 3,
+              "name": "Comb",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            62.0,
+                            100
+                          ],
+                          "in": [
+                            52.0588745036,
+                            100
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            178.0,
+                            100
+                          ],
+                          "out": [
+                            187.9411254964,
+                            100
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            196.0,
+                            118
+                          ],
+                          "in": [
+                            196.0,
+                            108.0588745036
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            196.0,
+                            120
+                          ],
+                          "out": [
+                            196.0,
+                            129.9411254964
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            178.0,
+                            138
+                          ],
+                          "in": [
+                            187.9411254964,
+                            138
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            62.0,
+                            138
+                          ],
+                          "out": [
+                            52.0588745036,
+                            138
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            44.0,
+                            120
+                          ],
+                          "in": [
+                            44.0,
+                            129.9411254964
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            44.0,
+                            118
+                          ],
+                          "out": [
+                            44.0,
+                            108.0588745036
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "Brace",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.909804,
+                        "g": 0.886275,
+                        "b": 0.956863
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            60.0,
+                            126
+                          ]
+                        },
+                        {
+                          "p": [
+                            116.0,
+                            126
+                          ]
+                        },
+                        {
+                          "p": [
+                            96.0,
+                            196
+                          ]
+                        },
+                        {
+                          "p": [
+                            40.0,
+                            196
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 5,
+              "name": "Lightening cut",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.588235,
+                        "g": 0.552941,
+                        "b": 0.67451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            126.0,
+                            106
+                          ]
+                        },
+                        {
+                          "p": [
+                            150.0,
+                            106
+                          ]
+                        },
+                        {
+                          "p": [
+                            150.0,
+                            132
+                          ]
+                        },
+                        {
+                          "p": [
+                            126.0,
+                            132
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

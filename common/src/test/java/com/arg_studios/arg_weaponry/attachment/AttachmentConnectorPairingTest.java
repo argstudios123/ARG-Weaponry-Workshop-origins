@@ -62,7 +62,7 @@ class AttachmentConnectorPairingTest {
     @Test
     void theShippedOpticExposesAcScope(@TempDir Path root) throws Exception {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
-        var definition = registry.find("arg_pack:dmr_default_scope").orElseThrow();
+        var definition = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElseThrow();
         WeaponModel optic = model(registry.packOf(definition.id()), SCOPE_MODEL);
 
         AttachmentConnector connector = ConnectorResolver.find(optic, "scope");
@@ -99,7 +99,7 @@ class AttachmentConnectorPairingTest {
                 hostPath -> hostPath.isEmpty() ? host : AttachmentHost.none(), AttachmentLimits.defaults());
 
         assertTrue(model.candidatesFor("scope").stream()
-                        .anyMatch(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope")),
+                        .anyMatch(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope_tooltip.json")),
                 "a scope belongs on the scope connector");
         assertTrue(model.candidatesFor("stock").isEmpty(), "and never on the stock connector");
     }
@@ -114,7 +114,7 @@ class AttachmentConnectorPairingTest {
                 AttachmentLimits.defaults());
 
         assertTrue(reason.contains("Stock"), "the sentence names the connector that refused it: " + reason);
-        assertTrue(reason.contains("arg_pack:dmr_default_scope"), "and the attachment: " + reason);
+        assertTrue(reason.contains("arg_pack:dmr_default_scope_tooltip.json"), "and the attachment: " + reason);
         assertTrue(reason.contains("fits Scope"), "and where it does go: " + reason);
     }
 
@@ -136,13 +136,13 @@ class AttachmentConnectorPairingTest {
      * assertion about the optic instead of about whichever definition happens to be read first.</p>
      *
      * @param pack the shipped pack
-     * @return a registry containing only {@code arg_pack:dmr_default_scope}
+     * @return a registry containing only {@code arg_pack:dmr_default_scope_tooltip.json}
      */
     private static AttachmentRegistry opticOnly(ContentPack pack) {
         ValidationReport report = new ValidationReport();
         AttachmentLoadResult loaded = AttachmentDefinitionLoader.load(List.of(pack), report);
         return AttachmentRegistry.of(loaded.definitions().stream()
-                .filter(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope"))
+                .filter(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope_tooltip.json"))
                 .toList(), report);
     }
 

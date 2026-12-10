@@ -55,7 +55,7 @@ class ShippedAttachmentDefinitionTest {
         assertFalse(result.definitions().isEmpty(), "the shipped pack declares at least one attachment");
 
         AttachmentRegistry registry = AttachmentRegistry.of(result.definitions(), report);
-        AttachmentDefinition scope = registry.find("arg_pack:dmr_default_scope").orElse(null);
+        AttachmentDefinition scope = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElse(null);
         assertNotNull(scope, "the shipped DMR scope is registered");
         assertEquals("scope", scope.category().id());
         assertTrue(scope.hasGroup("arg_scope_default"));

@@ -27,6 +27,12 @@ import java.util.Set;
  */
 public final class WeaponSoundBroadcast {
 
+    /** The volume of the normal shot when a silencer is fitted but the pack declares no suppressed sample. */
+    public static final float QUIET_FALLBACK_VOLUME = 0.6F;
+
+    /** The pitch of that fallback, a little lower so it is audibly not the plain shot. */
+    public static final float QUIET_FALLBACK_PITCH = 0.92F;
+
     private WeaponSoundBroadcast() {
     }
 
@@ -65,9 +71,13 @@ public final class WeaponSoundBroadcast {
                     definition.name(), set.variant(index));
             return false;
         }
+        // A silencer that found no suppressed sample still sounds different: the normal shot is played quieter and a little
+        // lower, which is the documented fallback rather than silence. A declared suppressed sample keeps its own mix.
+        boolean quietFallback = profile != null && profile.prefersSuppressedSound() && !selection.suppressed();
         shooter.level().playSound(shooter, shooter.getX(), shooter.getEyeY(), shooter.getZ(),
                 SoundEvent.createVariableRangeEvent(location), SoundSource.PLAYERS,
-                set.volumeAt(shooter.getRandom().nextFloat()), set.pitchAt(shooter.getRandom().nextFloat()));
+                set.volumeAt(shooter.getRandom().nextFloat()) * (quietFallback ? QUIET_FALLBACK_VOLUME : 1.0F),
+                set.pitchAt(shooter.getRandom().nextFloat()) * (quietFallback ? QUIET_FALLBACK_PITCH : 1.0F));
         return true;
     }
 }

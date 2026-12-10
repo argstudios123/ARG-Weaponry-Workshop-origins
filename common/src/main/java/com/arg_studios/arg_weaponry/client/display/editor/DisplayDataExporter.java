@@ -2,8 +2,6 @@ package com.arg_studios.arg_weaponry.client.display.editor;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.client.recoil.preview.RecoilPreviewExporter;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
@@ -27,8 +25,6 @@ public final class DisplayDataExporter {
 
     /** Suffix of every exported file. */
     public static final String FILE_SUFFIX = RecoilPreviewExporter.FILE_SUFFIX;
-
-    private static final Gson WRITER = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private DisplayDataExporter() {
     }
@@ -73,7 +69,7 @@ public final class DisplayDataExporter {
         if (gameDirectory == null || document == null) {
             return null;
         }
-        String text = WRITER.toJson(document) + System.lineSeparator();
+        String text = DisplayPackExporter.toPretty(document);
         Path file = pathFor(gameDirectory, identifier);
         Path temporary = null;
         try {

@@ -134,6 +134,6 @@ class AttachmentZoomCyclingTest {
      * @return the DMR with the shipped scope fitted on its scope connector
      */
     private static AttachmentTree scopeTree() {
-        return AttachmentTree.EMPTY.with(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope"), "scope"));
+        return AttachmentTree.EMPTY.with(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), "scope"));
     }
 }

@@ -39,6 +39,8 @@ import java.util.Set;
  * @param texture                 the texture resource, never {@code null} (defaulted from the file identity)
  * @param description             the optional {@code attachment_description}, or {@code null}
  * @param icon                    the optional {@code attachment_icon}, or {@code null}
+ * @param categoryNameKey         the optional {@code attachment_category_name} language key, or {@code null}
+ * @param categoryIcon            the optional {@code attachment_category_icon} texture id, or {@code null}
  * @param supportedAttachments    ids this attachment explicitly accepts as nested attachments
  * @param supportedGroups         groups this attachment explicitly accepts as nested attachments
  * @param source                  the authored document
@@ -46,11 +48,13 @@ import java.util.Set;
 public record AttachmentDefinition(ResourceId fileIdentity, ResourceId id, String name, AttachmentType type,
                                    AttachmentCategory category, List<String> groups, List<AttachmentFeature> features,
                                    ResourceId model, ResourceId texture, String description, ResourceId icon,
-                                   Set<String> supportedAttachments, List<String> supportedGroups, JsonObject source) {
+                                   String categoryNameKey, ResourceId categoryIcon, Set<String> supportedAttachments,
+                                   List<String> supportedGroups, JsonObject source) {
 
     public AttachmentDefinition {
         groups = List.copyOf(groups);
         features = List.copyOf(features);
+        categoryNameKey = categoryNameKey == null || categoryNameKey.isBlank() ? null : categoryNameKey.trim();
         supportedAttachments = Set.copyOf(supportedAttachments);
         supportedGroups = List.copyOf(supportedGroups);
     }
@@ -72,7 +76,7 @@ public record AttachmentDefinition(ResourceId fileIdentity, ResourceId id, Strin
      */
     public AttachmentDefinition withResources(ResourceId model, ResourceId texture, ResourceId icon) {
         return new AttachmentDefinition(fileIdentity, id, name, type, category, groups, features, model, texture,
-                description, icon, supportedAttachments, supportedGroups, source);
+                description, icon, categoryNameKey, categoryIcon, supportedAttachments, supportedGroups, source);
     }
 
     /**

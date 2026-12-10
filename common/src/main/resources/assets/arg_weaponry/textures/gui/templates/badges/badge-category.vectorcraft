@@ -1,0 +1,231 @@
+{
+  "format": "vectorcraft",
+  "version": 4,
+  "generator": "ARG attachment template builder (see docs/gui-textures/README.md)",
+  "document": {
+    "version": 1,
+    "title": "Category badge",
+    "units": "Points",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "Category 128x64",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 128.0,
+          "y1": 64.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Badge fill",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "Wash",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.156863,
+                        "g": 0.12549,
+                        "b": 0.211765
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 1.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            20.0,
+                            6
+                          ]
+                        },
+                        {
+                          "p": [
+                            108.0,
+                            6
+                          ]
+                        },
+                        {
+                          "p": [
+                            122.0,
+                            20
+                          ]
+                        },
+                        {
+                          "p": [
+                            122.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            108.0,
+                            58
+                          ]
+                        },
+                        {
+                          "p": [
+                            20.0,
+                            58
+                          ]
+                        },
+                        {
+                          "p": [
+                            6.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            6.0,
+                            20
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.7843
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "name": "Badge frame",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 1
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 3,
+              "name": "Frame",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.690196,
+                        "g": 0.470588,
+                        "b": 0.956863
+                      }
+                    },
+                    "width": 2.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            20.0,
+                            6
+                          ]
+                        },
+                        {
+                          "p": [
+                            108.0,
+                            6
+                          ]
+                        },
+                        {
+                          "p": [
+                            122.0,
+                            20
+                          ]
+                        },
+                        {
+                          "p": [
+                            122.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            108.0,
+                            58
+                          ]
+                        },
+                        {
+                          "p": [
+                            20.0,
+                            58
+                          ]
+                        },
+                        {
+                          "p": [
+                            6.0,
+                            44
+                          ]
+                        },
+                        {
+                          "p": [
+                            6.0,
+                            20
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "opacity": 0.549
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -16,6 +16,15 @@ def quickPlayWorld = providers.gradleProperty('argQuickPlay').getOrElse('')
 // Inert by default; never affects a build.
 def gripVerify = providers.gradleProperty('argGripVerify').map { it.toBoolean() }.getOrElse(false)
 
+// Dev-run only: -PargWindow="<width>x<height>" opens the client window at that size, so an in-game capture of an
+// interface can be compared against a reference drawn at the same resolution. Inert by default; never affects a build.
+def devWindow = providers.gradleProperty('argWindow').getOrElse('')
+
+// Dev-run only: -PargAttachmentCapture=<directory> arms the in-game attachment-interface capture
+// (-Darg_weaponry.attachment_capture) and writes one PNG per navigation step there. The harness is compiled into the
+// mod but does nothing unless that property is set. Inert by default; never affects a build.
+def attachmentCapture = providers.gradleProperty('argAttachmentCapture').getOrElse('')
+
 repositories {
     maven {
         name = "CurseMaven"
@@ -110,6 +119,16 @@ loom {
             }
             if (gripVerify) {
                 property 'arg_weaponry.grip_verify', 'true'
+            }
+            // Dev-run only: -PargWindow="1672x941" reproduces a reference screenshot's resolution.
+            if (!devWindow.isEmpty()) {
+                def parts = devWindow.split('x')
+                if (parts.length == 2) {
+                    programArgs '--width', parts[0], '--height', parts[1]
+                }
+            }
+            if (!attachmentCapture.isEmpty()) {
+                property 'arg_weaponry.attachment_capture', attachmentCapture
             }
         }
         server {

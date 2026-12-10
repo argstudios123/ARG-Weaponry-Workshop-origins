@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.attachment.registry;
 
 import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategories;
 import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategory;
+import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategoryCatalog;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
@@ -31,17 +32,19 @@ import java.util.Set;
 public final class AttachmentRegistry {
 
     private static final AttachmentRegistry EMPTY =
-            new AttachmentRegistry(List.of(), Map.of(), Map.of(), Map.of(), AttachmentCategories.defaults());
+            new AttachmentRegistry(List.of(), Map.of(), Map.of(), Map.of(), AttachmentCategories.empty(),
+                    AttachmentCategoryCatalog.empty());
 
     private final List<AttachmentDefinition> all;
     private final Map<ResourceId, AttachmentDefinition> byId;
     private final Map<ResourceId, ContentPack> packs;
     private final Map<String, List<AttachmentDefinition>> byGroup;
     private final AttachmentCategories categories;
+    private final AttachmentCategoryCatalog categoryCatalog;
 
     private AttachmentRegistry(List<AttachmentDefinition> all, Map<ResourceId, AttachmentDefinition> byId,
                                Map<ResourceId, ContentPack> packs, Map<String, List<AttachmentDefinition>> byGroup,
-                               AttachmentCategories categories) {
+                               AttachmentCategories categories, AttachmentCategoryCatalog categoryCatalog) {
         this.all = List.copyOf(all);
         this.byId = Map.copyOf(byId);
         this.packs = Map.copyOf(packs);
@@ -49,9 +52,10 @@ public final class AttachmentRegistry {
         byGroup.forEach((group, definitions) -> groups.put(group, List.copyOf(definitions)));
         this.byGroup = Map.copyOf(groups);
         this.categories = categories;
+        this.categoryCatalog = categoryCatalog;
     }
 
-    /** @return a registry with no definitions and only the default categories. */
+    /** @return a registry with no definitions and no categories. */
     public static AttachmentRegistry empty() {
         return EMPTY;
     }
@@ -71,6 +75,7 @@ public final class AttachmentRegistry {
         Map<ResourceId, ContentPack> packs = new LinkedHashMap<>();
         Map<String, List<AttachmentDefinition>> byGroup = new LinkedHashMap<>();
         List<AttachmentDefinition> accepted = new ArrayList<>(loaded.size());
+        List<AttachmentLoadResult.LoadedAttachment> acceptedEntries = new ArrayList<>(loaded.size());
         List<AttachmentCategory> categories = new ArrayList<>();
 
         for (AttachmentLoadResult.LoadedAttachment entry : loaded) {
@@ -88,13 +93,15 @@ public final class AttachmentRegistry {
             byId.put(definition.id(), definition);
             packs.put(definition.id(), entry.pack());
             accepted.add(definition);
+            acceptedEntries.add(entry);
             categories.add(definition.category());
             for (String group : definition.groups()) {
                 byGroup.computeIfAbsent(group, key -> new ArrayList<>()).add(definition);
             }
         }
 
-        return new AttachmentRegistry(accepted, byId, packs, byGroup, AttachmentCategories.of(categories));
+        return new AttachmentRegistry(accepted, byId, packs, byGroup, AttachmentCategories.of(categories),
+                AttachmentCategoryCatalog.of(acceptedEntries, report));
     }
 
 
@@ -158,9 +165,17 @@ public final class AttachmentRegistry {
         return List.copyOf(matching);
     }
 
-    /** @return the categories of this generation, defaults first. */
+    /** @return the categories of this generation, in declaration order. */
     public AttachmentCategories categories() {
         return categories;
+    }
+
+    /**
+     * @return what the packs declared about their categories: the name key and the icon of each, as the first definition
+     *         of the category declared them; never {@code null}
+     */
+    public AttachmentCategoryCatalog categoryCatalog() {
+        return categoryCatalog;
     }
 
     /** @return every group any definition declares. */
