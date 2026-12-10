@@ -1,43 +1,58 @@
 package com.arg_studios.arg_weaponry.attachment.client.gui;
 
-import com.arg_studios.arg_weaponry.attachment.client.gui.component.AttachmentSlotEntry;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.definition.feature.AimingFeature;
-import com.arg_studios.arg_weaponry.attachment.definition.feature.GripPoseFeature;
-import com.arg_studios.arg_weaponry.attachment.definition.feature.MuzzleFeature;
-import com.arg_studios.arg_weaponry.attachment.definition.feature.ReticleOverlayFeature;
+import com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltipBuilder;
+import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder.Row;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
- * Turns an attachment's <em>parsed</em> features into the short list of stat changes the information panel shows.
+ * Turns an attachment into the rows the information panel shows.
+ *
+ * <h2>One source of numbers</h2>
+ * <p>The modifier rows are not formatted here: {@link AttachmentTooltipBuilder#modifierRows} produces exactly the rows
+ * the item tooltip draws, so the panel and the tooltip share one opt-in rule ({@code show_*}), one signed percentage and
+ * one pair of colours. This class only adds the zoom row of an optic and respects the panel's row limit.</p>
  *
  * <h2>Nothing is invented</h2>
- * <p>Every line comes from a feature the definition really declares and the loader really parsed: the multipliers of a
- * {@link MuzzleFeature}, the magnification of an {@link AimingFeature}, the presence of a reticle, a scope lens or a
- * support-hand pose. A property the definition does not declare produces no line, and an attachment whose features carry
- * no numbers simply has fewer lines - the panel then says so instead of filling the space with made-up figures.</p>
- *
- * <h2>Why the tone is not simply the sign</h2>
- * <p>A change is good or bad depending on the statistic: a lower recoil or spread is an improvement, while a lower damage
- * or range is a drawback. The tone therefore comes from the statistic, and the sign in {@link Line#value()} only decides
- * which way the triangle points - exactly the way the reference presents "-40% Sound Radius" in green.</p>
+ * <p>A row appears only when the attachment's own tooltip block enables it and its effective multiplier is not exactly
+ * {@code 1.0}. There is no per-category copy any more: a grip, a muzzle, a stock or a category a pack invents tomorrow
+ * reads the same code, and the panel no longer says anything about an attachment that its tooltip does not say.</p>
  */
 public final class AttachmentStatLines {
 
-    /** How many lines the information panel has room for. */
+    /** How many rows the information panel has room for. */
     public static final int MAX_LINES = 6;
 
-    /** The direction a line is coloured in. */
+    /**
+     * The direction a row is coloured in.
+     *
+     * <p>The two colours are the attachment tooltip's, not the interface's palette: a player comparing the row in the
+     * panel with the row in the item tooltip must see the same green and the same red.</p>
+     */
     public enum Tone {
-        /** A beneficial change, drawn green. */
-        POSITIVE,
-        /** A detrimental change, drawn red. */
-        NEGATIVE,
-        /** Information without a direction, drawn in the neutral text colour. */
-        NEUTRAL
+        /** A beneficial change, drawn in the tooltip's green. */
+        POSITIVE(0xFF000000 | AttachmentTooltipBuilder.GOOD_RGB),
+        /** A detrimental change, drawn in the tooltip's red. */
+        NEGATIVE(0xFF000000 | AttachmentTooltipBuilder.BAD_RGB),
+        /** Information without a direction, drawn in the interface's text colour. */
+        NEUTRAL(0);
+
+        private final int argb;
+
+        Tone(int argb) {
+            this.argb = argb;
+        }
+
+        /** @return the opaque colour, or {@code 0} for a neutral row (the interface's text colour applies). */
+        public int argb() {
+            return argb;
+        }
     }
 
     /**
@@ -96,53 +111,43 @@ public final class AttachmentStatLines {
 
     /**
      * @param definition an attachment, may be {@code null}
-     * @return the stat changes its features declare, in a stable order, never {@code null}
+     * @return the rows its tooltip opts into, in a stable order, never {@code null}
      */
     public static List<Line> of(AttachmentDefinition definition) {
+        return of(definition, null);
+    }
+
+    /**
+     * The rows the panel shows: the optic's zoom readout, then every modifier row the attachment's tooltip opts into.
+     *
+     * @param definition   an attachment, may be {@code null}
+     * @param translations resolves a row's label key, returning {@code null} when the language has no entry; {@code null}
+     *                     accepts every label and shows the key as written
+     * @return the rows, in a stable order, never {@code null}
+     */
+    public static List<Line> of(AttachmentDefinition definition, Function<String, String> translations) {
         List<Line> lines = new ArrayList<>(MAX_LINES);
         if (definition == null) {
             return lines;
-        }
-        MuzzleFeature muzzle = definition.feature(MuzzleFeature.class);
-        if (muzzle != null) {
-            if (muzzle.suppressed()) {
-                add(lines, new Line("", "Silenced", Tone.POSITIVE));
-            } else if (muzzle.useSuppressorSound()) {
-                add(lines, new Line("", "Suppressed Sound", Tone.POSITIVE));
-            }
-            add(lines, percent(muzzle.damageMultiplier(), "Damage", true));
-            add(lines, percent(muzzle.recoilMultiplier(), "Recoil", false));
-            add(lines, percent(muzzle.spreadMultiplier(), "Bullet Spread", false));
-            add(lines, percent(muzzle.rangeMultiplier(), "Range", true));
-            if (!muzzle.showMuzzleFlash()) {
-                add(lines, new Line("-100%", "Muzzle Flash", Tone.POSITIVE));
-            }
         }
         AimingFeature aiming = definition.aiming();
         if (aiming != null) {
             add(lines, zoomLine(aiming));
         }
-        if (definition.feature(ReticleOverlayFeature.class) != null) {
-            add(lines, new Line("", "Reticle Overlay", Tone.NEUTRAL));
-        }
-        if (definition.scopeView() != null) {
-            add(lines, new Line("", "Scope Lens", Tone.NEUTRAL));
-        }
-        if (definition.feature(GripPoseFeature.class) != null) {
-            add(lines, new Line("", "Support Hand Grip", Tone.NEUTRAL));
+        // The tooltip omits a row whose label the language does not know; the panel must omit exactly the same rows, so
+        // the predicate is derived from the same resolver instead of being a second rule.
+        Predicate<String> known = translations == null ? key -> true : key -> {
+            String resolved = translations.apply(key);
+            return resolved != null && !resolved.isBlank();
+        };
+        for (Row row : AttachmentTooltipBuilder.modifierRows(definition, known)) {
+            String value = row.value();
+            if (value == null || value.isEmpty()) {
+                continue;
+            }
+            add(lines, new Line(value, label(row.key(), translations), toneOf(row.valueRgb())));
         }
         return lines;
-    }
-
-    /**
-     * @param definition an attachment, may be {@code null}
-     * @return the pretty category name shown under the attachment's name, e.g. {@code Grip}
-     */
-    public static String categoryLabel(AttachmentDefinition definition) {
-        if (definition == null || definition.category() == null) {
-            return "";
-        }
-        return AttachmentSlotEntry.labelOf(definition.category().id());
     }
 
     private static void add(List<Line> lines, Line line) {
@@ -152,21 +157,30 @@ public final class AttachmentStatLines {
     }
 
     /**
-     * @param multiplier     the authored multiplier
-     * @param label          the statistic
-     * @param higherIsBetter whether an increase is an improvement
-     * @return the line, or {@code null} when the multiplier is (practically) unchanged
+     * @param labelKey     a row's translation key
+     * @param translations the resolver supplied by the caller, may be {@code null}
+     * @return the translated label, or the key exactly as written when the language has no entry
      */
-    private static Line percent(double multiplier, String label, boolean higherIsBetter) {
-        double delta = (multiplier - 1.0D) * 100.0D;
-        if (!Double.isFinite(delta) || Math.abs(delta) < 0.5D) {
-            return null;
+    private static String label(String labelKey, Function<String, String> translations) {
+        if (labelKey == null) {
+            return "";
         }
-        long rounded = Math.round(delta);
-        boolean decreases = rounded < 0;
-        String value = (rounded > 0 ? "+" : "") + rounded + "%";
-        boolean improvement = higherIsBetter != decreases;
-        return new Line(value, label, improvement ? Tone.POSITIVE : Tone.NEGATIVE);
+        String resolved = translations == null ? null : translations.apply(labelKey);
+        return resolved == null || resolved.isBlank() ? labelKey : resolved;
+    }
+
+    /**
+     * @param rgb the colour the tooltip builder chose for the value
+     * @return the matching tone
+     */
+    private static Tone toneOf(int rgb) {
+        if (rgb == AttachmentTooltipBuilder.GOOD_RGB) {
+            return Tone.POSITIVE;
+        }
+        if (rgb == AttachmentTooltipBuilder.BAD_RGB) {
+            return Tone.NEGATIVE;
+        }
+        return Tone.NEUTRAL;
     }
 
     /**

@@ -80,14 +80,6 @@ public final class AttachmentGuiRenderer {
     }
 
     /**
-     * @param category a connector or category name
-     * @return the icon to draw for it
-     */
-    public static Identifier icon(String category) {
-        return AttachmentGuiTextures.iconFor(category);
-    }
-
-    /**
      * Draws a nine-sliced surface: corners at their authored proportions, edges and centre stretched.
      *
      * @param graphics the extractor of the frame

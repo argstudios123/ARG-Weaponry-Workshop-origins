@@ -51,7 +51,7 @@ class AttachmentDefinitionParserTest {
         assertEquals("dmr_scope", definition.name());
         assertEquals(new ResourceId("arg_pack", "dmr_scope"), definition.id(), "attachment_Id is accepted");
         assertEquals(AttachmentType.ATTACHMENT, definition.type());
-        assertEquals(AttachmentCategory.SCOPE, definition.category());
+        assertEquals(new AttachmentCategory("scope"), definition.category());
         assertEquals(java.util.List.of("arg_scope_default"), definition.groups());
         assertEquals(2, definition.features().size());
 
@@ -309,7 +309,6 @@ class AttachmentDefinitionParserTest {
 
         assertNotNull(definition);
         assertEquals("thermal", definition.category().id());
-        assertFalse(definition.category().isDefault());
     }
 
     private static AttachmentDefinition parse(String json, ValidationReport report) {

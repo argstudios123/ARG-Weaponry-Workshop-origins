@@ -231,6 +231,35 @@ public final class AttachmentTooltipBuilder {
     }
 
     /**
+     * The modifier rows an attachment tooltip draws, and nothing else.
+     *
+     * <p>This is the one implementation of "which modifier rows does this attachment opt into": the tooltip's stat block
+     * and the attachment screen's details panel both read it, so a row can never appear in one and be missing from the
+     * other. A row exists only when the attachment's tooltip block enables its {@code show_*} key and its effective
+     * multiplier is not exactly {@code 1.0}; its label key, signed percentage and colour are decided here, once.</p>
+     *
+     * @param definition   the attachment, may be {@code null}
+     * @param translations tells whether a label translation exists; a row whose label the language lacks is omitted, as
+     *                     the tooltip omits it. May be {@code null} to accept every label.
+     * @return the rows, in the block's authored order, never {@code null}
+     */
+    public static List<Row> modifierRows(AttachmentDefinition definition, Predicate<String> translations) {
+        AttachmentTooltip config = definition == null ? null : AttachmentTooltip.parse(definition.source());
+        if (config == null || config.isEmpty()) {
+            return List.of();
+        }
+        Predicate<String> known = translations == null ? key -> true : translations;
+        WeaponModifiers modifiers = modifiers(definition);
+        List<Row> rows = new ArrayList<>();
+        for (AttachmentTooltip.Entry entry : config.entries()) {
+            if (entry.type() == AttachmentTooltip.Type.MODIFIER) {
+                addModifier(rows, known, entry, modifiers);
+            }
+        }
+        return List.copyOf(rows);
+    }
+
+    /**
      * @param definition an attachment definition
      * @return the {@code weapon_modifiers} of the definition, folded
      */

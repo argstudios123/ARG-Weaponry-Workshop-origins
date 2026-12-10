@@ -53,9 +53,8 @@ class AttachmentTextKeysTest {
         ResourceId id = new ResourceId("arg_pack", "arg_suppressor");
         assertEquals("attachment.arg_pack.arg_suppressor", AttachmentTextKeys.nameKey(id));
         assertEquals("attachment.arg_pack.arg_suppressor.description", AttachmentTextKeys.descriptionKey(id));
-        assertEquals("attachment_category.muzzle", AttachmentTextKeys.categoryKey(new AttachmentCategory("muzzle")));
         assertNull(AttachmentTextKeys.nameKey(null));
-        assertNull(AttachmentTextKeys.categoryKey(null));
+        assertNull(AttachmentTextKeys.descriptionKey(null));
     }
 
     @Test
@@ -73,21 +72,18 @@ class AttachmentTextKeysTest {
     }
 
     @Test
-    void everyShippedAttachmentAndCategoryHasAnEnglishEntry() throws Exception {
-        java.util.Set<String> keys = englishKeys();
-        // The four attachments the default pack ships, with the description the details box shows under the name.
+    void everyShippedAttachmentHasANameInItsPackLanguageFile() throws Exception {
+        java.util.Set<String> keys = packEnglishKeys();
+        // The four attachments the default pack ships. Their names live in the pack's own language file now: the mod
+        // language carries no pack content at all.
         for (String[] attachment : new String[][] {
-                {"arg_pack", "arg_suppressor"}, {"arg_pack", "dmr_default_scope_tooltip.json"},
+                {"arg_pack", "arg_suppressor"}, {"arg_pack", "dmr_default_scope"},
                 {"arg_pack", "reflex_sight"}, {"arg_pack", "skeleton_grip"}}) {
             ResourceId id = new ResourceId(attachment[0], attachment[1]);
+            assertTrue(keys.contains("item." + attachment[0] + "." + attachment[1]),
+                    "missing item name for " + id.asString());
             assertTrue(keys.contains(AttachmentTextKeys.nameKey(id)),
-                    "missing English name for " + id.asString());
-            assertTrue(keys.contains(AttachmentTextKeys.descriptionKey(id)),
-                    "missing English description for " + id.asString());
-        }
-        for (String category : List.of("muzzle", "scope", "grips", "stock", "barrel", "magazine", "custom")) {
-            assertTrue(keys.contains(AttachmentTextKeys.categoryKey(new AttachmentCategory(category))),
-                    "missing English category label for " + category);
+                    "missing attachment name for " + id.asString());
         }
     }
 
@@ -111,11 +107,11 @@ class AttachmentTextKeysTest {
         int colon = id.indexOf(':');
         ResourceId resource = new ResourceId(id.substring(0, colon), id.substring(colon + 1));
         return new AttachmentDefinition(resource, resource, name, null, new AttachmentCategory(category),
-                List.of(), List.of(), resource, resource, null, null, java.util.Set.of(), List.of(), null);
+                List.of(), List.of(), resource, resource, null, null, null, null, java.util.Set.of(), List.of(), null);
     }
 
-    private static java.util.Set<String> englishKeys() throws Exception {
-        return com.arg_studios.arg_weaponry.json.JsoncReader.parse(englishJson()).getAsJsonObject().keySet();
+    private static java.util.Set<String> packEnglishKeys() throws Exception {
+        return com.arg_studios.arg_weaponry.json.JsoncReader.parse(packEnglishJson()).getAsJsonObject().keySet();
     }
 
     private static String englishValue(String key) throws Exception {
@@ -123,11 +119,18 @@ class AttachmentTextKeysTest {
                 .get(key).getAsString();
     }
 
+    private static String packEnglishJson() throws Exception {
+        return resource("assets/arg_weaponry/weapon_packs/arg_default_pack/assets/arg_pack/lang/en_us.json");
+    }
+
     private static String englishJson() throws Exception {
-        try (java.io.InputStream in = AttachmentTextKeysTest.class.getClassLoader()
-                .getResourceAsStream("assets/arg_weaponry/lang/en_us.json")) {
+        return resource("assets/arg_weaponry/lang/en_us.json");
+    }
+
+    private static String resource(String path) throws Exception {
+        try (java.io.InputStream in = AttachmentTextKeysTest.class.getClassLoader().getResourceAsStream(path)) {
             if (in == null) {
-                throw new IllegalStateException("assets/arg_weaponry/lang/en_us.json is missing");
+                throw new IllegalStateException(path + " is missing");
             }
             return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }

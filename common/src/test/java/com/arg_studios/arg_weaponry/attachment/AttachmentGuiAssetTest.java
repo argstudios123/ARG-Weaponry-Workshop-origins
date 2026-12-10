@@ -2,7 +2,6 @@ package com.arg_studios.arg_weaponry.attachment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -133,21 +132,12 @@ class AttachmentGuiAssetTest {
     }
 
     @Test
-    void anUnknownCategoryFallsBackToTheEmptyIcon() {
-        assertEquals(AttachmentGuiAssets.ICON_FALLBACK, AttachmentGuiAssets.iconKeyFor(null));
-        assertEquals(AttachmentGuiAssets.ICON_FALLBACK, AttachmentGuiAssets.iconKeyFor(""));
-        assertEquals(AttachmentGuiAssets.ICON_FALLBACK, AttachmentGuiAssets.iconKeyFor("thermal_scope_thing"));
-        assertEquals("scope", AttachmentGuiAssets.iconKeyFor("Scope"));
-        assertEquals("scope", AttachmentGuiAssets.iconKeyFor("optics"));
-        assertEquals("grip", AttachmentGuiAssets.iconKeyFor(" underbarrel "));
-        assertEquals("grip", AttachmentGuiAssets.iconKeyFor("grips"));
-        assertEquals("muzzle", AttachmentGuiAssets.iconKeyFor("suppressor"));
-        assertEquals("barrel", AttachmentGuiAssets.iconKeyFor("barrels"));
-        assertEquals("stock", AttachmentGuiAssets.iconKeyFor("stocks"));
-        assertEquals("magazine", AttachmentGuiAssets.iconKeyFor("magazine"));
-        assertEquals("accessory", AttachmentGuiAssets.iconKeyFor("rail"));
-        assertNotEquals(AttachmentGuiAssets.ICON_FALLBACK, AttachmentGuiAssets.iconKeyFor("stock"));
+    void theGenericIconFilesAreAddressedByTheirFilePath() {
+        // There is no category-to-icon table any more: only the shared UI glyphs are addressed by name.
+        assertEquals(AttachmentGuiAssets.ICONS + "lock", AttachmentGuiAssets.iconPath("lock"));
+        assertEquals(AttachmentGuiAssets.ICONS + "chevron", AttachmentGuiAssets.iconPath("chevron"));
         assertTrue(AttachmentGuiAssets.iconPath(null).endsWith("icons/empty"));
+        assertTrue(AttachmentGuiAssets.iconPath("   ").endsWith("icons/empty"));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.attachment.client.gui;
 
+import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategoryCatalog;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import net.minecraft.locale.Language;
 
@@ -46,21 +47,24 @@ public final class AttachmentDisplayNames {
     }
 
     /**
+     * The label of an attachment's category, from what its pack declared about that category.
+     *
+     * <p>There is no built-in category name and no {@code attachment_category.*} key: the pack's
+     * {@code attachment_category_name} is translated when the language has it, shown exactly as written when it does not,
+     * and the raw {@code attachment_category} identifier is used when no definition of the category declared a name at
+     * all. The rule lives in {@link AttachmentCategoryCatalog#label(String, java.util.function.Function)}, so this panel,
+     * the slot list and the option cards can never disagree.</p>
+     *
      * @param definition an attachment, may be {@code null}
-     * @return its translated category label, or a readable fallback, or an empty string when it has no category
+     * @param catalog    what the loaded packs declared about their categories, may be {@code null}
+     * @return the category label, or an empty string when the attachment has no category
      */
-    public static String category(AttachmentDefinition definition) {
+    public static String category(AttachmentDefinition definition, AttachmentCategoryCatalog catalog) {
         if (definition == null || definition.category() == null) {
             return "";
         }
-        String key = AttachmentTextKeys.categoryKey(definition.category());
-        if (key != null) {
-            String translated = translated(key);
-            if (translated != null) {
-                return translated;
-            }
-        }
-        return AttachmentTextKeys.pretty(definition.category().id());
+        String id = definition.category().id();
+        return catalog == null ? id : catalog.label(id, AttachmentDisplayNames::translated);
     }
 
     /**

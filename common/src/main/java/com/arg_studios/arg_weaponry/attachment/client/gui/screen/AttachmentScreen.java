@@ -26,6 +26,7 @@ import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentStatLines;
 import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentToast;
 import com.arg_studios.arg_weaponry.attachment.client.gui.component.AttachmentListEntry;
 import com.arg_studios.arg_weaponry.attachment.client.gui.component.AttachmentSlotEntry;
+import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategoryCatalog;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentDetailsLayout;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentFooterBar;
 import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentPanelLayout;
@@ -969,12 +970,17 @@ public final class AttachmentScreen extends Screen {
         int textRight = row.right() - Math.round(rowHeight * 0.16F) - (chevron > 0 ? chevron + px(4) : 0);
         int textWidth = Math.max(0, textRight - textX);
 
-        AttachmentGuiRenderer.icon(graphics, AttachmentGuiRenderer.icon(categoryOf(entry)), iconX,
-                row.y() + (rowHeight - iconSize) / 2, iconSize);
+        AttachmentCategoryCatalog catalog = AttachmentRepository.registry().categoryCatalog();
+        String categoryId = categoryOf(entry);
+        Identifier icon = AttachmentIconCache.categoryIcon(catalog, categoryId);
+        if (icon != null) {
+            AttachmentGuiRenderer.icon(graphics, icon, iconX, row.y() + (rowHeight - iconSize) / 2, iconSize);
+        }
 
-        // Two lines, always both present: the slot's name and its state. The state is the attachment's translated name or
-        // the fixed "No attachment" - never an internal id, and never a name invented for an attachment that is missing.
-        String name = entry.label();
+        // Two lines, always both present: the slot's name and its state. The name is the category label the pack
+        // declared (raw id when it declared none), or the connector's own name when no category describes it. The state
+        // is the attachment's translated name or the fixed "No attachment" - never an internal id.
+        String name = slotLabel(entry, catalog);
         String state = slotState(entry);
         int stateColour = entry.isOccupied() ? AttachmentScreenTheme.TEXT_SECONDARY
                 : AttachmentScreenTheme.TEXT_MUTED;
@@ -1009,14 +1015,34 @@ public final class AttachmentScreen extends Screen {
 
     /**
      * @param entry a slot
-     * @return the icon to draw for it: the installed attachment's category when it holds one, otherwise the connector's own
-     *         category, which is what makes an empty and an occupied card of the same slot share an icon
+     * @return the category a slot shows: the installed attachment's category when it holds one, otherwise the connector's
+     *         own name, which is what makes an empty and an occupied card of the same slot share a category
      */
     private String categoryOf(AttachmentSlotEntry entry) {
         if (entry.isOccupied() && entry.installed().category() != null) {
             return entry.installed().category().id();
         }
         return entry.slot();
+    }
+
+    /**
+     * The name of a slot row.
+     *
+     * <p>When the packs describe the slot's category, its declared name is used - translated, or exactly as written when
+     * the language has no entry, or the raw category id when no definition declared one. A connector no category
+     * describes (an accessory rail a pack never named, for example) keeps its own humanised label rather than showing an
+     * identifier the pack never wrote.</p>
+     *
+     * @param entry   a slot
+     * @param catalog what the packs declared about their categories, may be {@code null}
+     * @return the label shown in the sidebar
+     */
+    private String slotLabel(AttachmentSlotEntry entry, AttachmentCategoryCatalog catalog) {
+        String category = categoryOf(entry);
+        if (catalog != null && catalog.find(category) != null) {
+            return catalog.label(category, key -> translated(key, null));
+        }
+        return entry.label();
     }
 
     /**
@@ -1086,10 +1112,14 @@ public final class AttachmentScreen extends Screen {
         int lineHeight = AttachmentScreenTheme.scaledLineHeight(uiFont, scale);
         int textY = nav.y() + (nav.height() - lineHeight) / 2;
         int iconSize = clamp(nav.height() - 8, 8, 20);
-        String category = slot == null ? "WEAPON" : AttachmentSlotEntry.labelOf(slot.slot()).toUpperCase(Locale.ROOT);
-        AttachmentGuiRenderer.icon(graphics, AttachmentGuiRenderer.icon(slot == null ? null : slot.slot()),
-                nav.x() + layout.rowInset(), nav.y() + (nav.height() - iconSize) / 2, iconSize);
-        int cursor = nav.x() + layout.rowInset() + iconSize + 6;
+        AttachmentCategoryCatalog catalog = AttachmentRepository.registry().categoryCatalog();
+        String category = slot == null ? "WEAPON" : slotLabel(slot, catalog).toUpperCase(Locale.ROOT);
+        Identifier icon = slot == null ? null : AttachmentIconCache.categoryIcon(catalog, categoryOf(slot));
+        int iconX = nav.x() + layout.rowInset();
+        if (icon != null) {
+            AttachmentGuiRenderer.icon(graphics, icon, iconX, nav.y() + (nav.height() - iconSize) / 2, iconSize);
+        }
+        int cursor = iconX + (icon != null ? iconSize + 6 : 0);
         int backWidth = backButtonWidth();
         int rightLimit = nav.right() - (backWidth > 0 ? backWidth + 8 : 0);
         AttachmentScreenTheme.scaledText(graphics, uiFont,
@@ -1161,6 +1191,7 @@ public final class AttachmentScreen extends Screen {
         }
         int inset = layout.rowInset();
         AttachmentSlotEntry slot = selectedSlotEntry();
+        AttachmentCategoryCatalog catalog = AttachmentRepository.registry().categoryCatalog();
         List<AttachmentListEntry> candidates = model.candidatesFor(selectedSlot);
         int nested = slot == null ? 0 : nestedSlotCount(slot);
         String heading;
@@ -1175,12 +1206,12 @@ public final class AttachmentScreen extends Screen {
         } else if (slot != null && slot.depth() == 0) {
             // A weapon-level connector: the column lists the attachments that fit it, and the count reads as
             // "installed / offered" like the reference's "1 / 1".
-            heading = slot.label().toUpperCase(Locale.ROOT) + " ATTACHMENTS";
+            heading = slotLabel(slot, catalog).toUpperCase(Locale.ROOT) + " ATTACHMENTS";
             suffix = "";
             count = (slot.isOccupied() ? 1 : 0) + " / " + candidates.size();
         } else {
             heading = "ATTACHMENT SLOTS";
-            suffix = slot == null ? "" : " (" + slot.label().toUpperCase(Locale.ROOT) + ")";
+            suffix = slot == null ? "" : " (" + slotLabel(slot, catalog).toUpperCase(Locale.ROOT) + ")";
             count = candidates.size() + (candidates.size() == 1 ? " SLOT" : " SLOTS");
         }
         String shownCount = bodyFit(count, Math.max(px(12), rows.width() / 3));
@@ -1255,9 +1286,12 @@ public final class AttachmentScreen extends Screen {
                 row.x(), row.y() + 1, row.width(), Math.max(0, rowHeight - 2));
         int iconSize = clamp((int) Math.round(rowHeight * 0.46D), 8, 32);
         int contentX = row.x() + Math.round(rowHeight * 0.2F);
-        Identifier icon = AttachmentIconCache.icon(entry.definition());
-        AttachmentGuiRenderer.icon(graphics, icon, contentX, row.y() + (rowHeight - iconSize) / 2, iconSize,
-                locked ? 0.38F : 1.0F);
+        AttachmentCategoryCatalog catalog = AttachmentRepository.registry().categoryCatalog();
+        Identifier icon = AttachmentIconCache.icon(entry.definition(), catalog);
+        if (icon != null) {
+            AttachmentGuiRenderer.icon(graphics, icon, contentX, row.y() + (rowHeight - iconSize) / 2, iconSize,
+                    locked ? 0.38F : 1.0F);
+        }
 
         float nameScale = text(NAME_TEXT_SCALE);
         int nameX = contentX + iconSize + Math.round(rowHeight * 0.18F);
@@ -1291,7 +1325,7 @@ public final class AttachmentScreen extends Screen {
             subtitle = translated("gui.arg_weaponry.attachments.not_in_inventory", "Not in inventory");
             subtitleColour = AttachmentScreenTheme.TEXT_MUTED;
         } else {
-            subtitle = AttachmentDisplayNames.category(entry.definition());
+            subtitle = AttachmentDisplayNames.category(entry.definition(), catalog);
             String zoom = entry.zoomLabel();
             if (!zoom.isEmpty()) {
                 subtitle = subtitle.isEmpty() ? "Magnifier (" + zoom + ")" : subtitle + "  -  " + zoom;
@@ -1407,7 +1441,8 @@ public final class AttachmentScreen extends Screen {
             fill(graphics, textX, y, textRight, y + Math.max(1, px(1)), 0x33C08CF8);
             y += px(5);
         }
-        List<AttachmentStatLines.Line> stats = AttachmentStatLines.of(candidate.definition());
+        List<AttachmentStatLines.Line> stats = AttachmentStatLines.of(candidate.definition(),
+                key -> translated(key, null));
         int statLineHeight = bodyLineHeight() + px(6);
         int statRows = Math.max(0, (bottom - y) / statLineHeight);
         if (stats.isEmpty()) {
@@ -1467,11 +1502,8 @@ public final class AttachmentScreen extends Screen {
      */
     private void drawStatRow(GuiGraphicsExtractor graphics, AttachmentStatLines.Line line, int x, int y, int width,
                              int valueColumn, int rowHeight) {
-        int colour = switch (line.tone()) {
-            case POSITIVE -> AttachmentScreenTheme.POSITIVE;
-            case NEGATIVE -> AttachmentScreenTheme.NEGATIVE;
-            case NEUTRAL -> AttachmentScreenTheme.TEXT;
-        };
+        int toneColour = line.tone().argb();
+        int colour = toneColour == 0 ? AttachmentScreenTheme.TEXT : toneColour;
         int textY = y + Math.max(0, (rowHeight - bodyLineHeight() - px(3)) / 2);
         int labelWidth = Math.max(0, width - valueColumn - px(8));
         body(graphics, bodyFit(line.label(), labelWidth), x, textY, AttachmentScreenTheme.TEXT_SECONDARY);
@@ -1528,7 +1560,11 @@ public final class AttachmentScreen extends Screen {
         }
         AttachmentDetailsLayout box = detailsLayout(details);
         AttachmentGuiRenderer.previewFrame(graphics, frame.x(), frame.y(), frame.width());
-        Identifier icon = AttachmentIconCache.previewIcon(candidate.definition());
+        Identifier icon = AttachmentIconCache.previewIcon(candidate.definition(),
+                AttachmentRepository.registry().categoryCatalog());
+        if (icon == null) {
+            return;
+        }
         int source = AttachmentIconCache.size(icon);
         Rect iconRect = AttachmentPreviewFit.iconInside(frame, box.iconPad(), source, source);
         if (iconRect.width() > 0) {

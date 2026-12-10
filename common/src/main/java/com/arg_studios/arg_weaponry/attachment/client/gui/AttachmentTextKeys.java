@@ -1,10 +1,7 @@
 package com.arg_studios.arg_weaponry.attachment.client.gui;
 
-import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategory;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
-
-import java.util.Locale;
 
 /**
  * The translation keys of the attachment interface, and the readable fallback used when one is missing.
@@ -18,8 +15,11 @@ import java.util.Locale;
  * <pre>
  * attachment.&lt;namespace&gt;.&lt;path&gt;                        the attachment's name
  * attachment.&lt;namespace&gt;.&lt;path&gt;.description            its one-line description
- * attachment_category.&lt;category id&gt;                       the category (muzzle, scope, grip, ...)
  * </pre>
+ *
+ * <p>A category has no key of its own here: the pack declares it, with {@code attachment_category_name}
+ * (see {@link com.arg_studios.arg_weaponry.attachment.category.AttachmentCategoryCatalog}). That catalog owns the single
+ * rule that turns the declaration into a label, and it is what both the details panel and the slot list use.</p>
  *
  * <p>The keys live under the attachment's own namespace, so a content pack that ships {@code arg_pack} attachments owns
  * {@code attachment.arg_pack.*} and cannot collide with another pack. They are ordinary language entries - a resource
@@ -45,17 +45,6 @@ public final class AttachmentTextKeys {
      */
     public static String descriptionKey(ResourceId id) {
         return id == null ? null : nameKey(id) + ".description";
-    }
-
-    /**
-     * @param category an attachment category, may be {@code null}
-     * @return the key of its label, or {@code null} when there is no category
-     */
-    public static String categoryKey(AttachmentCategory category) {
-        if (category == null || category.id() == null || category.id().isBlank()) {
-            return null;
-        }
-        return "attachment_category." + category.id().trim().toLowerCase(Locale.ROOT);
     }
 
     /**

@@ -137,12 +137,4 @@ public final class AttachmentGuiTextures {
     public static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(Constants.MOD_ID, AttachmentGuiAssets.resourcePath(path));
     }
-
-    /**
-     * @param category an attachment category or connector slot name, may be {@code null}
-     * @return the identifier of the icon for it, or {@link #FALLBACK_ICON}
-     */
-    public static Identifier iconFor(String category) {
-        return id(AttachmentGuiAssets.iconPath(AttachmentGuiAssets.iconKeyFor(category)));
-    }
 }

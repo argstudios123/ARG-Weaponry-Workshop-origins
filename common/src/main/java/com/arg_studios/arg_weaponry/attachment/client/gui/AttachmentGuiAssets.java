@@ -2,7 +2,6 @@ package com.arg_studios.arg_weaponry.attachment.client.gui;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * The attachment screen's texture paths, icon mapping and nine-slice geometry - with no Minecraft type in sight.
@@ -166,29 +165,7 @@ public final class AttachmentGuiAssets {
     }
 
     /**
-     * @param category an attachment category or connector slot name, may be {@code null}
-     * @return the icon file name, never {@code null}; {@link #ICON_FALLBACK} when nothing specific matches
-     */
-    public static String iconKeyFor(String category) {
-        String key = category == null ? "" : category.trim().toLowerCase(Locale.ROOT);
-        return switch (key) {
-            case "scope", "scopes", "sight", "sights", "optic", "optics" -> "scope";
-            case "grip", "grips", "underbarrel", "foregrip" -> "grip";
-            case "muzzle", "muzzles", "suppressor", "silencer", "compensator", "brake" -> "muzzle";
-            case "barrel", "barrels" -> "barrel";
-            case "stock", "stocks" -> "stock";
-            case "magazine", "magazines", "mag", "ammo" -> "magazine";
-            case "accessory", "accessories", "rail", "laser", "light", "tactical" -> "accessory";
-            case "preset", "presets" -> "preset";
-            case "settings", "scale", "options" -> "settings";
-            case "chevron", "arrow", "next" -> "chevron";
-            case "lock", "locked" -> "lock";
-            default -> ICON_FALLBACK;
-        };
-    }
-
-    /**
-     * @param iconKey an icon file name from {@link #iconKeyFor(String)}
+     * @param iconKey an icon file name, such as {@code lock} or {@code chevron}
      * @return its path relative to {@code textures/}
      */
     public static String iconPath(String iconKey) {

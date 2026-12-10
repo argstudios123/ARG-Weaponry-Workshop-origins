@@ -3,10 +3,13 @@ package com.arg_studios.arg_weaponry.attachment;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentGuiAssets;
+import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategoryCatalog;
 import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentListIcons;
+import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
+import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinitionParser;
 import com.arg_studios.arg_weaponry.attachment.client.gui.preview.AttachmentPreviewLayout;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentDefinitionLoader;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentLoadResult;
@@ -91,26 +94,35 @@ class AttachmentPreviewTest {
     }
 
     @Test
-    void theRowIconUsesTheAuthoredSlotTextureWhenItExists(@TempDir Path root) throws Exception {
-        AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
-        var definition = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElseThrow();
+    void theRowIconUsesTheAuthoredSlotTextureWhenItExists() {
+        AttachmentDefinition definition = definition("scope", """
+                "attachment_icon": "arg_pack:gui/attachments/slots/reflex_sight",
+                "attachment_category_name": "arg_pack.category.scope.name",
+                "attachment_category_icon": "arg_pack:textures/gui/attachments/category_icons/scope_category.png"
+                """);
+        AttachmentCategoryCatalog catalog = catalog(definition);
 
-        assertNotNull(definition.icon(), "the display document's 'slot' becomes the attachment's icon");
-        assertEquals("gui/attachments/slots/sassy_dmr_scope", definition.icon().path());
-        assertEquals(definition.icon().path(), AttachmentListIcons.iconPathFor(definition, true),
+        assertEquals("arg_pack:gui/attachments/slots/reflex_sight", definition.icon().asString());
+        assertEquals(definition.icon(), AttachmentListIcons.iconFor(definition, catalog, true),
                 "a shipped slot texture is drawn as it is");
-        assertEquals(AttachmentGuiAssets.iconPath("scope"), AttachmentListIcons.iconPathFor(definition, false),
-                "a missing slot texture falls back to the category icon, never to the checkerboard");
+        assertEquals(definition.categoryIcon(), AttachmentListIcons.iconFor(definition, catalog, false),
+                "a missing slot texture falls back to the icon the pack declared for the category");
     }
 
     @Test
     void anAttachmentWithoutAnIconFallsBackToItsCategory() {
-        var definition = AttachmentRegistryTest.definition("plain", "scope", List.of());
+        AttachmentDefinition definition = definition("scope", """
+                "attachment_category_name": "arg_pack.category.scope.name",
+                "attachment_category_icon": "arg_pack:textures/gui/attachments/category_icons/scope_category.png"
+                """);
+        AttachmentCategoryCatalog catalog = catalog(definition);
 
         assertFalse(AttachmentListIcons.hasAuthoredIcon(definition));
-        assertEquals(AttachmentGuiAssets.iconPath("scope"), AttachmentListIcons.iconPathFor(definition, true),
+        assertEquals(definition.categoryIcon(), AttachmentListIcons.iconFor(definition, catalog, true),
                 "no authored icon means the category icon, even if a file happens to exist");
-        assertEquals(AttachmentGuiAssets.iconPath(null), AttachmentListIcons.iconPathFor(null, false));
+        assertNull(AttachmentListIcons.iconFor(null, catalog, false));
+        assertNull(AttachmentListIcons.iconFor(definition, AttachmentCategoryCatalog.empty(), false),
+                "a category that declares no icon yields no icon rather than a built-in one");
     }
 
     @Test
@@ -123,6 +135,23 @@ class AttachmentPreviewTest {
         assertEquals("attachments/scopes/sassy_dmr_scope", scope.model().path());
         assertEquals("attachments/scopes/sassy_dmr_scope", scope.texture().path());
         assertNotNull(registry.packOf(scope.id()), "and the pack they are resolved from is the one that declared it");
+    }
+
+    private static AttachmentCategoryCatalog catalog(AttachmentDefinition definition) {
+        return AttachmentCategoryCatalog.of(List.of(new AttachmentLoadResult.LoadedAttachment(
+                AttachmentRegistryTest.pack(), definition)), new ValidationReport());
+    }
+
+    private static AttachmentDefinition definition(String category, String extra) {
+        String json = "{\"attachment_name\": \"test\", \"attachment_id\": \"arg_pack:test\", \"attachment_category\": \""
+                + category + "\", " + extra + "}";
+        try {
+            return new AttachmentDefinitionParser("arg_pack", "attachments/test/test.json",
+                    new ResourceId("arg_pack", "attachments/test/test"), new ValidationReport())
+                    .parse(JsoncReader.parse(json).getAsJsonObject());
+        } catch (JsoncReader.JsoncException e) {
+            throw new AssertionError("the test document is not valid JSON: " + e.getMessage(), e);
+        }
     }
 
     private static AttachmentRegistry registry(ContentPack pack) {

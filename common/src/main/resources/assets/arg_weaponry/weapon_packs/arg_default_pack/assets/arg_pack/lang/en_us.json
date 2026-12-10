@@ -43,6 +43,13 @@
   "arg_pack:reflex_sight.tooltip.title": "Reflex Sight",
   "arg_pack:reflex_sight.tooltip.type": "Scope",
   "arg_pack:reflex_sight.type_tag": "Scope",
-  "arg_pack:dmr_default_scope.tooltip.title": "DMR Marksman Scope"
+  "arg_pack:dmr_default_scope.tooltip.title": "DMR Marksman Scope",
 
+  "attachment_category.muzzle": "Muzzle",
+  "attachment_category.scope": "Scope",
+  "attachment_category.grips": "Grip",
+  "attachment_category.stock": "Stock",
+  "attachment_category.barrel": "Barrel",
+  "attachment_category.magazine": "Magazine",
+  "attachment_category.custom": "Custom"
 }

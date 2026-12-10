@@ -1,14 +1,19 @@
 package com.arg_studios.arg_weaponry.attachment.client.gui;
 
+import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategoryCatalog;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
+import com.arg_studios.arg_weaponry.weapon.ResourceId;
 
 /**
- * Chooses the icon a list row draws.
+ * Chooses which texture a row or a slot wants to draw, before the client asks whether that PNG exists.
  *
- * <p>Three sources, in order: the attachment's own authored icon (the display document's {@code slot} texture, or an explicit
- * {@code attachment_icon}), then the icon of its category, then the generic empty-slot icon. The decision is pure - the caller
- * supplies whether the authored texture could actually be found - so "a missing icon never draws a checkerboard" is a tested
- * property rather than a hope.</p>
+ * <p>Two sources, in order: the attachment's own authored icon (the display document's {@code slot} texture, or an
+ * explicit {@code attachment_icon}), then the icon its pack declared for the category
+ * ({@code attachment_category_icon}). There is no third, built-in source: this build ships no category-to-icon table, so a
+ * category whose pack declares no icon simply draws no icon.</p>
+ *
+ * <p>The decision is pure - the caller supplies whether the authored texture could actually be found - so "a missing
+ * icon never draws a checkerboard" is a tested property rather than a hope.</p>
  */
 public final class AttachmentListIcons {
 
@@ -17,18 +22,22 @@ public final class AttachmentListIcons {
 
     /**
      * @param definition   the attachment, may be {@code null}
+     * @param catalog      what the packs declared about their categories, may be {@code null}
      * @param authoredIcon whether the definition's own icon texture exists client-side; ignored when it has none
-     * @return the icon texture path, relative to {@code textures/} and without an extension
+     * @return the texture id to try, or {@code null} when neither source declares one
      */
-    public static String iconPathFor(AttachmentDefinition definition, boolean authoredIcon) {
+    public static ResourceId iconFor(AttachmentDefinition definition, AttachmentCategoryCatalog catalog,
+                                     boolean authoredIcon) {
         if (definition == null) {
-            return AttachmentGuiAssets.iconPath(null);
+            return null;
         }
         if (definition.icon() != null && authoredIcon) {
-            return definition.icon().path();
+            return definition.icon();
         }
-        return AttachmentGuiAssets.iconPath(AttachmentGuiAssets.iconKeyFor(
-                definition.category() == null ? null : definition.category().id()));
+        if (definition.category() == null || catalog == null) {
+            return null;
+        }
+        return catalog.icon(definition.category().id());
     }
 
     /**
