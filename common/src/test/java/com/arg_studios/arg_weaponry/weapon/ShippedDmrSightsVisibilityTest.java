@@ -69,7 +69,7 @@ class ShippedDmrSightsVisibilityTest {
     private static final String SIGHT_GROUP = "arg_sights_default";
 
     /** The id the shipped optic is registered under. */
-    private static final String SCOPE_ID = "arg_pack:dmr_default_scope";
+    private static final String SCOPE_ID = "arg_pack:dmr_default_scope_tooltip.json";
 
     @Test
     void theSightsAreHiddenOnlyWhileAnAttachmentDeclaringTheScopeGroupIsFitted() throws Exception {
@@ -143,7 +143,7 @@ class ShippedDmrSightsVisibilityTest {
         ModelPartVisibilityResolver resolver = ModelPartVisibilityResolver.compile(feature, model, part -> {
         });
 
-        AttachmentInstall scope = new AttachmentInstall(new ResourceId("arg_pack", "dmr_default_scope"),
+        AttachmentInstall scope = new AttachmentInstall(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"),
                 List.of("scope"));
         Set<String> subtree = subtreeOf(model, "sights");
         assertEquals(Set.of("sights", "frontsight", "flip_", "glowing_part", "bone",
@@ -182,7 +182,7 @@ class ShippedDmrSightsVisibilityTest {
         ModelPartVisibilityResolver resolver = ModelPartVisibilityResolver.compile(feature, model, part -> {
         });
 
-        AttachmentInstall scope = new AttachmentInstall(new ResourceId("arg_pack", "dmr_default_scope"),
+        AttachmentInstall scope = new AttachmentInstall(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"),
                 List.of("scope"));
         AttachmentInstall sight = new AttachmentInstall(new ResourceId("arg_pack", "reflex_sight"),
                 List.of("scope"));

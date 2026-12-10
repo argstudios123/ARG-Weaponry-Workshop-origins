@@ -56,7 +56,7 @@ class DisplayDocumentExportTest {
 
     @Test
     void attachmentExportKeepsTopLevelFieldsAndFirstPerson() throws IOException {
-        JsonObject original = read(PACK.resolve("attachments/scopes/dmr_default_scope.json"));
+        JsonObject original = read(PACK.resolve("attachments/scopes/dmr_default_scope_tooltip.json.json"));
         DisplayEditorValues values = new DisplayEditorValues();
         values.loadJson(original.toString());
         JsonObject views = values.document(DisplayEditorKind.ATTACHMENT).getAsJsonObject("display_views");

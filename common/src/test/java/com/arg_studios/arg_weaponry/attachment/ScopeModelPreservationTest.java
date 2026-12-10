@@ -47,7 +47,7 @@ import java.util.Set;
  */
 class ScopeModelPreservationTest {
 
-    private static final ResourceId DMR_SCOPE = new ResourceId("arg_pack", "dmr_default_scope");
+    private static final ResourceId DMR_SCOPE = new ResourceId("arg_pack", "dmr_default_scope_tooltip.json");
     private static final ResourceId REFLEX = new ResourceId("arg_pack", "reflex_sight");
 
     @Test

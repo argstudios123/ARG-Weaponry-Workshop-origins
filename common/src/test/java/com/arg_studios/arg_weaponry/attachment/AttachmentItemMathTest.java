@@ -24,7 +24,7 @@ import java.util.Map;
 class AttachmentItemMathTest {
 
     private static final String SUPPRESSOR = "arg_pack:arg_suppressor";
-    private static final String SCOPE = "arg_pack:dmr_default_scope";
+    private static final String SCOPE = "arg_pack:dmr_default_scope_tooltip.json";
     private static final String REFLEX = "arg_pack:reflex_sight";
 
     @Test

@@ -4,19 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * The answer of one {@code model_part_visibility} resolution: the bones whose geometry must be skipped in one draw.
- *
- * <p>The renderer asks the {@link ModelPartVisibilityResolver} for this once per draw - not once per bone - and then asks
- * {@link #contains(String)} for every bone it walks. It is therefore the cheapest question in the whole feature: a set
- * lookup, with no rule, string or JSON work behind it.</p>
- *
- * <p>A hidden bone means its cubes, its meshes, its overlay quad, a nested attachment mounted on it and every child bone:
- * the resolver has already expanded the closure along the model's hierarchy, so a descendant appears in this set in its
- * own right and no second walk is needed here.</p>
- *
- * @param bones the hidden bone names, never {@code null}
- */
+
 public record HiddenBones(Set<String> bones) {
 
     /** The answer of an item that hides nothing. */

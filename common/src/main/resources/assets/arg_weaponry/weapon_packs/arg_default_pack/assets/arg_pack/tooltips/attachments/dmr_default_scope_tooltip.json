@@ -1,0 +1,31 @@
+{
+  "name": "dmr_default_scope_tooltip",
+  "tooltip" : [
+    {
+      "title": "arg_pack:dmr_default_scope.tooltip.title",   // optional, otherwise the item name
+      "title_color": "#FFFFFF",
+      "title_formatting": ["bold"],
+      "max_characters_per_line": 40
+    },
+    {
+      "show_zoom_levels" : true,
+      // "attachment_type" : "arg_pack:dmr_default_scope.tooltip.type",
+      "category" : "arg_pack:dmr_default_scope.tooltip.category"
+    },
+    {
+      "type_tag" : "arg_pack:dmr_default_scope.type_tag", // shown right-aligned in the header
+      "type_tag_color": "#A070FF",
+      "type_tag_formatting": ["none"],
+      "type_tag_uppercase": false,               // optional, default false
+      "max_characters_per_line" : 40
+    },
+    {
+      "show_supported_weapons" : true
+    },
+    {
+      "description" : true, //completely optional
+      "hold_shift_for_description" : true, // true = only while Shift is held
+      "text" : "arg_pack:dmr_default_scope.tooltip.desc"
+    }
+  ]
+}

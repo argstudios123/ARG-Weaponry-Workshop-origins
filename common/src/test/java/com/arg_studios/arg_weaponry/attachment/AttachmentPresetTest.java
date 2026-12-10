@@ -87,7 +87,7 @@ class AttachmentPresetTest {
 
     @Test
     void theMatchingPresetIsTheOneThatRestoresTheCurrentConfiguration() {
-        List<AttachmentInstall> installs = List.of(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope"), "scope"));
+        List<AttachmentInstall> installs = List.of(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), "scope"));
         AttachmentPresets presets = AttachmentPresets.EMPTY
                 .with(new AttachmentPreset("CQB", List.of()))
                 .with(new AttachmentPreset("Long", installs));
@@ -103,7 +103,7 @@ class AttachmentPresetTest {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
         // The shipped DMR has an am_scope connector and the shipped scope exposes ac_scope.
         AttachmentPreset preset = new AttachmentPreset("Long range",
-                List.of(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope"), "scope")));
+                List.of(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), "scope")));
 
         AttachmentPresetValidator.Application application = AttachmentPresetValidator.apply(registry, preset,
                 AttachmentCompatibilityPolicy.permissive(), WEAPON_SLOTS, AttachmentLimits.defaults());
@@ -118,7 +118,7 @@ class AttachmentPresetTest {
     void aPresetThatNamesAnAttachmentThePackNoLongerHasIsRefusedWhole(@TempDir Path root) throws Exception {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
         AttachmentPreset stale = new AttachmentPreset("Old pack", List.of(
-                AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope"), "scope"),
+                AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), "scope"),
                 AttachmentInstall.of(new ResourceId("arg_pack", "removed_attachment"), "muzzle")));
 
         AttachmentPresetValidator.Application application = AttachmentPresetValidator.apply(registry, stale,
@@ -136,7 +136,7 @@ class AttachmentPresetTest {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
         // The scope model exposes ac_scope only, so the stock connector cannot take it.
         AttachmentPreset wrongSlot = new AttachmentPreset("Wrong", List.of(
-                AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope"), "stock")));
+                AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), "stock")));
 
         AttachmentPresetValidator.Application application = AttachmentPresetValidator.apply(registry, wrongSlot,
                 AttachmentCompatibilityPolicy.permissive(), WEAPON_SLOTS, AttachmentLimits.defaults());

@@ -175,7 +175,7 @@ class ModelPartVisibilityParserTest {
                       "visible": false,
                       "when": {
                         "supports_attachment_tag_groups": "arg_scope_default",
-                        "does_not_support_attachment": "arg_pack:dmr_default_scope",
+                        "does_not_support_attachment": "arg_pack:dmr_default_scope_tooltip.json",
                         "ammo_count": "ammoCount > 0"
                       }
                     }
@@ -186,7 +186,7 @@ class ModelPartVisibilityParserTest {
         assertNotNull(feature);
         ModelPartConditions when = feature.rules().get(0).when();
         assertEquals(Set.of("arg_scope_default"), when.supportedGroups());
-        assertEquals(Set.of("arg_pack:dmr_default_scope"), when.unsupportedAttachments());
+        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), when.unsupportedAttachments());
         assertTrue(when.hasAmmoCondition());
         assertEquals(">", when.ammoCount().operator());
         assertEquals(0, when.ammoCount().value());
@@ -203,13 +203,13 @@ class ModelPartVisibilityParserTest {
                     {"part_name": "sights", "visible": false,
                      "when": {"supports_attachment_tag_groups": ["arg_scope_default", "arg_sights_default"]}},
                     {"part_name": "sights", "visible": false,
-                     "when": {"supports_attachment": "arg_pack:dmr_default_scope"}},
+                     "when": {"supports_attachment": "arg_pack:dmr_default_scope_tooltip.json"}},
                     {"part_name": "sights", "visible": false,
-                     "when": {"supports_attachment": ["arg_pack:dmr_default_scope", "arg_pack:reflex_sight"]}},
+                     "when": {"supports_attachment": ["arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"]}},
                     {"part_name": "sights", "visible": false,
                      "when": {"does_not_support_attachment_tag_groups": ["arg_scope_default", "arg_sights_default"]}},
                     {"part_name": "sights", "visible": false,
-                     "when": {"does_not_support_attachment": ["arg_pack:dmr_default_scope", "arg_pack:reflex_sight"]}}
+                     "when": {"does_not_support_attachment": ["arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"]}}
                   ]
                 }
                 """), CONTEXT, new ValidationReport());
@@ -218,13 +218,13 @@ class ModelPartVisibilityParserTest {
         assertEquals(Set.of("arg_scope_default"), feature.rules().get(0).when().supportedGroups());
         assertEquals(Set.of("arg_scope_default", "arg_sights_default"),
                 feature.rules().get(1).when().supportedGroups());
-        assertEquals(Set.of("arg_pack:dmr_default_scope"), feature.rules().get(2).when().supportedAttachments());
-        assertEquals(Set.of("arg_pack:dmr_default_scope", "arg_pack:reflex_sight"),
+        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), feature.rules().get(2).when().supportedAttachments());
+        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"),
                 feature.rules().get(3).when().supportedAttachments());
         assertEquals(Set.of("arg_scope_default", "arg_sights_default"),
                 feature.rules().get(4).when().unsupportedGroups(),
                 "the does_not_support_ key takes an array as well");
-        assertEquals(Set.of("arg_pack:dmr_default_scope", "arg_pack:reflex_sight"),
+        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"),
                 feature.rules().get(5).when().unsupportedAttachments());
     }
 
@@ -240,7 +240,7 @@ class ModelPartVisibilityParserTest {
                                            ["arg_scope_default", "arg_sights_default"]}}]}
                 """), CONTEXT, new ValidationReport()).rules().get(0).when();
 
-        assertTrue(supports.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertTrue(supports.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30)), "the first entry is fitted");
         assertTrue(supports.attachmentMatches(RenderState.onGun(Set.of("arg_pack:reflex_sight"),
                 Set.of("arg_sights_default"), 30)), "any entry is enough");
@@ -259,14 +259,14 @@ class ModelPartVisibilityParserTest {
         ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parse(object("""
                 {"model_parts": [{"part_name": "sights", "visible": false,
                                   "when": {"does_not_supports_attachment_tag_groups": "arg_scope_default",
-                                           "does_not_supports_attachment": "arg_pack:dmr_default_scope"}}]}
+                                           "does_not_supports_attachment": "arg_pack:dmr_default_scope_tooltip.json"}}]}
                 """), CONTEXT, report);
 
         assertNotNull(feature);
         ModelPartConditions when = feature.rules().get(0).when();
         assertEquals(Set.of("arg_scope_default"), when.unsupportedGroups(),
                 "the alias fills the does_not_support_attachment_tag_groups component");
-        assertEquals(Set.of("arg_pack:dmr_default_scope"), when.unsupportedAttachments());
+        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), when.unsupportedAttachments());
         assertEquals(0, report.count(Severity.WARNING), "an accepted alias is not a finding");
     }
 
@@ -409,7 +409,7 @@ class ModelPartVisibilityParserTest {
         assertNotNull(feature);
         ModelPartConditions when = feature.rules().get(0).when();
         assertEquals(Set.of("arg_scope_default"), when.supportedGroups());
-        assertTrue(when.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertTrue(when.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30)), "with the optic fitted the iron sights are hidden");
         assertFalse(when.attachmentMatches(RenderState.onGun(Set.of(), Set.of(), 30)),
                 "with nothing fitted they are drawn");

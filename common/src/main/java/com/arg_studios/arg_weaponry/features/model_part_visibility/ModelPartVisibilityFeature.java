@@ -24,7 +24,7 @@ import java.util.Set;
  *       "visible": false,
  *       "when": {
  *         "supports_attachment_tag_groups": "arg_scope_default",
- *         "does_not_support_attachment": "arg_pack:dmr_default_scope",
+ *         "does_not_support_attachment": "arg_pack:dmr_default_scope_tooltip.json",
  *         "ammo_count": "ammoCount &gt; 0"
  *       }
  *     }
@@ -84,25 +84,10 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
     public String type() {
         return TYPE;
     }
-
-    /** @return whether this feature declares no usable rule, i.e. it cannot change any visibility. */
     public boolean isEmpty() {
         return rules.isEmpty();
     }
 
-    /**
-     * One {@code model_parts} entry: a bone of this item's model, the visibility it takes while its conditions hold, and
-     * those conditions.
-     *
-     * <p>The conditions are a {@link ModelPartConditions} value, so the same rule can be evaluated for every render state
-     * without knowing the state ahead of time. Add a new supported key in one place - the key constants below plus one
-     * component of {@code ModelPartConditions} and its parser case - and every consumer of this feature supports it
-     * immediately.</p>
-     *
-     * @param partName the bone name, as authored
-     * @param visible  the visibility the bone takes while every condition holds
-     * @param when     the required state values; {@link ModelPartConditions#ALWAYS} means "always"
-     */
     public record ModelPartRule(String partName, boolean visible, ModelPartConditions when) {
 
         /** Whether the item is drawn as part of a gun's attachment stack: {@code true} or {@code false}. */
@@ -141,20 +126,14 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
             when = when == null ? ModelPartConditions.ALWAYS : when;
         }
 
-        /** @return whether this rule applies in every render state. */
         public boolean isUnconditional() {
             return when.isEmpty();
         }
-
-        /** @return whether this rule tests {@link #IS_ATTACHED_TO_THE_WEAPON}. */
         public boolean testsAttachmentState() {
             return when.testsAttachmentState();
         }
 
-        /**
-         * @param key an authored condition key
-         * @return the canonical spelling of that key, so an accepted alias is reported as the key it means
-         */
+
         public static String canonically(String key) {
             if (DOES_NOT_SUPPORTS_ATTACHMENT_TAG_GROUPS.equals(key)) {
                 return DOES_NOT_SUPPORT_ATTACHMENT_TAG_GROUPS;
@@ -165,12 +144,7 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
             return key;
         }
 
-        /**
-         * Evaluates every condition of this rule. All of them must hold; a rule without conditions always holds.
-         *
-         * @param state the state the bone is about to be drawn in, may be {@code null}
-         * @return whether the rule applies
-         */
+
         public boolean matches(RenderState state) {
             return when.matches(state);
         }

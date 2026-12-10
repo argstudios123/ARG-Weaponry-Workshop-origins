@@ -1,0 +1,37 @@
+{
+  "name" : "arg_suppressor_tooltip",
+  "tooltip" : [
+    {
+      "title": "arg_pack:arg_suppressor.tooltip.title",   // optional, otherwise the item name
+      "title_color": "#FFFFFF",
+      "title_formatting": ["bold"],
+      "max_characters_per_line": 40
+    },
+    {
+      //  "attachment_type" : "arg_pack:arg_suppressor.tooltip.type",
+      "category" : "arg_pack:arg_suppressor.tooltip.category"
+    },
+    {
+      "show_damage_multiplier": 0.92,
+      "show_recoil_multiplier" : true, // false and it will not show it respect it
+      "show_spread_multiplier" : true,
+      "show_aim_speed_multiplier" : true,
+      "show_horizontal_recoil_multiplier": 0.9
+    },
+    {
+      "type_tag" : "arg_pack:arg_suppressor.type_tag", // shown right-aligned in the header
+      "type_tag_color": "#A070FF",
+      "type_tag_formatting": ["none"],
+      "type_tag_uppercase": false,               // optional, default false
+      "max_characters_per_line" : 40
+    },
+    {
+      "show_supported_weapons" : true
+    },
+    {
+      "description" : true, //completely optional
+      "hold_shift_for_description" : true, // true = only while Shift is held
+      "text" : "arg_pack:arg_suppressor.tooltip.desc"
+    }
+  ]
+}

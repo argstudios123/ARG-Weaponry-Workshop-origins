@@ -88,7 +88,7 @@ class AttachmentWeaponAdapterTest {
     }
 
     private static AttachmentDefinition scopeDefinition() {
-        return new AttachmentDefinitionParser("arg_pack", "attachments/scopes/skeleton_grip.json",
+        return new AttachmentDefinitionParser("arg_pack", "attachments/scopes/skeleton_grip_tooltip.json",
                 new ResourceId("arg_pack", "attachments/scopes/dmr_scope"), new ValidationReport()).parse(
                 json("""
                         {"attachment_name": "dmr_scope", "attachment_id": "arg_pack:dmr_scope",
@@ -98,7 +98,7 @@ class AttachmentWeaponAdapterTest {
 
     private static AttachmentRegistry registry() {
         ValidationReport report = new ValidationReport();
-        AttachmentDefinition scope = new AttachmentDefinitionParser("arg_pack", "attachments/scopes/skeleton_grip.json",
+        AttachmentDefinition scope = new AttachmentDefinitionParser("arg_pack", "attachments/scopes/skeleton_grip_tooltip.json",
                 new ResourceId("arg_pack", "attachments/scopes/dmr_scope"), report).parse(json("""
                         {"attachment_name": "dmr_scope", "attachment_id": "arg_pack:dmr_scope",
                          "attachment_category": "scope",

@@ -118,7 +118,7 @@ class ModelPartVisibilityResolverTest {
 
         assertTrue(resolver.isBoneVisible(OVERLAY, RenderState.ON_WEAPON),
                 "the group is not fitted, so the rule does not apply even though the state matches");
-        assertFalse(resolver.isBoneVisible(OVERLAY, RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertFalse(resolver.isBoneVisible(OVERLAY, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 0)), "with both conditions true the bone is hidden");
     }
 
@@ -140,7 +140,7 @@ class ModelPartVisibilityResolverTest {
     @Test
     void theResolverIsCompiledOncePerItemAndModel() {
         AtomicInteger reads = new AtomicInteger();
-        String key = "arg_pack:dmr_default_scope";
+        String key = "arg_pack:dmr_default_scope_tooltip.json";
         ModelPartVisibilityFeature feature = feature(rule(OVERLAY, false, Map.of(ATTACHED, false)));
 
         ModelPartVisibilityResolver first = ModelPartVisibilityResolver.of(key, model(), () -> {
@@ -210,7 +210,7 @@ class ModelPartVisibilityResolverTest {
     void aTagGroupPresentHidesTheSightsAndRemovingItShowsThemAgain() {
         ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false,
                 new ModelPartConditions(null, Set.of("arg_scope_default"), Set.of(), Set.of(), Set.of(), null)));
-        RenderState withOptic = RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        RenderState withOptic = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30);
         RenderState withoutOptic = RenderState.onGun(Set.of(), Set.of(), 30);
 
@@ -227,18 +227,18 @@ class ModelPartVisibilityResolverTest {
 
         assertFalse(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of(), Set.of(), 30)),
                 "nothing declares the forbidden group, so the rule applies");
-        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30)), "the forbidden group is fitted, so the rule does not apply");
     }
 
     @Test
     void supportsAttachmentMatchesByIdWithASingleIdOrAList() {
         ModelPartVisibilityResolver single = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
-                Set.of(), Set.of("arg_pack:dmr_default_scope"), Set.of(), null)));
+                Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), null)));
         ModelPartVisibilityResolver list = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
-                Set.of(), Set.of("arg_pack:dmr_default_scope", "arg_pack:reflex_sight"), Set.of(), null)));
+                Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"), Set.of(), null)));
 
-        RenderState withScope = RenderState.onGun(Set.of("arg_pack:dmr_default_scope"), Set.of(), 30);
+        RenderState withScope = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), 30);
         RenderState withSight = RenderState.onGun(Set.of("arg_pack:reflex_sight"), Set.of(), 30);
         RenderState empty = RenderState.onGun(Set.of(), Set.of(), 30);
 
@@ -252,9 +252,9 @@ class ModelPartVisibilityResolverTest {
     @Test
     void doesNotSupportAttachmentIsTheInverseOfSupportsAttachment() {
         ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
-                Set.of(), Set.of(), Set.of("arg_pack:dmr_default_scope"), null)));
+                Set.of(), Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json"), null)));
 
-        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of(), 30)), "the excluded id is fitted, so the rule does not apply");
         assertFalse(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:reflex_sight"),
                 Set.of(), 30)), "another id leaves the rule applying");
@@ -291,11 +291,11 @@ class ModelPartVisibilityResolverTest {
                 Set.of("arg_scope_default"), Set.of("arg_suppressors_default"), Set.of(), Set.of(),
                 IdleAnimationSelector.compile("ammoCount > 0"))));
 
-        assertFalse(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertFalse(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 5)), "required group, absent suppressor and ammunition all hold");
-        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default", "arg_suppressors_default"), 5)), "the forbidden group is fitted");
-        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 0)), "the magazine is empty");
         assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of(), Set.of(), 5)),
                 "the required group is missing");
@@ -304,7 +304,7 @@ class ModelPartVisibilityResolverTest {
     @Test
     void aStandaloneItemReadsAsNoAttachments() {
         ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
-                Set.of(), Set.of("arg_pack:dmr_default_scope"), Set.of(), null)));
+                Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), null)));
 
         assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.standalone()),
                 "nothing is fitted to a standalone item, so 'supports_attachment' cannot hold");
@@ -314,7 +314,7 @@ class ModelPartVisibilityResolverTest {
     void theAttachmentAnswerIsCachedPerAttachmentSetAndChangesWithIt() {
         ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null,
                 Set.of("arg_scope_default"), Set.of(), Set.of(), Set.of(), null)));
-        RenderState withOptic = RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        RenderState withOptic = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30);
         RenderState withoutOptic = RenderState.onGun(Set.of(), Set.of(), 30);
 
@@ -335,7 +335,7 @@ class ModelPartVisibilityResolverTest {
     void anAttachmentDrawnOnTheGunSeesTheGunsConfiguration() {
         ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null,
                 Set.of("arg_scope_default"), Set.of(), Set.of(), Set.of(), null)));
-        RenderState gun = RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        RenderState gun = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30);
         RenderState fitted = RenderState.asAttachedToWeapon(gun);
 
@@ -352,7 +352,7 @@ class ModelPartVisibilityResolverTest {
                 rule(SIGHTS, false, new ModelPartConditions(null, Set.of("no_such_group"), Set.of(),
                         Set.of("arg_pack:no_such_attachment"), Set.of(), null)));
 
-        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope"),
+        assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30)), "an unknown group is not fitted, so the rule does not apply");
         assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.STANDALONE));
     }

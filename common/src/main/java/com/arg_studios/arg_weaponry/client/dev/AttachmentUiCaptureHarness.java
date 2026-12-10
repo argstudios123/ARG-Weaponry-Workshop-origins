@@ -45,7 +45,7 @@ public final class AttachmentUiCaptureHarness {
     private static final String MUZZLE_SLOT = "muzzle";
     /** The slot the nested capture walks into, and its attachment: the scope exposes child connectors. */
     private static final String SCOPE_SLOT = "scope";
-    private static final String SCOPE_ID = "arg_pack:dmr_default_scope";
+    private static final String SCOPE_ID = "arg_pack:dmr_default_scope_tooltip.json";
     /** Ticks to wait for the world before touching the player. */
     private static final int WORLD_GRACE = 40;
     /** Ticks between equipping and opening, so the item is in hand before the screen reads it. */
@@ -230,7 +230,7 @@ public final class AttachmentUiCaptureHarness {
         AttachmentDefaults.seed(stack, item.pack(), item.definition());
         AttachmentStorage.setTree(stack, AttachmentStorage.tree(stack)
                 .with(AttachmentInstall.of(new ResourceId("arg_pack", "arg_suppressor"), MUZZLE_SLOT))
-                .with(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope"), SCOPE_SLOT)));
+                .with(AttachmentInstall.of(new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), SCOPE_SLOT)));
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
         System.out.println("[ATTACH-SHOT] equipped " + WEAPON_ID + " with " + MUZZLE_ID + " on '" + MUZZLE_SLOT
                 + "' and " + SCOPE_ID + " on '" + SCOPE_SLOT + "' at tick " + ticks);

@@ -30,7 +30,7 @@ class DisplayEditorLoadTest {
     private static final String WEAPON = "assets/arg_weaponry/weapon_packs/arg_default_pack/assets/"
             + "arg_pack/display/weapons/assault_rifles/ak74m/ak74m.json";
     private static final String ATTACHMENT = "assets/arg_weaponry/weapon_packs/arg_default_pack/assets/"
-            + "arg_pack/display/attachments/scopes/dmr_default_scope.json";
+            + "arg_pack/display/attachments/scopes/dmr_default_scope_tooltip.json.json";
     private static final String AMMO = "assets/arg_weaponry/weapon_packs/arg_default_pack/assets/"
             + "arg_pack/display/ammunition/dmrs_ammo/dmr_ammo.json";
 

@@ -150,7 +150,7 @@ class AttachmentMuzzleFlashTest {
                  "attachment_category": "muzzle",
                  "advanced_features": [{"feature_type": "muzzles", %s}]}
                 """.formatted(extra);
-        return new AttachmentDefinitionParser("arg_pack", "attachments/muzzles/skeleton_grip.json",
+        return new AttachmentDefinitionParser("arg_pack", "attachments/muzzles/skeleton_grip_tooltip.json",
                 new ResourceId("arg_pack", "attachments/muzzles/arg_suppressor"),
                 new ValidationReport()).parse(parse(json));
     }

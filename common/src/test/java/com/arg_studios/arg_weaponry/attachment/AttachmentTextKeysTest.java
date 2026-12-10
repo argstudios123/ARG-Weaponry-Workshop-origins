@@ -21,7 +21,7 @@ class AttachmentTextKeysTest {
     @Test
     void anIdentifierBecomesReadableWords() {
         assertEquals("Skeleton Grip", AttachmentTextKeys.pretty("skeleton_grip"));
-        assertEquals("Dmr Default Scope", AttachmentTextKeys.pretty("dmr_default_scope"));
+        assertEquals("Dmr Default Scope", AttachmentTextKeys.pretty("dmr_default_scope_tooltip.json"));
         assertEquals("Arg Suppressor", AttachmentTextKeys.pretty("arg_suppressor"));
         assertEquals("Reflex Sight", AttachmentTextKeys.pretty("reflex-sight"));
         assertEquals("Muzzle", AttachmentTextKeys.pretty("muzzle"));
@@ -77,7 +77,7 @@ class AttachmentTextKeysTest {
         java.util.Set<String> keys = englishKeys();
         // The four attachments the default pack ships, with the description the details box shows under the name.
         for (String[] attachment : new String[][] {
-                {"arg_pack", "arg_suppressor"}, {"arg_pack", "dmr_default_scope"},
+                {"arg_pack", "arg_suppressor"}, {"arg_pack", "dmr_default_scope_tooltip.json"},
                 {"arg_pack", "reflex_sight"}, {"arg_pack", "skeleton_grip"}}) {
             ResourceId id = new ResourceId(attachment[0], attachment[1]);
             assertTrue(keys.contains(AttachmentTextKeys.nameKey(id)),

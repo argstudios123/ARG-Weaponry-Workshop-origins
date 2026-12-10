@@ -4,6 +4,7 @@
   "type" : "gun", //gun , melee , throwable ,ammo
   "ammo_to_use": ["dmr_ammo" ,"creative_ammo"],
   "display": "arg_pack:weapons/dmrs/m100_dmr/m100_dmr",
+  "tooltip": "arg_pack:weapons/m100_dmr_tooltip",
   "damage" : 25,
   "ammo_capacity": 20,   //"ammo_capacity": "unlimited",
   "firing_mode": ["semi","auto","burst"],
@@ -52,48 +53,6 @@
   "reusable_default_animations": [
     "default_animations/weapons/pistols/walking_animations"
   ],
-
-   "running_and_jumping_anims" : {
-     "profile": "default_animations/weapons/shared/movement_profiles/rifle_movement",
-     "jumping_anims": [
-       {
-         "jump_start_anim": "anim.model.jump_start",
-         "duration": 0.3
-       },
-       {
-         "jump_loop_anim": "anim.model.jump_loop",
-         "duration": 0.42
-       },
-       {
-         "landing_anim": "anim.model.land",
-         "duration": 0.63
-       }
-     ],
-     "running_anims" : [
-       {
-         "run_start" : "anim.model.run_start",
-         "duration": 0.5
-       },
-       {
-         "run" : "anim.model.run",
-         "duration": 0.62,
-         "loop": true
-       },
-       {
-         "run_end" : "anim.model.run_end",
-         "duration": 0.47
-       },
-       {
-         "off_ground" : "anim.model.off_ground",
-         "duration": 0.13
-       },
-       {
-         "off_ground_sprinting" : "anim.model.off_ground_sprinting",
-         "duration": 0.46
-       }
-     ]
-   },
-
   // For Recoil Values
   "recoil": {
     "kickback_recoil_amplitude": 0.06,
@@ -344,11 +303,6 @@
 
       ]
     }
-
-
-
-
-
 
 
 

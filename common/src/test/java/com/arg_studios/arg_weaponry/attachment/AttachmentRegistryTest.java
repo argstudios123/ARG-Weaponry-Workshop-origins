@@ -82,7 +82,7 @@ class AttachmentRegistryTest {
     void theFileIdentityFollowsTheAttachmentsDirectoryConvention(@org.junit.jupiter.api.io.TempDir Path root)
             throws java.io.IOException {
         Path file = root.resolve("assets").resolve(NAMESPACE)
-                .resolve("weapons_registry/attachments/scopes/skeleton_grip.json");
+                .resolve("weapons_registry/attachments/scopes/skeleton_grip_tooltip.json");
         java.nio.file.Files.createDirectories(file.getParent());
         java.nio.file.Files.writeString(file, "{}");
         Path attachmentsRoot = root.resolve("assets").resolve(NAMESPACE).resolve("weapons_registry/attachments");
@@ -90,7 +90,7 @@ class AttachmentRegistryTest {
         ResourceId identity = com.arg_studios.arg_weaponry.attachment.registry.AttachmentDefinitionLoader
                 .identity(NAMESPACE, attachmentsRoot, file);
 
-        assertEquals("arg_pack:attachments/scopes/dmr_default_scope", identity.asString(),
+        assertEquals("arg_pack:attachments/scopes/dmr_default_scope_tooltip.json", identity.asString(),
                 "the file identity mirrors the definition file, whatever the file is called");
     }
 

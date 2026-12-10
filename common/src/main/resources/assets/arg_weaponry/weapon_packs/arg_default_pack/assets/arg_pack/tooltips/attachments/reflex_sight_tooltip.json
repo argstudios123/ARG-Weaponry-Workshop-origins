@@ -1,0 +1,35 @@
+{
+  "name" : "reflex_sight_tooltip",
+  "tooltip" : [
+    //    // the default settings for tooltips
+    //    {
+    //      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
+    //    },
+    {
+      "title": "arg_pack:reflex_sight.tooltip.title",   // optional, otherwise the item name
+      "title_color": "#FFFFFF",
+      "title_formatting": ["bold"],
+      "max_characters_per_line": 40
+    },
+    {
+      "show_zoom_levels" : true,
+      //  "attachment_type" : "arg_pack:reflex_sight.tooltip.type",
+      "category" : "arg_pack:reflex_sight.tooltip.category"
+    },
+    {
+      "type_tag" : "arg_pack:reflex_sight.type_tag", // shown right-aligned in the header
+      "type_tag_color": "#A070FF",
+      "type_tag_formatting": ["none"],
+      "type_tag_uppercase": false,               // optional, default false
+      "max_characters_per_line" : 40
+    },
+    {
+      "show_supported_weapons" : true
+    },
+    {
+      "description" : true, //completely optional
+      "hold_shift_for_description" : true, // true = only while Shift is held
+      "text" : "arg_pack:reflex_sight.tooltip.desc"
+    }
+  ]
+}

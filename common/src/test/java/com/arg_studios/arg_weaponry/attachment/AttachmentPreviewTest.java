@@ -93,7 +93,7 @@ class AttachmentPreviewTest {
     @Test
     void theRowIconUsesTheAuthoredSlotTextureWhenItExists(@TempDir Path root) throws Exception {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
-        var definition = registry.find("arg_pack:dmr_default_scope").orElseThrow();
+        var definition = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElseThrow();
 
         assertNotNull(definition.icon(), "the display document's 'slot' becomes the attachment's icon");
         assertEquals("gui/attachments/slots/sassy_dmr_scope", definition.icon().path());
@@ -116,7 +116,7 @@ class AttachmentPreviewTest {
     @Test
     void thePreviewIsBuiltFromTheAttachmentsOwnResources(@TempDir Path root) throws Exception {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
-        var scope = registry.find("arg_pack:dmr_default_scope").orElseThrow();
+        var scope = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElseThrow();
 
         // The two resources the preview would queue are the definition's own: nothing about the player, the held stack, the
         // weapon model or an installed attachment is involved, which is what keeps it isolated from weapon rendering.

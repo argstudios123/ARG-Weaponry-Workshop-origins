@@ -84,7 +84,7 @@ class M100DmrConnectorDiscoveryTest {
 
         List<String> offered = model.candidatesFor("scope").stream()
                 .map(entry -> entry.definition().idString()).toList();
-        assertTrue(offered.contains("arg_pack:dmr_default_scope"),
+        assertTrue(offered.contains("arg_pack:dmr_default_scope_tooltip.json"),
                 "the shipped scope is compatible with the shipped scope connector, but got " + offered);
     }
 
@@ -111,24 +111,24 @@ class M100DmrConnectorDiscoveryTest {
         AttachmentHost weaponHost = new AttachmentHost(source.policy(), resolution.slots());
         AttachmentTree tree = AttachmentTree.EMPTY.with(
                 com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall.of(
-                        new ResourceId("arg_pack", "dmr_default_scope"), "scope"));
+                        new ResourceId("arg_pack", "dmr_default_scope_tooltip.json"), "scope"));
 
         AttachmentScreenModel model = AttachmentScreenModel.build(registry, tree,
                 hostPath -> hostPath.isEmpty() ? weaponHost : AttachmentHost.none(), AttachmentLimits.defaults());
 
         assertEquals("scope", model.preferredSlot(),
                 "the screen must open on the connector that holds the installed scope");
-        assertEquals("arg_pack:dmr_default_scope", model.slot("scope").orElseThrow().installed().idString());
-        assertEquals(List.of("arg_pack:dmr_default_scope"), model.candidatesFor("scope").stream()
+        assertEquals("arg_pack:dmr_default_scope_tooltip.json", model.slot("scope").orElseThrow().installed().idString());
+        assertEquals(List.of("arg_pack:dmr_default_scope_tooltip.json"), model.candidatesFor("scope").stream()
                 .filter(entry -> entry.installed())
                 .map(entry -> entry.definition().idString()).toList(),
                 "the scope is listed as installed on its own connector");
         assertTrue(model.candidatesFor("stock").stream()
-                        .noneMatch(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope")),
+                        .noneMatch(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope_tooltip.json")),
                 "the scope model has no ac_stock, so it must not be offered for the stock connector, but got "
                         + model.candidatesFor("stock"));
         assertTrue(model.candidatesFor("grip").stream()
-                        .noneMatch(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope")),
+                        .noneMatch(entry -> entry.definition().idString().equals("arg_pack:dmr_default_scope_tooltip.json")),
                 "nor for the grip connector");
     }
 

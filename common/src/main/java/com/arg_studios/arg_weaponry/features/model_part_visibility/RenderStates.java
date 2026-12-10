@@ -9,21 +9,7 @@ import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * Builds the {@link RenderState} of one draw from the configuration that draw belongs to.
- *
- * <p>This is the only place that turns a fitted attachment tree into the two things a rule can ask about - the ids that
- * are fitted, the tag groups they declare - plus the ammunition count the draw sees. The renderers call it once per draw
- * and hand the result to every bone, so the stack and the definitions are read once instead of once per bone.</p>
- *
- * <h2>One source of truth for the tag groups</h2>
- * <p>The groups come from {@link MuzzleProfiles#groupsOf(AttachmentTree, com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry)},
- * which is the very method the weapon's {@code sound} feature asks for its {@code supports_attachment_tag_groups}
- * condition. A visibility rule and a firing-sound rule therefore always agree about what is fitted.</p>
- *
- * <p>The state is rebuilt on every draw from the stack's own component, so fitting or removing an optic in the
- * customization screen is visible on the next frame - there is no cache to invalidate.</p>
- */
+
 public final class RenderStates {
 
     private RenderStates() {

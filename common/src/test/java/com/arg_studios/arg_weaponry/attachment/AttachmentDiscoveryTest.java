@@ -41,7 +41,7 @@ class AttachmentDiscoveryTest {
 
         List<String> scopeCandidates = ids(model.candidatesFor("scope"));
 
-        assertTrue(scopeCandidates.contains("dmr_default_scope"),
+        assertTrue(scopeCandidates.contains("dmr_default_scope_tooltip.json"),
                 "the scope is discovered from the content pack, not from the player's inventory: " + scopeCandidates);
     }
 
@@ -50,10 +50,10 @@ class AttachmentDiscoveryTest {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
         AttachmentScreenModel model = model(registry);
 
-        assertFalse(ids(model.candidatesFor("stock")).contains("dmr_default_scope"),
+        assertFalse(ids(model.candidatesFor("stock")).contains("dmr_default_scope_tooltip.json"),
                 "the scope's model has no ac_stock, and its category is not 'stock'");
-        assertFalse(ids(model.candidatesFor("muzzle")).contains("dmr_default_scope"));
-        assertFalse(ids(model.candidatesFor("grip")).contains("dmr_default_scope"));
+        assertFalse(ids(model.candidatesFor("muzzle")).contains("dmr_default_scope_tooltip.json"));
+        assertFalse(ids(model.candidatesFor("grip")).contains("dmr_default_scope_tooltip.json"));
     }
 
     @Test
@@ -68,13 +68,13 @@ class AttachmentDiscoveryTest {
                 hostPath -> hostPath.isEmpty() ? host : AttachmentHost.none(), AttachmentLimits.defaults());
 
         assertEquals(List.of("scope"), model.slots().stream().map(slot -> slot.path()).toList());
-        assertTrue(ids(model.candidatesFor("scope")).contains("dmr_default_scope"));
+        assertTrue(ids(model.candidatesFor("scope")).contains("dmr_default_scope_tooltip.json"));
     }
 
     @Test
     void theShippedDefinitionResolvesItsModelThroughTheDisplayAlias(@TempDir Path root) throws Exception {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
-        var definition = registry.find("arg_pack:dmr_default_scope").orElseThrow();
+        var definition = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElseThrow();
 
         assertEquals("arg_pack", definition.model().namespace());
         assertEquals("attachments/scopes/sassy_dmr_scope", definition.model().path(),
@@ -104,7 +104,7 @@ class AttachmentDiscoveryTest {
     @Test
     void theShippedDefinitionCarriesTheCategoryAndGroupTheSlotFiltrationUses(@TempDir Path root) throws Exception {
         AttachmentRegistry registry = registry(ShippedPackFixture.copyInto(root));
-        var definition = registry.find("arg_pack:dmr_default_scope").orElse(null);
+        var definition = registry.find("arg_pack:dmr_default_scope_tooltip.json").orElse(null);
 
         assertNotNull(definition, "the shipped scope parses");
         assertEquals("scope", definition.category().id(), "its category is the connector slot it mounts on");

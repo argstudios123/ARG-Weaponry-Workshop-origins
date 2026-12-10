@@ -194,7 +194,7 @@ class ScopeZoomStoreTest {
     void aDifferentOpticOnTheSameWeaponStartsAtItsOwnFirstLevel() {
         ScopeZoomStore store = new ScopeZoomStore();
         // The weapon and the slot are identical; only the fitted optic differs, which must be enough to separate them.
-        StackKey dmrScope = new StackKey(0, "arg_weaponry:m100_dmr", "arg_pack:dmr_default_scope");
+        StackKey dmrScope = new StackKey(0, "arg_weaponry:m100_dmr", "arg_pack:dmr_default_scope_tooltip.json");
         StackKey reflex = new StackKey(0, "arg_weaponry:m100_dmr", "arg_pack:reflex_sight");
 
         store.cycle(dmrScope, 3);

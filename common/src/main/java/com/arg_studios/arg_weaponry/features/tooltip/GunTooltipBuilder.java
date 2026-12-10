@@ -487,8 +487,8 @@ public final class GunTooltipBuilder {
     /**
      * Resolves one authored attachment id to a display name.
      *
-     * <p>Packs write the id without a namespace ({@code "dmr_default_scope"}), while the registry stores it qualified
-     * ({@code arg_pack:dmr_default_scope}). Qualifying it with the weapon's own namespace - and, failing that, matching the
+     * <p>Packs write the id without a namespace ({@code "dmr_default_scope_tooltip.json"}), while the registry stores it qualified
+     * ({@code arg_pack:dmr_default_scope_tooltip.json}). Qualifying it with the weapon's own namespace - and, failing that, matching the
      * path against every loaded attachment - is what lets the line show the attachment's name instead of its raw id.</p>
      *
      * @param attachmentId an authored attachment id, may be {@code null}

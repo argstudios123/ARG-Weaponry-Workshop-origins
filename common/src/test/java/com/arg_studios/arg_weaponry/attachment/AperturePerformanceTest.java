@@ -35,7 +35,7 @@ import java.util.List;
 class AperturePerformanceTest {
 
     private static final String APERTURE = "scope_aperture";
-    private static final ResourceId DMR_SCOPE = new ResourceId("arg_pack", "dmr_default_scope");
+    private static final ResourceId DMR_SCOPE = new ResourceId("arg_pack", "dmr_default_scope_tooltip.json");
 
     @Test
     void theShippedOpticAndSyntheticWorstCasesStayCheap(@TempDir Path root) throws Exception {

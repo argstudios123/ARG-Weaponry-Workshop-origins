@@ -3,6 +3,7 @@
   "attachment_id": "arg_pack:skeleton_grip",
   "type": "attachment",
   "attachment_category": "grips", // This is just default , you can name your own categories
+  "tooltip": "arg_pack:attachments/skeleton_grip_tooltip",
   "attachment_tag_groups": [
     "arg_grips_default"
   ],
@@ -17,7 +18,6 @@
         "aim_speed": 0.95
       }
     },
-
     {
       "feature_type": "grip_pose",
       "mode": "ik",
@@ -25,53 +25,5 @@
       "blend_in": 0.2,
       "blend_out": 0.2
     }
-  ],
-
-
-
-
-  // this is completely optional Remember that
-  "tooltip" : [
-    //    // the default settings for tooltips
-    //    {
-    //      "default_color_for_all_entries" : "A070FF" // this is also optional otherwise you dont need to have each color for rest of each entry
-    //    },
-    {
-      "title": "arg_pack:skeleton_grip.tooltip.title",   // optional, otherwise the item name
-      "title_color": "#FFFFFF",
-      "title_formatting": ["bold"],
-      "max_characters_per_line": 40
-    },
-    {
-      "attachment_type" : "arg_pack:skeleton_grip.tooltip.type",
-      "category" : "arg_pack:skeleton_grip.tooltip.category"
-    },
-
-    {
-      "show_recoil_value" : true, // false and it will not show it respect it
-      "show_spread_multiplier" : true,
-      "show_aim_speed" : true
-    },
-
-
-    {
-      "type_tag" : "arg_pack:skeleton_grip.type_tag", // shown right-aligned in the header
-      "type_tag_color": "#A070FF",
-      "type_tag_formatting": ["none"],
-      "type_tag_uppercase": false,               // optional, default false
-      "max_characters_per_line" : 40
-    },
-    {
-      "show_supported_weapons" : true
-    },
-    {
-      "description" : true, //completely optional
-      "hold_shift_for_description" : false, // true = only while Shift is held
-      "text" : "arg_pack:skeleton_grip.tooltip.desc"
-    }
   ]
-
-
-
-
 }
