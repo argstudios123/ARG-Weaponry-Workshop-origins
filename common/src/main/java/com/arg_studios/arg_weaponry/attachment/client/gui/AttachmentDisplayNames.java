@@ -8,15 +8,16 @@ import java.util.List;
 /**
  * The attachment screen's player-facing text, resolved through the game's own language files.
  *
- * <p>Every label the screen shows for an attachment comes from here: its name, its category and its description. The
- * rules are the same for all three - use the translation when the language has one, otherwise fall back to something
- * readable - so the interface can never show a Java identifier, an object reference or a broken key.</p>
+ * <p>Every label the screen shows for an attachment comes from here: its name and its category. The rules are the same
+ * for both - use the translation when the language has one, otherwise fall back to something readable - so the
+ * interface can never show a Java identifier, an object reference or a broken key.</p>
  *
  * <h2>Why the fallback is not the authored name</h2>
  * <p>The authored {@code attachment_name} is content, not a translation: it may be a marketing name
  * ({@code ARG Suppressor}) or, in a pack that never thought about presentation, an identifier
- * ({@code arg_suppressor}). {@link AttachmentTextKeys#pretty(String)} normalises both, and the description falls back to
- * an empty string so the details box simply omits the line instead of inventing copy.</p>
+ * ({@code arg_suppressor}). {@link AttachmentTextKeys#pretty(String)} normalises both. The details box takes an
+ * attachment's description from the attachment's own tooltip, not from here, so the panel and the item tooltip never
+ * disagree.</p>
  *
  * <p>Nothing here caches: a language file, a resource pack or a {@code /reload} can change a name at any time, and the
  * screen resolves it on the frame it draws.</p>
@@ -60,34 +61,6 @@ public final class AttachmentDisplayNames {
             }
         }
         return AttachmentTextKeys.pretty(definition.category().id());
-    }
-
-    /**
-     * The attachment's description.
-     *
-     * <p>Order: the authored {@code attachment_description}, then the translated string, then nothing. The authored
-     * document wins because a content pack that bothered to write one means it - the language entry is the mod's own
-     * copy, and only fills in when the pack did not.</p>
-     *
-     * @param definition an attachment, may be {@code null}
-     * @return the description, or an empty string when neither source has one
-     */
-    public static String description(AttachmentDefinition definition) {
-        if (definition == null) {
-            return "";
-        }
-        String authored = definition.description();
-        if (authored != null && !authored.isBlank()) {
-            return authored.trim();
-        }
-        String key = AttachmentTextKeys.descriptionKey(definition.id());
-        if (key != null) {
-            String translated = translated(key);
-            if (translated != null) {
-                return translated;
-            }
-        }
-        return "";
     }
 
     /**

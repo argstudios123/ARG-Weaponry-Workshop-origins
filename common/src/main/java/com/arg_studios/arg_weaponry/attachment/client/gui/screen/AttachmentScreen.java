@@ -38,6 +38,7 @@ import com.arg_studios.arg_weaponry.attachment.client.input.AttachmentMovement;
 import com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer;
 import com.arg_studios.arg_weaponry.attachment.connector.ConnectorCatalog;
 import com.arg_studios.arg_weaponry.attachment.connector.ConnectorResolver;
+import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentLimits;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
@@ -49,6 +50,7 @@ import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPresetStorage;
 import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPresets;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
+import com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltip;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
@@ -1358,8 +1360,8 @@ public final class AttachmentScreen extends Screen {
     // --- the details box -------------------------------------------------------------------------------------
 
     /**
-     * Draws the selected attachment's box: the framed preview on the left, and its name, kind, description and real
-     * statistics on the right.
+     * Draws the selected attachment's box: the framed preview on the left, and its name, description and real statistics
+     * on the right.
      *
      * @param graphics the graphics of the frame
      */
@@ -1389,12 +1391,9 @@ public final class AttachmentScreen extends Screen {
         AttachmentScreenTheme.scaledText(graphics, uiFont, shownName, textX, y, nameScale,
                 AttachmentScreenTheme.TEXT);
         y += AttachmentScreenTheme.scaledLineHeight(uiFont, nameScale) + px(3);
-        String category = AttachmentDisplayNames.category(candidate.definition());
-        if (!category.isEmpty() && y + bodyLineHeight() + px(2) <= bottom) {
-            y += drawCategoryTag(graphics, category, textX, y, textWidth);
-            y += px(3);
-        }
-        String description = AttachmentDisplayNames.description(candidate.definition());
+        // The description is the attachment's own tooltip description, so this panel and the item tooltip can never
+        // disagree; an attachment whose tooltip declares none simply shows no line here instead of invented copy.
+        String description = tooltipDescription(candidate.definition());
         for (String line : AttachmentScreenTheme.scaledWrap(uiFont, description, textWidth,
                 text(BODY_TEXT_SCALE), 3)) {
             if (y + bodyLineHeight() > bottom) {
@@ -1431,20 +1430,28 @@ public final class AttachmentScreen extends Screen {
     }
 
     /**
-     * Draws the attachment's category as a small muted tag on the details header's left edge.
+     * The description the details box shows: the {@code text} of the {@code description} entry of the attachment's
+     * tooltip, resolved from its tooltip document (inline or a separate file) by {@link AttachmentTooltip}.
      *
-     * @return the height used
+     * <p>The entry's text is a language key, translated when the language has an entry for it and shown exactly as
+     * written when it does not. {@code hold_shift_for_description} is ignored here: this panel has no hidden state, so a
+     * description is always drawn. An attachment whose tooltip declares no description entry, or declares it
+     * {@code false}, shows nothing rather than falling back to any other copy.</p>
+     *
+     * @param definition the selected attachment, may be {@code null}
+     * @return the description text, or an empty string when the tooltip declares none
      */
-    private int drawCategoryTag(GuiGraphicsExtractor graphics, String category, int x, int y, int width) {
-        String shown = bodyFit(category, Math.max(0, width - px(8)));
-        int padX = px(5);
-        int padY = px(1);
-        int tagWidth = bodyWidth(shown) + 2 * padX;
-        int tagHeight = bodyLineHeight() + 2 * padY;
-        AttachmentGuiRenderer.roundedRect(graphics, x, y, tagWidth, tagHeight, Math.max(2, px(2)), 0x55241830,
-                0x66C08CF8);
-        body(graphics, shown, x + padX, y + padY, AttachmentScreenTheme.TEXT_MUTED);
-        return tagHeight;
+    private String tooltipDescription(AttachmentDefinition definition) {
+        AttachmentTooltip tooltip = definition == null ? null : AttachmentTooltip.parse(definition.source());
+        if (tooltip == null) {
+            return "";
+        }
+        for (AttachmentTooltip.Entry entry : tooltip.entries()) {
+            if (entry.type() == AttachmentTooltip.Type.DESCRIPTION && entry.text() != null && !entry.text().isBlank()) {
+                return translated(entry.text(), entry.text());
+            }
+        }
+        return "";
     }
 
     /**
