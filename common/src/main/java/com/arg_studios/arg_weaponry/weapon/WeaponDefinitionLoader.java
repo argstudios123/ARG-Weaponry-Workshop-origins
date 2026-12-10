@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.weapon;
 
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.tooltip.TooltipDocumentLoader;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.arg_studios.arg_weaponry.pack.ContentInventory;
@@ -151,6 +152,11 @@ public final class WeaponDefinitionLoader {
                     "document root is not an object"));
             return;
         }
+
+        // A definition may keep its tooltip block in a document of its own: 'tooltip': '<namespace>:<path>' is resolved
+        // below 'tooltips/', exactly like a 'display' reference. Resolving it before the parser runs leaves the definition's
+        // retained document carrying the array the tooltip feature has always read, so nothing downstream changes.
+        TooltipDocumentLoader.resolveInto(pack, document, packRelative, report);
 
         WeaponDefinition definition = new WeaponDefinitionParser(pack.id(), packRelative, registryId, report)
                 .parse(document);

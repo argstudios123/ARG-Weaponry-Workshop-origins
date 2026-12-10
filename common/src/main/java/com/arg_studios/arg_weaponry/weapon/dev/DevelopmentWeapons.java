@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.weapon.dev;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.tooltip.TooltipDocumentLoader;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
@@ -96,6 +97,8 @@ public final class DevelopmentWeapons {
         }
 
         String source = "dev/weapon/" + FIXTURE_IDENTITY.path() + ".json";
+        // A development weapon may point at a tooltip document of the pack that owns it, exactly like a shipped one.
+        TooltipDocumentLoader.resolveInto(owner, document, source, report);
         WeaponDefinition definition = new WeaponDefinitionParser(owner.id(), source, FIXTURE_IDENTITY, report)
                 .parse(document);
         if (definition == null) {

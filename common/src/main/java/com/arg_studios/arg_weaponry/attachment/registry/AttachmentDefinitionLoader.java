@@ -3,6 +3,7 @@ package com.arg_studios.arg_weaponry.attachment.registry;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinitionParser;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.tooltip.TooltipDocumentLoader;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
@@ -131,6 +132,11 @@ public final class AttachmentDefinitionLoader {
                     "document root is not an object"));
             return;
         }
+
+        // A definition may keep its tooltip block in a document of its own: 'tooltip': '<namespace>:<path>' is resolved
+        // below 'tooltips/', exactly like a 'display' reference, so the retained document carries the array the tooltip
+        // feature has always read and nothing downstream changes.
+        TooltipDocumentLoader.resolveInto(pack, document, packRelative, report);
 
         AttachmentDefinition definition =
                 new AttachmentDefinitionParser(pack.id(), packRelative, fileIdentity, report).parse(document);
