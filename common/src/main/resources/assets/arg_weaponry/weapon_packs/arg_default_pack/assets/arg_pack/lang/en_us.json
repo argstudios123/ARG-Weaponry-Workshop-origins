@@ -45,11 +45,8 @@
   "arg_pack:reflex_sight.type_tag": "Scope",
   "arg_pack:dmr_default_scope.tooltip.title": "DMR Marksman Scope",
 
-  "attachment_category.muzzle": "Muzzle",
-  "attachment_category.scope": "Scope",
-  "attachment_category.grips": "Grip",
-  "attachment_category.stock": "Stock",
-  "attachment_category.barrel": "Barrel",
-  "attachment_category.magazine": "Magazine",
-  "attachment_category.custom": "Custom"
+  "arg_pack.category.muzzle.name" : "Muzzles",
+  "arg_pack.category.scope.name" : "Scopes",
+  "arg_pack.category.grips.name" : "Grips"
+
 }
