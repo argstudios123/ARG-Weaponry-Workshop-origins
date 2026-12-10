@@ -3,6 +3,8 @@
   "attachment_id": "arg_pack:arg_suppressor",
   "type": "attachment",
   "attachment_category": "muzzle", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.muzzle.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/grip_category.png",
   "attachment_tag_groups": [
     "arg_muzzle_default",
     "arg_suppressors_default"

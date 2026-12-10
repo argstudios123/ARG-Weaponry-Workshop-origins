@@ -3,6 +3,8 @@
   "attachment_id": "arg_pack:skeleton_grip",
   "type": "attachment",
   "attachment_category": "grips", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.grips.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/grip_category.png",
   "tooltip": "arg_pack:attachments/skeleton_grip_tooltip",
   "attachment_tag_groups": [
     "arg_grips_default"

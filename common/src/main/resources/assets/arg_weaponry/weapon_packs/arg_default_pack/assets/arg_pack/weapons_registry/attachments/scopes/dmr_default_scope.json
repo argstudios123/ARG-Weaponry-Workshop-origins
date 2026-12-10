@@ -3,6 +3,8 @@
   "attachment_id": "arg_pack:dmr_default_scope",
   "type": "attachment",
   "attachment_category": "scope", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.scope.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/grip_category.png",
   "attachment_tag_groups": [
     "arg_scope_default"
   ],
