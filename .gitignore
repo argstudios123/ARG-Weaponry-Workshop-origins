@@ -25,3 +25,4 @@ runs
 
 # third-party reference mods ONLY used for refrences development purposes
 /refrence_mods/
+.gradle-user/
