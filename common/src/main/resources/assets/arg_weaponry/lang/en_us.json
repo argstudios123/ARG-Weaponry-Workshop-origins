@@ -43,6 +43,7 @@
   "subtitles.arg_weaponry.ui.attachment_slot_hover": "Attachment Slot Hover",
   "subtitles.arg_weaponry.ui.attachment_card_hover": "Attachment Card Hover",
   "gui.arg_weaponry.attachments.no_attachment": "No attachment",
+  "gui.arg_weaponry.attachments.no_attachments": "No attachments",
   "gui.arg_weaponry.attachments.settings": "Display Settings",
   "gui.arg_weaponry.attachments.background": "BACKGROUND",
   "gui.arg_weaponry.attachments.font": "FONT",
