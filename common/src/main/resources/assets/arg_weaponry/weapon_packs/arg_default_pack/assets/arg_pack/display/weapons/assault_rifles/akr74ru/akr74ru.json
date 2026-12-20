@@ -1,0 +1,85 @@
+{
+  "animations": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru",
+  "model": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru",
+  "texture": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru",
+  "slot": "arg_pack:gui/hud/slots/akr74ru",
+  "display_views": {
+    "thirdperson_righthand": {
+      "translation": [
+        0.02,
+        1.19,
+        -3.33
+      ],
+      "scale": [
+        0.59,
+        0.59,
+        0.59
+      ]
+    },
+    "thirdperson_lefthand": {
+      "translation": [
+        0.02,
+        1.19,
+        -3.33
+      ],
+      "scale": [
+        0.59,
+        0.59,
+        0.59
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        -3.6380107,
+        0
+      ],
+      "scale": [
+        0.63,
+        0.63,
+        0.63
+      ]
+    },
+    "fixed": {
+      "translation": [
+        5.4529605,
+        0.88,
+        -0.5702297
+      ],
+      "rotation": [
+        0.93,
+        -89.44,
+        0
+      ],
+      "scale": [
+        1.27,
+        1.27,
+        1.27
+      ]
+    },
+    "head": {
+      "scale": [
+        0,
+        0,
+        0
+      ]
+    },
+    "on_shelf": {
+      "translation": [
+        0,
+        -3.633838,
+        1.373437
+      ],
+      "rotation": [
+        66.9157,
+        44.15,
+        4.01
+      ],
+      "scale": [
+        0.69,
+        0.69,
+        0.69
+      ]
+    }
+  }
+}

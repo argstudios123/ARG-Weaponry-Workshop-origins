@@ -181,7 +181,7 @@ final class ServerEquipAuthority {
         if (!(stack.getItem() instanceof WeaponItem weapon)) {
             return;
         }
-        WeaponDefinition definition = weapon.definition();
+        WeaponDefinition definition = weapon.configuredDefinition(stack);
         boolean handled = DrawHolsterManager.handles(definition);
         if (!handled && !DrawHolsterManager.ownsLifecycle(previous == null ? null : previous.definition(), definition)) {
             // No clip on either side of the change: no window, no flag and no sound, exactly as before this feature existed.
@@ -243,7 +243,7 @@ final class ServerEquipAuthority {
         if (!(stack.getItem() instanceof WeaponItem weapon)) {
             return;
         }
-        WeaponDefinition definition = weapon.definition();
+        WeaponDefinition definition = weapon.configuredDefinition(stack);
         if (!EquipAnimationResolver.hasHolsterClip(definition) || !DrawHolsterManager.handles(definition)) {
             return;
         }

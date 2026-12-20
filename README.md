@@ -79,9 +79,19 @@ exists. The files are collected in `build/distributions/`.
 | `./gradlew buildUniversalJar` | `arg_weaponry-universal-<minecraft>-<version>.jar` | Both implementations and both loaders' metadata, with one merged copy of the common classes/resources. |
 
 `buildFabricJar` and `buildNeoForgeJar` depend only on the matching module, so building one loader never packages the
-other. `buildUniversalJar` depends on both loader jars and merges them; the conflicting service-provider files are merged
-into one list and `Services` selects the provider that belongs to the loader that is actually running. The existing
-`./gradlew build` and the module-specific tasks (`:fabric:build`, `:neoforge:build`, …) are unchanged.
+other. `buildUniversalJar` depends on both loader jars and merges them. The two service-provider declarations cannot simply
+be concatenated and handed to `ServiceLoader`: it resolves every declared provider class before comparing names, and the
+provider of the loader that is not running names classes that do not exist there. The merged files are therefore read by
+`LoaderServices`, which instantiates only the provider of the loader that is actually present and skips any candidate it
+cannot link, so the one archive loads on either loader. The existing `./gradlew build` and the module-specific tasks
+(`:fabric:build`, `:neoforge:build`, …) are unchanged.
+
+Install exactly one of the three files. The universal jar already contains both implementations, so it must not sit next
+to a loader-specific jar in the same `mods` directory: both register the same mod id.
+
+The `build` prefix is optional: `./gradlew universalJar`, `./gradlew fabricJar`, `./gradlew neoforgeJar` (or
+`neoForgeJar`) are registered aliases for those three commands and run exactly the same tasks, so either spelling
+produces the file described above. Both names are listed by `./gradlew tasks --group distribution`.
 
 Run the shared unit tests with `./gradlew :common:test`.
 

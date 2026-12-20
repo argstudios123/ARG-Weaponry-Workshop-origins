@@ -2,6 +2,9 @@ package com.arg_studios.arg_weaponry.weapon;
 
 import com.arg_studios.arg_weaponry.client.display.SlotTextureId;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideEntry;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideFeature;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideResolver;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
@@ -62,15 +65,18 @@ public final class WeaponReferenceValidator {
     private void run() {
         Set<String> animationNames = validateDisplay();
         validateAnimationNames(animationNames);
+        validateMagazineOverrideAnimations(animationNames);
         validateSounds();
         validateReusableAnimations();
         validateHudUi();
         validateAmmunition();
         validateMuzzleFlash();
 
-        report.info(pack.id(), sourceName, "$", "Not resolved by this milestone: sound playback. Glowing-part and "
-                + "muzzle-flash bone names are resolved against the parsed geometry when the weapon is first drawn, "
-                + "because only the model knows its bones; a name that matches no bone is reported there");
+        report.info(pack.id(), sourceName, "$", "Not resolved by this milestone: sound playback. Glowing-part, "
+                + "muzzle-flash and magazine_override bone names are resolved against the parsed geometry when the "
+                + "weapon is first drawn, because only the model knows its bones; a name that matches no bone is "
+                + "reported there once, and a magazine bone or show_bone the model lacks falls back to "
+                + "default_magazine");
     }
 
     // --- display configuration ---
@@ -235,6 +241,86 @@ public final class WeaponReferenceValidator {
         for (int i = 0; i < weapon.fireAnimations().size(); i++) {
             checkAnimation("$.fire_anims[" + i + "].name", weapon.fireAnimations().get(i).name(), knownAnimations);
         }
+    }
+
+    /**
+     * Checks the animation names a {@code magazine_override} entry declares.
+     *
+     * <p>An override may replace the reload sequence and any of the five selection lists, so its clips are authored
+     * exactly like the gun's own and must resolve exactly like them. Every name is checked against the weapon's animation
+     * resource; a missing clip leaves the override in place (it simply plays nothing for that entry), which is why this is
+     * a warning rather than a rejection.</p>
+     *
+     * @param knownAnimations the animation names the weapon's resource defines
+     */
+    private void validateMagazineOverrideAnimations(Set<String> knownAnimations) {
+        if (knownAnimations.isEmpty()) {
+            return;
+        }
+        MagazineOverrideFeature feature = MagazineOverrideResolver.featureOf(weapon);
+        if (feature == null || feature.overrides().isEmpty()) {
+            return;
+        }
+        String base = magazineOverridePointer();
+        for (int index = 0; index < feature.overrides().size(); index++) {
+            MagazineOverrideEntry override = feature.overrides().get(index);
+            String entryPointer = base + "[" + index + "]";
+            if (override.reloadSequences() != null) {
+                for (int step = 0; step < override.reloadSequences().size(); step++) {
+                    checkAnimation(entryPointer + ".reload_sequences[" + step + "].animation",
+                            override.reloadSequences().get(step).animation(), knownAnimations);
+                }
+            }
+            if (override.drawAnimations() != null) {
+                for (int clip = 0; clip < override.drawAnimations().size(); clip++) {
+                    checkAnimation(entryPointer + ".draw_anims[" + clip + "].name",
+                            override.drawAnimations().get(clip).name(), knownAnimations);
+                }
+            }
+            checkSelections(entryPointer + ".inspect_anims", override.inspectAnimations(), knownAnimations);
+            checkSelections(entryPointer + ".holster_anims", override.holsterAnimations(), knownAnimations);
+            checkSelections(entryPointer + ".idle_anims", override.idleAnimations(), knownAnimations);
+            checkSelections(entryPointer + ".fire_anims", override.fireAnimations(), knownAnimations);
+        }
+    }
+
+    /**
+     * @param pointer     the JSON pointer of one selection list
+     * @param selections  the declared list, possibly {@code null} when the override keeps the gun's own
+     * @param knownAnimations the animation names the weapon's resource defines
+     */
+    private void checkSelections(String pointer, List<WeaponDefinition.AnimationSelection> selections,
+                                 Set<String> knownAnimations) {
+        if (selections == null) {
+            return;
+        }
+        for (int index = 0; index < selections.size(); index++) {
+            checkAnimation(pointer + "[" + index + "].name", selections.get(index).name(), knownAnimations);
+        }
+    }
+
+    /**
+     * @return the JSON pointer of the weapon's {@code magazine_overrides} array, with its real
+     *         {@code advanced_features} index when the document is available
+     */
+    private String magazineOverridePointer() {
+        JsonObject source = weapon.source();
+        JsonElement features = source == null ? null : source.get("advanced_features");
+        if (features != null && features.isJsonArray()) {
+            var array = features.getAsJsonArray();
+            for (int index = 0; index < array.size(); index++) {
+                JsonElement element = array.get(index);
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonElement type = element.getAsJsonObject().get("feature_type");
+                if (JsonValues.isString(type)
+                        && MagazineOverrideFeature.TYPE.equalsIgnoreCase(type.getAsString().trim())) {
+                    return "$.advanced_features[" + index + "]." + MagazineOverrideFeature.MAGAZINE_OVERRIDES;
+                }
+            }
+        }
+        return "$.advanced_features." + MagazineOverrideFeature.MAGAZINE_OVERRIDES;
     }
 
     private void checkAnimation(String pointer, String animationName, Set<String> knownAnimations) {

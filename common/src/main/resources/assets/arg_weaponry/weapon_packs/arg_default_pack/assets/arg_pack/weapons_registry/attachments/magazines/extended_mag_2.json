@@ -1,0 +1,27 @@
+{
+  "attachment_name": "extended_mag_2",
+  "attachment_id": "arg_pack:extended_mag_2",
+  "type": "attachment",
+  "attachment_category": "magazines", 
+  "attachment_category_name" : "arg_pack.category.magazines.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/grip_category.png",
+  "tooltip": "arg_pack:attachments/magazines/extended_mag_2_tooltip",
+  "attachment_tag_groups": [
+    "arg_magazines_default",
+    "arg_rifle_mags"
+  ],
+  "needs_connectors" : false,
+  "display": "arg_pack:attachments/magazines/extended_mag_2",
+  "advanced_features": [
+    {
+      "feature_type" : "extended_magazine",
+      "enable_feature" : true
+    },
+    {
+      "feature_type" : "weapon_modifiers",
+      "modifiers": {
+        "aim_speed_multiplier": 1.1
+      }
+    }
+  ]
+}

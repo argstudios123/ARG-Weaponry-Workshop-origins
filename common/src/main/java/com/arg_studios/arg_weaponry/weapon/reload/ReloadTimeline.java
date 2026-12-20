@@ -201,7 +201,10 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
     /**
      * Plans one reload.
      *
-     * @param steps            the declared {@code reload_sequences}, in file order; may be {@code null} or empty
+     * @param steps            the effective {@code reload_sequences} for the fitted magazine - the override's list when it
+     *                         declares one, the gun's own otherwise, with the {@code using_extended_mag_attachment} steps
+     *                         already filtered by {@code MagazineOverrideResolver} - in file order; may be {@code null} or
+     *                         empty
      * @param magazineAmmo     the magazine count at reload start
      * @param capacity         the finite magazine capacity
      * @param reserveAvailable the rounds the inventory can actually supply (Creative supply already folded in)

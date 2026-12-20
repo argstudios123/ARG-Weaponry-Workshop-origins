@@ -8,6 +8,7 @@ import com.arg_studios.arg_weaponry.config.ArgConfig;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.pack.ContentPackResources;
+import com.arg_studios.arg_weaponry.weapon.AmmoCapacity;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.ammo.AmmunitionRegistry;
@@ -181,8 +182,10 @@ public final class WeaponHudRenderer {
     private static WeaponHudData data(Minecraft minecraft, Held held) {
         WeaponState state = held.item().state(held.stack());
         int ammo = state == null ? 0 : state.ammo();
-        int capacity = held.item().ammoCapacity() != null && held.item().ammoCapacity().isFinite()
-                ? held.item().magazineCapacity() : 0;
+        // The capacity of this stack, not of the definition: a fitted magazine may replace the gun's own size, so the
+        // HUD has to show the same number the reload and the firing rules use.
+        AmmoCapacity effective = held.item().ammoCapacity(held.stack());
+        int capacity = effective != null && effective.isFinite() ? effective.rounds() : 0;
         int reserve = 0;
         try {
             var ids = AmmunitionRegistry.compatibleItemIds(held.definition());

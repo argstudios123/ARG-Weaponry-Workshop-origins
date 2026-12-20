@@ -84,10 +84,16 @@ public final class AttachmentStaticItemModel implements ItemModel {
         ResourceId displayId = attachment.definition().displayDocument();
         WeaponDisplay display = displayId == null ? null
                 : WeaponDisplayCache.instance().get(attachment.pack(), displayId).orElse(null);
-        if (display == null || !display.isRenderable()) {
+        if (display == null) {
             logOnce("fallback|" + attachment.attachmentId() + "|" + contextName,
                     "[ARG] Attachment item '{}' falls back to its icon in '{}': its display configuration could not be "
                             + "resolved", attachment.attachmentId(), contextName);
+            return false;
+        }
+        // A display document that resolves but declares no model (or no texture) describes an attachment that is drawn
+        // as its flat icon on purpose - a magazine that only swaps bones is one, since it has no geometry to mount. That
+        // is its design, not a failure, so nothing is reported: the item keeps its icon and the world keeps its frame.
+        if (!display.isRenderable()) {
             return false;
         }
         WeaponModel model = WeaponModelCache.instance().get(attachment.pack(), display.model());

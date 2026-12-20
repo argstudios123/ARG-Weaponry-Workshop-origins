@@ -71,6 +71,26 @@ class AttachmentDefaultsTest {
         assertFalse(AttachmentLimits.defaults().maxTotal() <= 0, "the limits the seeding respects are configured");
     }
 
+    @Test
+    void aConnectorlessDefaultBelongsToItsCategoryVirtualSlot() {
+        assertEquals("magazines", AttachmentDefaults.slotFor(AttachmentRegistryTest.registry(),
+                        AttachmentRegistryTest.definition("extended_mag_1", "magazines", List.of("rifle_mags"), false),
+                        List.of("magazines")),
+                "a connector-less default has no connector to name a slot with: its category's mount is its place");
+    }
+
+    @Test
+    void aConnectorlessDefaultIsSkippedWhenTheWeaponOffersNoSuchSlot() {
+        assertNull(AttachmentDefaults.slotFor(AttachmentRegistryTest.registry(),
+                        AttachmentRegistryTest.definition("extended_mag_1", "magazines", List.of("rifle_mags"), false),
+                        List.of()),
+                "a weapon without that mount cannot carry it, and must not place it anywhere else");
+        assertNull(AttachmentDefaults.slotFor(AttachmentRegistryTest.registry(),
+                        AttachmentRegistryTest.definition("extended_mag_1", "magazines", List.of("rifle_mags"), false),
+                        List.of("scope")),
+                "a real connector of another category is never chosen for it");
+    }
+
     /**
      * @param pack the shipped pack
      * @return the registry built from it

@@ -2,18 +2,18 @@ package com.arg_studios.arg_weaponry.attachment.weapon;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.attachment.authority.AttachmentAuthority;
+import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentHost;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentVerdict;
+import com.arg_studios.arg_weaponry.attachment.compatibility.VirtualSlots;
 import com.arg_studios.arg_weaponry.attachment.connector.AttachmentConnectors;
 import com.arg_studios.arg_weaponry.attachment.networking.AttachmentHosts;
 import com.arg_studios.arg_weaponry.attachment.connector.HostModelResolution;
-import com.arg_studios.arg_weaponry.attachment.connector.HostSource;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentLimits;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
 import com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
-import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import net.minecraft.world.item.ItemStack;
@@ -68,9 +68,11 @@ public final class AttachmentDefaults {
             return 0;
         }
         AttachmentHosts.clear();
-        HostModelResolution resolution = AttachmentHosts.resolveHostModel(HostSource.of(pack, definition),
-                new ValidationReport());
-        if (resolution.status() != HostModelResolution.Status.RESOLVED) {
+        HostModelResolution resolution = AttachmentHosts.status(pack, definition);
+        // [needs_connectors] The host, not the raw model resolution: a weapon that offers a virtual slot can carry a
+        // connector-less default even though no bone hosts it, and a weapon with none keeps the old behaviour.
+        AttachmentHost host = AttachmentHosts.weapon(pack, definition);
+        if (!host.hasSlots()) {
             reportOnce("host|" + definition.authoritativeId(), "The default attachments of '" + definition.name()
                     + "' were not applied: " + resolution.describeFailure(definition.name()));
             return 0;
@@ -85,15 +87,18 @@ public final class AttachmentDefaults {
                         + definition.name() + "' is not provided by any content pack and is skipped");
                 continue;
             }
-            String slot = firstConnectorSlot(registry, attachment);
+            String slot = slotFor(registry, attachment, host.virtualSlots());
             if (slot == null) {
                 reportOnce("noconnector|" + id, "The default attachment '" + id + "' of '" + definition.name()
-                        + "' has no attachment connector and is skipped");
+                        + "' is skipped: it " + (attachment.needsConnectors()
+                        ? "exposes no attachment connector"
+                        : "needs no connector and this weapon offers no virtual '"
+                        + (attachment.category() == null ? "?" : attachment.category().id()) + "' slot"));
                 continue;
             }
             AttachmentAuthority.Result result = AttachmentAuthority.install(tree, attachment,
-                    configuration.policy(), resolution.slots(), AttachmentConnectors.slots(registry, attachment), slot,
-                    AttachmentLimits.current());
+                    configuration.policy(), host.allSlots(), AttachmentConnectors.slots(registry, attachment), slot,
+                    AttachmentLimits.current(), host.virtualSlots());
             if (!result.accepted()) {
                 reportOnce("refused|" + definition.authoritativeId() + "|" + id + "|" + slot, "The default attachment '" + id
                         + "' of '" + definition.name() + "' was refused at '" + slot + "': "
@@ -143,6 +148,33 @@ public final class AttachmentDefaults {
     public static String firstConnectorSlot(AttachmentRegistry registry, AttachmentDefinition attachment) {
         List<String> slots = AttachmentConnectors.slots(registry, attachment);
         return slots.isEmpty() ? null : slots.get(0);
+    }
+
+    /**
+     * The slot a default attachment belongs on.
+     *
+     * <p>An attachment that needs no connector is never mounted, so it has no connector of its own to name a slot with: it
+     * belongs in the virtual slot its category owns - and only when this weapon really offers that slot, which the host
+     * decides from the content and never assumes here.</p>
+     *
+     * @param registry     the live registry
+     * @param attachment   the default attachment, may be {@code null}
+     * @param virtualSlots the virtual slots the weapon host offers, may be {@code null}
+     * @return the slot name, or {@code null} when this weapon cannot carry that attachment
+     */
+    public static String slotFor(AttachmentRegistry registry, AttachmentDefinition attachment,
+                                 List<String> virtualSlots) {
+        if (attachment == null) {
+            return null;
+        }
+        if (attachment.needsConnectors()) {
+            return firstConnectorSlot(registry, attachment);
+        }
+        String category = attachment.category() == null ? null : attachment.category().id();
+        if (category == null || category.isBlank()) {
+            return null;
+        }
+        return VirtualSlots.offers(virtualSlots, category) ? category.trim() : null;
     }
 
     private static String verdictDescription(AttachmentVerdict verdict) {

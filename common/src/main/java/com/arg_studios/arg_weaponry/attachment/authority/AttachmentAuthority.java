@@ -3,6 +3,7 @@ package com.arg_studios.arg_weaponry.attachment.authority;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentCompatibility;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentCompatibilityPolicy;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentVerdict;
+import com.arg_studios.arg_weaponry.attachment.compatibility.VirtualSlots;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentLimits;
@@ -63,6 +64,36 @@ public final class AttachmentAuthority {
     public static AttachmentVerdict check(AttachmentTree tree, AttachmentDefinition candidate,
                                           AttachmentCompatibilityPolicy hostPolicy, List<String> hostSlots,
                                           List<String> attachmentSlots, String slotPath, AttachmentLimits limits) {
+        return check(tree, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits, List.of());
+    }
+
+    /**
+     * The virtual-slot-aware form of {@link #check(AttachmentTree, AttachmentDefinition,
+     * AttachmentCompatibilityPolicy, List, List, String, AttachmentLimits)}.
+     *
+     * <p>A <strong>virtual slot</strong> is a mount a host offers without a connector bone. It comes from the content: a
+     * category that has at least one attachment declaring {@code needs_connectors: false} gets one ({@code magazines}
+     * today), because such an attachment has no geometry and can therefore never expose a connector of its own. Two
+     * conditions replace the connector requirement there - the attachment must <em>belong</em> to the slot's category (its
+     * {@code attachment_category} must equal the slot name) and it must declare that it needs no connector - which is what
+     * keeps every other attachment, and every attachment that does need a connector, out of it. All remaining rules - the
+     * host offering the slot, the depth and total limits, the group/id compatibility policy, one attachment per slot and
+     * the cycle rule - run exactly as they do for a connector slot.</p>
+     *
+     * @param tree            the current tree
+     * @param candidate       the attachment to install
+     * @param hostPolicy      the policy of the host
+     * @param hostSlots       every slot the host offers, connector slots and virtual ones
+     * @param attachmentSlots the slot names the attachment's own model exposes, {@code null} when unknown
+     * @param slotPath        the slot path to install on
+     * @param limits          the limits to enforce
+     * @param virtualSlots    the slots of {@code hostSlots} that are virtual, may be {@code null}
+     * @return the verdict only
+     */
+    public static AttachmentVerdict check(AttachmentTree tree, AttachmentDefinition candidate,
+                                          AttachmentCompatibilityPolicy hostPolicy, List<String> hostSlots,
+                                          List<String> attachmentSlots, String slotPath, AttachmentLimits limits,
+                                          List<String> virtualSlots) {
         AttachmentTree effectiveTree = tree == null ? AttachmentTree.EMPTY : tree;
         AttachmentLimits effectiveLimits = limits == null ? AttachmentLimits.current() : limits;
         if (candidate == null) {
@@ -106,11 +137,24 @@ public final class AttachmentAuthority {
         if (hostSlots == null || !hostSlots.contains(install.slot())) {
             return AttachmentVerdict.CONNECTOR_NOT_FOUND;
         }
-        // The attachment side of the same rule: it needs a connector of its own to be aligned onto the host's. Checked
-        // before the content rules so that "this attachment has no mount for that slot" is the answer a creator sees,
-        // rather than a vague mismatch further down. A {@code null} list means the caller has no model information and the
-        // check is skipped - the two production callers always pass a real list, and an empty one means "no connector".
-        if (attachmentSlots != null && !attachmentSlots.contains(install.slot())) {
+        // The attachment side of the same rule: on a connector slot the attachment needs a connector of its own to be
+        // aligned onto the host's. Checked before the content rules so that "this attachment has no mount for that slot"
+        // is the answer a creator sees, rather than a vague mismatch further down. A {@code null} list means the caller
+        // has no model information and the check is skipped - the production callers always pass a real list, and an
+        // empty one means "no connector".
+        //
+        // A virtual slot is the one exception, and it is not a hole in the rule: nothing is mounted geometrically there.
+        // Two conditions replace the connector requirement - the attachment must belong to the slot's category, and it
+        // must declare that it needs no connector - so an optic can never take the magazine mount just because the gun
+        // supports its group, and an attachment that does need a connector cannot be aligned onto a mount with no bone.
+        if (VirtualSlots.offers(virtualSlots, install.slot())) {
+            if (candidate.category() == null || !install.slot().equalsIgnoreCase(candidate.category().id())) {
+                return AttachmentVerdict.SLOT_MISMATCH;
+            }
+            if (candidate.needsConnectors()) {
+                return AttachmentVerdict.ATTACHMENT_CONNECTOR_MISSING;
+            }
+        } else if (attachmentSlots != null && !attachmentSlots.contains(install.slot())) {
             return AttachmentVerdict.ATTACHMENT_CONNECTOR_MISSING;
         }
 
@@ -144,9 +188,34 @@ public final class AttachmentAuthority {
     public static Result install(AttachmentTree tree, AttachmentDefinition candidate,
                                  AttachmentCompatibilityPolicy hostPolicy, List<String> hostSlots,
                                  List<String> attachmentSlots, String slotPath, AttachmentLimits limits) {
+        return install(tree, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits, List.of());
+    }
+
+    /**
+     * The virtual-slot-aware form of {@link #install(AttachmentTree, AttachmentDefinition,
+     * AttachmentCompatibilityPolicy, List, List, String, AttachmentLimits)}.
+     *
+     * <p>See {@link #check(AttachmentTree, AttachmentDefinition, AttachmentCompatibilityPolicy, List, List, String,
+     * AttachmentLimits, List)} for what a virtual slot changes - the attachment needs no connector of its own, but must
+     * declare the slot's category - and what it does not.</p>
+     *
+     * @param tree            the current tree
+     * @param candidate       the attachment to install
+     * @param hostPolicy      the policy of the host
+     * @param hostSlots       every slot the host offers, connector slots and virtual ones
+     * @param attachmentSlots the slot names the attachment's own model exposes, {@code null} when unknown
+     * @param slotPath        the slot path to install on
+     * @param limits          the limits to enforce
+     * @param virtualSlots    the slots of {@code hostSlots} that are virtual, may be {@code null}
+     * @return the verdict and the resulting tree
+     */
+    public static Result install(AttachmentTree tree, AttachmentDefinition candidate,
+                                 AttachmentCompatibilityPolicy hostPolicy, List<String> hostSlots,
+                                 List<String> attachmentSlots, String slotPath, AttachmentLimits limits,
+                                 List<String> virtualSlots) {
         AttachmentTree effectiveTree = tree == null ? AttachmentTree.EMPTY : tree;
         AttachmentVerdict verdict =
-                check(effectiveTree, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits);
+                check(effectiveTree, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits, virtualSlots);
         if (!verdict.isAccepted()) {
             return new Result(verdict, effectiveTree);
         }
@@ -173,6 +242,27 @@ public final class AttachmentAuthority {
     public static Result installReplacing(AttachmentTree tree, AttachmentDefinition candidate,
                                           AttachmentCompatibilityPolicy hostPolicy, List<String> hostSlots,
                                           List<String> attachmentSlots, String slotPath, AttachmentLimits limits) {
+        return installReplacing(tree, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits, List.of());
+    }
+
+    /**
+     * The virtual-slot-aware form of {@link #installReplacing(AttachmentTree, AttachmentDefinition,
+     * AttachmentCompatibilityPolicy, List, List, String, AttachmentLimits)}.
+     *
+     * @param tree            the current tree
+     * @param candidate       the attachment to install
+     * @param hostPolicy      the policy of the host
+     * @param hostSlots       every slot the host offers, connector slots and virtual ones
+     * @param attachmentSlots the slot names the attachment's own model exposes, {@code null} when unknown
+     * @param slotPath        the slot path to install on
+     * @param limits          the limits to enforce
+     * @param virtualSlots    the slots of {@code hostSlots} that are virtual, may be {@code null}
+     * @return the verdict and the resulting tree
+     */
+    public static Result installReplacing(AttachmentTree tree, AttachmentDefinition candidate,
+                                          AttachmentCompatibilityPolicy hostPolicy, List<String> hostSlots,
+                                          List<String> attachmentSlots, String slotPath, AttachmentLimits limits,
+                                          List<String> virtualSlots) {
         AttachmentTree effectiveTree = tree == null ? AttachmentTree.EMPTY : tree;
         if (candidate == null) {
             return new Result(AttachmentVerdict.UNKNOWN_ATTACHMENT, effectiveTree);
@@ -191,7 +281,7 @@ public final class AttachmentAuthority {
             return new Result(AttachmentVerdict.ACCEPTED, effectiveTree);
         }
         AttachmentTree working = existing == null ? effectiveTree : effectiveTree.without(path);
-        return install(working, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits);
+        return install(working, candidate, hostPolicy, hostSlots, attachmentSlots, slotPath, limits, virtualSlots);
     }
 
     /**

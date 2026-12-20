@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.attachment.client.input;
 
 import com.arg_studios.arg_weaponry.attachment.client.aiming.ScopeZoomSelection;
+import com.arg_studios.arg_weaponry.client.aiming.WeaponAiming;
 import com.arg_studios.arg_weaponry.client.input.WeaponKeyCategory;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
@@ -68,6 +69,7 @@ public final class ScopeZoomKey {
         if (result == null) {
             return null;
         }
+        WeaponAiming.onScopeStep(player, stack);
         // The action bar is the project's existing weapon-feedback channel (the fire-mode key uses it too), so the chosen
         // magnification is visible without touching the HUD.
         player.sendOverlayMessage(Component.translatable("arg_weaponry.scope_zoom.changed", result.label())

@@ -73,21 +73,7 @@ import java.util.List;
 import java.util.Locale;
 
 
-/**
- * The attachment customization screen.
- *
- * <h2>What it is</h2>
- * <p>A connected interface over the live world: the attachment-slot column on the left, the compatible attachments beside
- * it with the selected attachment's detail underneath, a compact preset strip and the control bar at the bottom. The right
- * of the screen is left completely alone - no background, no blur, no darkening - so the world and the first-person weapon
- * stay visible while the weapon plays its authored customization pose.</p>
- *
- * <h2>What it is not</h2>
- * <p>It is not the authority. Installing and removing are requests; the server decides and the approved tree arrives on the
- * item stack. The screen only ever shows what the stack says, plus the last verdict, so it can never display an
- * installation the server refused. Every value it draws - the slots, the candidates, the installed state, the stat lines -
- * is read from the existing attachment model, which this redesign does not touch.</p>
- */
+
 public final class AttachmentScreen extends Screen {
 
     /** The room the heading leaves for the settings button at the right of the slot column. */
@@ -919,9 +905,11 @@ public final class AttachmentScreen extends Screen {
 
         List<AttachmentSlotEntry> slots = model.slots();
         if (slots.isEmpty()) {
-            drawWrapped(graphics, "No connectors", rows.x(), rows.y(), rows.width(), AttachmentScreenTheme.WARNING);
-            drawWrapped(graphics, noConnectorReason(), rows.x(), rows.y() + bodyLineHeight() + 2, rows.width(),
-                    AttachmentScreenTheme.TEXT_MUTED);
+            // A weapon whose model declares no connector gets one statement and nothing under it. Why the list is empty
+            // is diagnostics - it names bones, ids and the pack that was loaded - so it belongs in the log, where
+            // AttachmentHosts already reports it, and never in the interface.
+            drawWrapped(graphics, translated("gui.arg_weaponry.attachments.no_attachments", "No attachments"),
+                    rows.x(), rows.y(), rows.width(), AttachmentScreenTheme.WARNING);
             return;
         }
         int rowHeight = layout.slotRowHeight();
@@ -1197,6 +1185,7 @@ public final class AttachmentScreen extends Screen {
             return;
         }
         int inset = layout.rowInset();
+        List<AttachmentSlotEntry> slots = model.slots();
         AttachmentSlotEntry slot = selectedSlotEntry();
         AttachmentCategoryCatalog catalog = AttachmentRepository.registry().categoryCatalog();
         List<AttachmentListEntry> candidates = model.candidatesFor(selectedSlot);
@@ -1242,9 +1231,12 @@ public final class AttachmentScreen extends Screen {
         if (candidates.isEmpty()) {
             // One line, and only one: the player-facing statement of the empty state. The rejection reason behind it is
             // diagnostics (it names tags, groups and limits), so it belongs in the log - where it already is - and never in
-            // the interface.
-            String hint = selectedSlot.isEmpty() ? "Select a slot" : "No compatible attachment";
-            body(graphics, bodyFit(hint, rows.width()), rows.x(), rows.y() + 2, AttachmentScreenTheme.WARNING);
+            // the interface. A weapon that offers no connector at all has nothing to select, so the prompt is not drawn:
+            // the slot column already says so.
+            if (!slots.isEmpty()) {
+                String hint = selectedSlot.isEmpty() ? "Select a slot" : "No compatible attachment";
+                body(graphics, bodyFit(hint, rows.width()), rows.x(), rows.y() + 2, AttachmentScreenTheme.WARNING);
+            }
             return;
         }
         int rowHeight = layout.optionRowHeight();
@@ -1393,8 +1385,14 @@ public final class AttachmentScreen extends Screen {
      */
     private boolean hasChildSlots(AttachmentListEntry entry) {
         AttachmentRegistry registry = AttachmentRepository.registry();
-        ContentPack pack = registry.packOf(entry.definition().id());
-        WeaponModel model = ConnectorCatalog.instance().model(pack, entry.definition().model());
+        AttachmentDefinition definition = entry.definition();
+        if (!definition.needsConnectors()) {
+            // [needs_connectors] It is never mounted and declares no model, so it can never expose a child connector - and
+            // asking the model cache for it would report a missing resource the content deliberately does not ship.
+            return false;
+        }
+        ContentPack pack = registry.packOf(definition.id());
+        WeaponModel model = ConnectorCatalog.instance().model(pack, definition.model());
         return model != null && !ConnectorResolver.slotNames(model).isEmpty();
     }
 
@@ -2960,17 +2958,6 @@ public final class AttachmentScreen extends Screen {
         int fadedText = (Math.round(((textColour >>> 24) & 0xFF) * alpha) << 24) | (textColour & 0x00FFFFFF);
         body(graphics, bodyFit(message, width - pad * 2), x + pad,
                 y + Math.max(0, (height - bodyLineHeight()) / 2), fadedText);
-    }
-
-    /**
-     * @return why the equipped weapon offers no connector, in the words of the resolution that failed
-     */
-    private String noConnectorReason() {
-        if (weapon == null) {
-            return "no weapon is being customized";
-        }
-        return AttachmentHosts.status(weapon.pack(), weapon.definition())
-                .describeFailure(weapon.definition().name());
     }
 
     /**

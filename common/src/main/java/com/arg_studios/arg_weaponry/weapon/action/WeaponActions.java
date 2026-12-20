@@ -78,7 +78,7 @@ public final class WeaponActions {
             return WeaponActionResult.NOT_A_WEAPON;
         }
         WeaponState state = weapon.state(stack);
-        return WeaponActionRules.validateFire(weapon.ammoCapacity(), state, weapon.definition().firingModes(),
+        return WeaponActionRules.validateFire(weapon.ammoCapacity(stack), state, weapon.definition().firingModes(),
                 weapon.definition().allowFiringWhenSprinting(), player.isSprinting());
     }
 
@@ -109,7 +109,7 @@ public final class WeaponActions {
             return WeaponActionResult.NOT_A_WEAPON;
         }
         WeaponState state = weapon.state(stack);
-        AmmoCapacity capacity = weapon.ammoCapacity();
+        AmmoCapacity capacity = weapon.ammoCapacity(stack);
         if (capacity != null && capacity.isUnlimited()) {
             // Nothing to reload and nothing to count: answering here keeps the inventory scan out of the path.
             return WeaponActionRules.validateReload(capacity, state, 0);

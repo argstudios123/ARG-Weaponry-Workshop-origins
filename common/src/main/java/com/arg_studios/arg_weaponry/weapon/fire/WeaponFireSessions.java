@@ -150,7 +150,7 @@ public final class WeaponFireSessions {
         if (!WeaponCompatibility.isUsable(playerId)) {
             return reject(player, hand, sequence, WeaponActionResult.CONTENT_MISMATCH);
         }
-        AmmoCapacity capacity = weapon.ammoCapacity();
+        AmmoCapacity capacity = weapon.ammoCapacity(stack);
         WeaponActionResult allowed = WeaponActionRules.validateFire(capacity, state, definition.firingModes(),
                 definition.allowFiringWhenSprinting(), player.isSprinting());
         if (!allowed.isAllowed()) {
@@ -374,7 +374,7 @@ public final class WeaponFireSessions {
             // the weapon no longer selects.
             return WeaponActionResult.FIRE_MODE_UNSUPPORTED;
         }
-        WeaponActionResult validation = WeaponActionRules.validateFire(weapon.ammoCapacity(), state,
+        WeaponActionResult validation = WeaponActionRules.validateFire(weapon.ammoCapacity(stack), state,
                 definition.firingModes(), definition.allowFiringWhenSprinting(), player.isSprinting());
         return validation.isAllowed() ? null : validation;
     }

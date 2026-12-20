@@ -106,6 +106,25 @@ public final class ScopeZoomStore {
     }
 
     /**
+     * Advances one clamped step without wrapping.
+     *
+     * <p>Scroll input uses this instead of {@link #cycle(StackKey, int)}: at the first or last level the index stays
+     * where it is. The pure form keeps the arithmetic testable without a store.</p>
+     *
+     * @param currentIndex the current zero-based index
+     * @param levelCount   how many levels the optic offers
+     * @param direction    the step direction; only its sign is used
+     * @return the clamped next index; {@code 0} when there is nothing to select
+     */
+    public static int step(int currentIndex, int levelCount, int direction) {
+        if (levelCount <= 0) {
+            return 0;
+        }
+        int next = currentIndex + Integer.signum(direction);
+        return Math.max(0, Math.min(levelCount - 1, next));
+    }
+
+    /**
      * Records a selection, clamped on the next read.
      *
      * @param key   the stack identity

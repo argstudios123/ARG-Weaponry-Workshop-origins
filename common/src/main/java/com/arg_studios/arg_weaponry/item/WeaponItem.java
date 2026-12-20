@@ -1,5 +1,7 @@
 package com.arg_studios.arg_weaponry.item;
 
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineAmmoReturn;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideResolver;
 import com.arg_studios.arg_weaponry.features.tooltip.GunTooltipBuilder;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.AmmoCapacity;
@@ -57,11 +59,17 @@ public class WeaponItem extends Item {
                               net.minecraft.world.entity.Entity owner,
                               net.minecraft.world.entity.EquipmentSlot slot) {
         super.inventoryTick(stack, level, owner, slot);
-        com.arg_studios.arg_weaponry.attachment.weapon.AttachmentDefaults.seed(stack, pack, definition);
+        int seeded = com.arg_studios.arg_weaponry.attachment.weapon.AttachmentDefaults.seed(stack, pack, definition);
         // Trees written before the slot rule existed can still hold a duplicate (a second optic nested in the first
         // optic's mount). This drops only structurally impossible paths; it never touches an install whose definition
         // merely stopped loading. Cheap for the ordinary one-attachment weapon.
-        com.arg_studios.arg_weaponry.attachment.weapon.AttachmentTreeRepair.repairStack(stack);
+        boolean repaired = com.arg_studios.arg_weaponry.attachment.weapon.AttachmentTreeRepair.repairStack(stack);
+        // [magazine_override] Both calls above can change the gun's fitted magazine, and therefore its effective
+        // capacity. When they did, clamp the loaded rounds now - the server is the only side that may write ammunition,
+        // and the owner is the player who has to get the excess back.
+        if ((seeded > 0 || repaired) && owner instanceof net.minecraft.server.level.ServerPlayer player) {
+            MagazineAmmoReturn.enforce(player, stack);
+        }
     }
 
     /** @return the content pack that supplied this weapon. */
@@ -109,7 +117,7 @@ public class WeaponItem extends Item {
         if (definition == null) {
             return java.util.Optional.empty();
         }
-        GunTooltipBuilder.Plan plan = GunTooltipBuilder.plan(definition, shiftDown(),
+        GunTooltipBuilder.Plan plan = GunTooltipBuilder.plan(definition, ammoCapacity(stack), shiftDown(),
                 net.minecraft.locale.Language.getInstance()::has, (key, fallback) -> ItemNames.of(key, fallback).getString());
         return plan == null ? java.util.Optional.empty()
                 : java.util.Optional.of(new com.arg_studios.arg_weaponry.features.tooltip.GunTooltipImage(plan));
@@ -185,6 +193,59 @@ public class WeaponItem extends Item {
         return ammoCapacity(definition);
     }
 
+    /**
+     * The ammunition capacity this stack's fitted magazine gives it.
+     *
+     * <p>A gun's definition declares the magazine it ships with. A fitted attachment may replace that through the
+     * {@code magazine_override} feature, so every rule that depends on the capacity - firing, reloading, the HUD, the
+     * animation conditions - has to read it from the stack, not from the definition. This method is that read:
+     * {@code MagazineOverrideResolver} combines the definition with the stack's own attachment tree, exactly the same way
+     * on the client and on the server, so both sides always agree.</p>
+     *
+     * <p>A weapon that does not declare the feature costs one cached lookup and gets its definition's capacity back
+     * unchanged.</p>
+     *
+     * @param stack the stack to read, may be {@code null} (then the definition's own capacity is used)
+     * @return the effective capacity - finite or unlimited - or {@code null} when none is declared
+     */
+    public AmmoCapacity ammoCapacity(ItemStack stack) {
+        return ammoCapacity(definition, stack);
+    }
+
+    /**
+     * @param definition the definition to read, may be {@code null}
+     * @param stack      the stack whose fitted attachments decide the magazine, may be {@code null}
+     * @return the effective capacity - finite or unlimited - or {@code null} when none is declared
+     */
+    public static AmmoCapacity ammoCapacity(WeaponDefinition definition, ItemStack stack) {
+        return MagazineOverrideResolver.resolve(definition, stack).ammoCapacity();
+    }
+
+    /**
+     * @param stack the stack to read, may be {@code null}
+     * @return the clamp bound of this stack's effective capacity; see {@link #magazineCapacity(WeaponDefinition)}
+     */
+    public int magazineCapacity(ItemStack stack) {
+        AmmoCapacity capacity = ammoCapacity(stack);
+        return capacity == null ? 0 : capacity.clampBound();
+    }
+
+    /**
+     * The definition this stack's fitted magazine configures.
+     *
+     * <p>It is the gun's own definition with the effective {@code reload_sequences} and the five effective animation
+     * lists, so every selector that already reads a {@link WeaponDefinition} - the reload planner, idle and firing
+     * selection, draw and holster, inspection - automatically plays what the fitted magazine asks for. The same instance
+     * is returned when nothing differs, so a gun without the feature (or a configuration that matches no override) pays
+     * no allocation.</p>
+     *
+     * @param stack the stack whose fitted attachments decide the animations, may be {@code null}
+     * @return the configured definition, or the definition itself when nothing applies
+     */
+    public WeaponDefinition configuredDefinition(ItemStack stack) {
+        return MagazineOverrideResolver.resolve(definition, stack).configured(definition);
+    }
+
     /** @return the clamp bound of this weapon's capacity; see {@link #magazineCapacity(WeaponDefinition)}. */
     public int magazineCapacity() {
         return magazineCapacity(definition);
@@ -192,7 +253,17 @@ public class WeaponItem extends Item {
 
     /** @return the ammunition count the animation selectors should see for this stack. */
     public int animationAmmoCount(ItemStack stack) {
-        return animationAmmoCount(definition, state(stack));
+        return animationAmmoCount(definition, state(stack), ammoCapacity(stack));
+    }
+
+    /**
+     * @param definition the definition to read, may be {@code null}
+     * @param state      the stored state, may be {@code null}
+     * @param capacity   the stack's effective capacity, may be {@code null}
+     * @return the ammunition count the animation selectors should see
+     */
+    public static int animationAmmoCount(WeaponDefinition definition, WeaponState state, AmmoCapacity capacity) {
+        return AmmunitionPolicy.animationCount(definition, state, capacity);
     }
 
     /** @return the state a fresh stack of this weapon starts with. */
@@ -227,7 +298,7 @@ public class WeaponItem extends Item {
      * @return the replacement state
      */
     public WeaponState stateWithAmmo(ItemStack stack, int ammo) {
-        return state(stack).withAmmo(Math.clamp(ammo, 0, magazineCapacity()));
+        return state(stack).withAmmo(Math.clamp(ammo, 0, magazineCapacity(stack)));
     }
 
     /**

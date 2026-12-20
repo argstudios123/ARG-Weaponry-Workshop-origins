@@ -33,6 +33,9 @@ import java.util.Set;
  *   <li>{@code attachment_groups} (documented) and {@code attachment_tag_groups} (the shipped spelling) — both are
  *   read and merged;</li>
  *   <li>{@code advanced_features};</li>
+ *   <li>{@code needs_connectors} — whether the attachment is mounted on a connector bone at all (optional, {@code true}
+ *   when absent; the singular {@code needs_connector} is still read). An attachment that sets it to {@code false} has no
+ *   geometry and lives only as a tree entry, which is what gives a host a virtual slot for its category;</li>
  *   <li>{@code attachment_Id} is accepted as an alias of {@code attachment_id} (the two spellings exist in the design
  *   and in content); when both are present the lower-case one wins and the duplicate is reported.</li>
  * </ul>
@@ -45,6 +48,12 @@ import java.util.Set;
  */
 public final class AttachmentDefinitionParser {
 
+    /** Whether the attachment is mounted on a connector bone; optional, defaults to {@code true}. */
+    public static final String NEEDS_CONNECTORS = "needs_connectors";
+
+    /** The earlier singular spelling of {@link #NEEDS_CONNECTORS}, still accepted and reported when used. */
+    public static final String NEEDS_CONNECTOR_ALIAS = "needs_connector";
+
     /** Every top-level property this build recognises. */
     private static final Set<String> KNOWN_PROPERTIES = Set.of(
             "attachment_name", "attachment_id", "attachment_Id", "type", "attachment_category",
@@ -52,6 +61,9 @@ public final class AttachmentDefinitionParser {
             "attachment_groups", "attachment_tag_groups", "advanced_features", "attachment_description",
             "attachment_model", "attachment_texture", "attachment_icon", "supported_attachments",
             "supported_attachment_tag_groups",
+            // Whether the attachment is mounted on a connector bone at all. Optional, and true when absent, so every
+            // definition written before the flag existed keeps behaving exactly as it did.
+            NEEDS_CONNECTORS, NEEDS_CONNECTOR_ALIAS,
             // The optional tooltip block. It is read by the attachment tooltip plan, not by this parser, but the block belongs
             // to the definition: recognising it here keeps a pack that declares one from being warned about its own key.
             "tooltip",
@@ -107,7 +119,7 @@ public final class AttachmentDefinitionParser {
 
         AttachmentCategory category = readCategory(document);
         List<String> groups = readGroups(document);
-        FeatureContext featureContext = new FeatureContext(packId, sourceName, "$");
+        FeatureContext featureContext = new FeatureContext(packId, sourceName, "$", id.toString());
         List<AttachmentFeature> features = AttachmentFeatures.parseAll(arrayOf(document, "advanced_features"),
                 featureContext, report, "advanced_features");
 
@@ -126,9 +138,50 @@ public final class AttachmentDefinitionParser {
         String description = optionalString(document, "attachment_description");
         Set<String> supportedAttachments = readResourceIds(document, "supported_attachments", "attachment id");
         List<String> supportedGroups = readGroups(document, "supported_attachment_tag_groups", null);
+        boolean needsConnectors = readNeedsConnectors(document);
 
-        return new AttachmentDefinition(fileIdentity, id, name, type, category, groups, features, model, texture,
-                description, icon, categoryNameKey, categoryIcon, supportedAttachments, supportedGroups, document);
+        return new AttachmentDefinition(fileIdentity, id, name, type, category, groups, needsConnectors, features, model,
+                texture, description, icon, categoryNameKey, categoryIcon, supportedAttachments, supportedGroups,
+                document);
+    }
+
+    /**
+     * Reads {@code needs_connectors}: whether this attachment is mounted on a connector bone at all.
+     *
+     * <p>Optional, and {@code true} when absent - which is every definition written before the flag existed, so nothing
+     * changes for them. A value that is not a boolean is reported against its own JSON pointer and falls back to
+     * {@code true}: an unreadable flag must not silently turn an optic into an unmountable part.</p>
+     *
+     * <p>The singular {@code needs_connector} is accepted as the earlier spelling. When both are declared the plural one
+     * wins, and exactly one warning per file is reported - however the alias was used - so the rename is visible without
+     * flooding the report.</p>
+     *
+     * @param document the definition document
+     * @return whether the attachment needs a connector of its own, {@code true} when it declares nothing usable
+     */
+    private boolean readNeedsConnectors(JsonObject document) {
+        JsonElement primary = document.get(NEEDS_CONNECTORS);
+        JsonElement alias = document.get(NEEDS_CONNECTOR_ALIAS);
+        if (primary != null && alias != null) {
+            report.warning(packId, sourceName, "$." + NEEDS_CONNECTOR_ALIAS, "'" + NEEDS_CONNECTORS + "' and '"
+                    + NEEDS_CONNECTOR_ALIAS + "' are both declared; '" + NEEDS_CONNECTORS + "' is authoritative and '"
+                    + NEEDS_CONNECTOR_ALIAS + "' is ignored");
+        } else if (primary == null && alias != null) {
+            report.warning(packId, sourceName, "$." + NEEDS_CONNECTOR_ALIAS, "The property '" + NEEDS_CONNECTOR_ALIAS
+                    + "' was renamed to '" + NEEDS_CONNECTORS + "'; the old spelling is still read, and the new one wins"
+                    + " when both are declared");
+        }
+        String key = primary != null ? NEEDS_CONNECTORS : NEEDS_CONNECTOR_ALIAS;
+        JsonElement chosen = primary != null ? primary : alias;
+        if (chosen == null) {
+            return true;
+        }
+        if (!JsonValues.isBoolean(chosen)) {
+            report.warning(packId, sourceName, "$." + key, "'" + key + "' must be true or false, but it is "
+                    + JsonValues.describeType(chosen) + "; the attachment keeps needing a connector of its own");
+            return true;
+        }
+        return chosen.getAsBoolean();
     }
 
     // --- properties ---

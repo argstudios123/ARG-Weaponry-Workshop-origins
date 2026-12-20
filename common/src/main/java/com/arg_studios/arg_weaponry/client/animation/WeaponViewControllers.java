@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.client.animation;
 
 import com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
+import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 import com.arg_studios.arg_weaponry.weapon.reload.ReloadRules;
 import net.minecraft.client.Minecraft;
@@ -100,7 +101,8 @@ public final class WeaponViewControllers {
      */
     public synchronized boolean playFireAnimation(InteractionHand hand) {
         VisualWeapon weapon = VisualWeapons.instance().active(hand);
-        return weapon != null && weapon.animator().playFire(weapon.pack(), weapon.definition(), ammoOf(hand, weapon));
+        return weapon != null && weapon.animator().playFire(weapon.pack(), animationDefinition(hand, weapon),
+                ammoOf(hand, weapon));
     }
 
     /**
@@ -132,8 +134,8 @@ public final class WeaponViewControllers {
                                                     double transitionSeconds) {
         VisualWeapon weapon = VisualWeapons.instance().active(hand);
         return weapon != null
-                && weapon.animator().playReload(weapon.pack(), weapon.definition(), animation, durationSeconds,
-                        transitionSeconds);
+                && weapon.animator().playReload(weapon.pack(), animationDefinition(hand, weapon), animation,
+                        durationSeconds, transitionSeconds);
     }
 
     /**
@@ -144,7 +146,7 @@ public final class WeaponViewControllers {
     public synchronized void finishReloadAnimation(InteractionHand hand) {
         VisualWeapon weapon = VisualWeapons.instance().active(hand);
         if (weapon != null) {
-            weapon.animator().finishReload(weapon.pack(), weapon.definition());
+            weapon.animator().finishReload(weapon.pack(), animationDefinition(hand, weapon));
         }
     }
 
@@ -159,7 +161,8 @@ public final class WeaponViewControllers {
     public synchronized boolean playInspectAnimation(InteractionHand hand, String animation, double durationSeconds) {
         VisualWeapon weapon = VisualWeapons.instance().active(hand);
         return weapon != null
-                && weapon.animator().playInspect(weapon.pack(), weapon.definition(), animation, durationSeconds);
+                && weapon.animator().playInspect(weapon.pack(), animationDefinition(hand, weapon), animation,
+                        durationSeconds);
     }
 
     /**
@@ -180,8 +183,9 @@ public final class WeaponViewControllers {
         VisualWeapon weapon = VisualWeapons.instance().active(hand);
         return weapon != null
                 && (drawing
-                        ? weapon.animator().playEquip(weapon.pack(), weapon.definition(), animation, durationSeconds)
-                        : weapon.animator().playHolster(weapon.pack(), weapon.definition(), animation,
+                        ? weapon.animator().playEquip(weapon.pack(), animationDefinition(hand, weapon), animation,
+                                durationSeconds)
+                        : weapon.animator().playHolster(weapon.pack(), animationDefinition(hand, weapon), animation,
                                 durationSeconds));
     }
 
@@ -194,7 +198,7 @@ public final class WeaponViewControllers {
     public synchronized void finishEquipAnimation(InteractionHand hand, String clip) {
         VisualWeapon weapon = VisualWeapons.instance().active(hand);
         if (weapon != null) {
-            weapon.animator().finishEquip(weapon.pack(), weapon.definition(), clip);
+            weapon.animator().finishEquip(weapon.pack(), animationDefinition(hand, weapon), clip);
         }
     }
 
@@ -215,7 +219,7 @@ public final class WeaponViewControllers {
         if (weapon == null || !weapon.animator().isInspectPlaying()) {
             return false;
         }
-        weapon.animator().finishInspect(weapon.pack(), weapon.definition());
+        weapon.animator().finishInspect(weapon.pack(), animationDefinition(hand, weapon));
         return true;
     }
 
@@ -250,5 +254,26 @@ public final class WeaponViewControllers {
             return item.animationAmmoCount(live);
         }
         return weapon.ammoAtAdoption();
+    }
+
+    /**
+     * The definition whose animation lists this action must use.
+     *
+     * <p>While the hand still holds the weapon the answer is the live stack's configured definition, so an attachment
+     * fitted a moment ago is already in force; an outgoing weapon keeps the configuration of the stack it was adopted
+     * with, exactly like its ammunition count.</p>
+     *
+     * @param hand   the hand the action belongs to
+     * @param weapon the visual weapon of that hand
+     * @return the configured definition, never {@code null}
+     */
+    private WeaponDefinition animationDefinition(InteractionHand hand, VisualWeapon weapon) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        ItemStack live = player == null ? ItemStack.EMPTY : player.getItemInHand(hand);
+        if (live.getItem() instanceof WeaponItem item
+                && weapon.identity().sameAs(VisualWeapons.liveIdentity(hand))) {
+            return item.configuredDefinition(live);
+        }
+        return weapon.animationDefinition();
     }
 }

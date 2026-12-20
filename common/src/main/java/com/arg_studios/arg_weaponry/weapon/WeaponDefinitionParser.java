@@ -1,6 +1,8 @@
 package com.arg_studios.arg_weaponry.weapon;
 
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideFeature;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideParser;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.arg_studios.arg_weaponry.json.JsonValues;
@@ -137,7 +139,7 @@ public final class WeaponDefinitionParser {
     /** Every key a {@code reload_sequences} entry may declare. {@code stage} and {@code phase} are synonyms. */
     private static final Set<String> RELOAD_STEP_KEYS =
             Set.of("stage", "phase", "animation", "duration", "when", "repeat", "insert_at",
-                    "transition_duration");
+                    "transition_duration", "using_attachment", "using_extended_mag_attachment");
 
     /**
      * Upper bound for the optional {@code range} property, in blocks.
@@ -153,6 +155,9 @@ public final class WeaponDefinitionParser {
     private final ValidationReport report;
 
     private boolean rejected;
+
+    /** Whether this file has already been told to rename the deprecated {@code using_extended_mag_attachment} key. */
+    private boolean legacyUsingAttachmentReported;
 
     /**
      * @param packId     the content pack the definition belongs to, for diagnostics
@@ -212,6 +217,11 @@ public final class WeaponDefinitionParser {
         // retained source document and the renderer resolves them from there through ModelPartVisibilityResolver. A
         // weapon has no "attached to the weapon" state, so such a rule is reported once here and dropped.
         readModelPartVisibility(root);
+        // [magazine_override] Read for validation only as well: the parsed feature is requested at runtime from the
+        // retained document through MagazineOverrideResolver, so the server rules, the HUD, the renderer and the
+        // animation selectors all see one effective view. Reading it here is what puts every authoring mistake in the
+        // pack report instead of a log line at first use.
+        readMagazineOverride(root);
 
         WeaponDefinition.Recoil recoil = readRecoil(root);
         WeaponDefinition.Aiming aiming = readAiming(root);
@@ -417,12 +427,28 @@ public final class WeaponDefinitionParser {
     }
 
     private JsonArray optionalArray(JsonObject root, String key) {
+        return optionalArray(root, key, pointer(key));
+    }
+
+    /**
+     * Reads an optional array, reporting a wrongly typed value against a caller-supplied pointer.
+     *
+     * <p>Needed by the readers a {@code magazine_override} entry reuses: their arrays live inside
+     * {@code magazine_overrides}[n], so a diagnostic that pointed at the gun's own top-level property would name the
+     * wrong place.</p>
+     *
+     * @param root        the object to read from
+     * @param key         the property name
+     * @param basePointer the JSON pointer of the property, for diagnostics
+     * @return the array, or {@code null} when the property is absent or not an array
+     */
+    private JsonArray optionalArray(JsonObject root, String key, String basePointer) {
         JsonElement element = root.get(key);
         if (element == null) {
             return null;
         }
         if (!element.isJsonArray()) {
-            report.warning(packId, sourceName, pointer(key), "Expected an array for '" + key + "' but found "
+            report.warning(packId, sourceName, basePointer, "Expected an array for '" + key + "' but found "
                     + JsonValues.describeType(element) + "; the property is ignored");
             return null;
         }
@@ -1354,6 +1380,65 @@ public final class WeaponDefinitionParser {
     }
 
     /**
+     * Reads the optional {@code magazine_override} entry of the weapon's {@code advanced_features} array.
+     *
+     * <p>Load-time seam, exactly like {@link #readModelPartVisibility}: the parsed feature is requested again at runtime
+     * from the retained source document through {@code MagazineOverrideResolver}, so this reader exists to report the
+     * problems once, at content load, instead of on the first tick or frame that needs the effective magazine.</p>
+     *
+     * @param root the weapon document
+     * @return the feature, or {@code null} when the weapon declares none or it is unusable
+     */
+    MagazineOverrideFeature readMagazineOverride(JsonObject root) {
+        return readMagazineOverride(root, packId, sourceName, report);
+    }
+
+    /**
+     * Reads one weapon document's {@code magazine_override} entry.
+     *
+     * <p>The nested list properties of an override entry are parsed by this class's own readers, so a
+     * {@code reload_sequences} or {@code idle_anims} list inside an override is validated exactly like the gun's
+     * top-level list - same keys, same required fields, same warnings. That is why the readers are handed over instead
+     * of being re-implemented by the feature's parser.</p>
+     *
+     * @param root       the weapon document
+     * @param packId     the content pack, for diagnostics
+     * @param sourceName the definition file, for diagnostics
+     * @param report     the report to collect findings in
+     * @return the feature, or {@code null} when the document declares none or it is unusable
+     */
+    public static MagazineOverrideFeature readMagazineOverride(JsonObject root, String packId, String sourceName,
+                                                               ValidationReport report) {
+        // The registry identity is only used by parse(), which this reader never calls, so it stays absent here.
+        WeaponDefinitionParser parser = new WeaponDefinitionParser(packId, sourceName, null, report);
+        return MagazineOverrideParser.fromDocument(root, packId, sourceName, report, parser.nestedListReaders());
+    }
+
+    /**
+     * @return the readers of the gun's own list schema, handed to a feature that reuses them so an override list and a
+     *         top-level list can never drift apart
+     */
+    private MagazineOverrideParser.NestedListReaders nestedListReaders() {
+        return new MagazineOverrideParser.NestedListReaders() {
+            @Override
+            public List<WeaponDefinition.ReloadStep> reloadSequences(JsonObject entry, String pointer) {
+                return readReloadSteps(entry, pointer);
+            }
+
+            @Override
+            public List<WeaponDefinition.AnimationSelection> animationSelections(JsonObject entry, String key,
+                                                                                 String pointer) {
+                return readAnimationSelections(entry, key, pointer);
+            }
+
+            @Override
+            public List<WeaponDefinition.DrawSelection> drawSelections(JsonObject entry, String pointer) {
+                return readDrawSelections(entry, pointer);
+            }
+        };
+    }
+
+    /**
      * Reads the optional top-level {@code shotgun_damage} object.
      *
      * <p>Every omitted property falls back to a safe value: one pellet, the weapon's own range (or the default range),
@@ -2190,14 +2275,30 @@ public final class WeaponDefinitionParser {
     }
 
     private List<WeaponDefinition.AnimationSelection> readAnimationSelections(JsonObject root, String key) {
-        JsonArray array = optionalArray(root, key);
+        return readAnimationSelections(root, key, pointer(key));
+    }
+
+    /**
+     * Reads one selection list of a nested object, with the list's JSON pointer supplied by the caller.
+     *
+     * <p>An override entry of a {@code magazine_override} reuses this reader, so its diagnostics have to point inside
+     * {@code magazine_overrides} instead of at the gun's own top-level list.</p>
+     *
+     * @param root        the object holding the list
+     * @param key         the property name
+     * @param basePointer the JSON pointer of the list, for diagnostics
+     * @return the selections, in file order
+     */
+    private List<WeaponDefinition.AnimationSelection> readAnimationSelections(JsonObject root, String key,
+                                                                             String basePointer) {
+        JsonArray array = optionalArray(root, key, basePointer);
         if (array == null) {
             return List.of();
         }
 
         List<WeaponDefinition.AnimationSelection> selections = new ArrayList<>(array.size());
         for (int i = 0; i < array.size(); i++) {
-            String entryPointer = pointer(key) + "[" + i + "]";
+            String entryPointer = basePointer + "[" + i + "]";
             JsonElement element = array.get(i);
             if (!element.isJsonObject()) {
                 report.warning(packId, sourceName, entryPointer, "Expected an object but found "
@@ -2251,14 +2352,25 @@ public final class WeaponDefinitionParser {
      * @return the entries, in file order, never {@code null}
      */
     List<WeaponDefinition.DrawSelection> readDrawSelections(JsonObject root) {
-        JsonArray array = optionalArray(root, "draw_anims");
+        return readDrawSelections(root, pointer("draw_anims"));
+    }
+
+    /**
+     * Reads one {@code draw_anims} list of a nested object, with the list's JSON pointer supplied by the caller.
+     *
+     * @param root        the object holding the list
+     * @param basePointer the JSON pointer of the list, for diagnostics
+     * @return the entries, in file order, never {@code null}
+     */
+    private List<WeaponDefinition.DrawSelection> readDrawSelections(JsonObject root, String basePointer) {
+        JsonArray array = optionalArray(root, "draw_anims", basePointer);
         if (array == null) {
             return List.of();
         }
 
         List<WeaponDefinition.DrawSelection> selections = new ArrayList<>(array.size());
         for (int i = 0; i < array.size(); i++) {
-            String entryPointer = pointer("draw_anims") + "[" + i + "]";
+            String entryPointer = basePointer + "[" + i + "]";
             JsonElement element = array.get(i);
             if (!element.isJsonObject()) {
                 report.warning(packId, sourceName, entryPointer, "Expected an object but found "
@@ -2329,14 +2441,28 @@ public final class WeaponDefinitionParser {
      * @return the accepted entries, in file order
      */
     List<WeaponDefinition.ReloadStep> readReloadSteps(JsonObject root) {
-        JsonArray array = optionalArray(root, "reload_sequences");
+        return readReloadSteps(root, pointer("reload_sequences"));
+    }
+
+    /**
+     * Reads one {@code reload_sequences} list of a nested object, with the list's JSON pointer supplied by the caller.
+     *
+     * <p>An override entry of a {@code magazine_override} reuses this reader, so its diagnostics point inside
+     * {@code magazine_overrides} instead of at the gun's own top-level list.</p>
+     *
+     * @param root        the object holding the list
+     * @param basePointer the JSON pointer of the list, for diagnostics
+     * @return the accepted entries, in file order
+     */
+    private List<WeaponDefinition.ReloadStep> readReloadSteps(JsonObject root, String basePointer) {
+        JsonArray array = optionalArray(root, "reload_sequences", basePointer);
         if (array == null) {
             return List.of();
         }
 
         List<WeaponDefinition.ReloadStep> steps = new ArrayList<>(array.size());
         for (int i = 0; i < array.size(); i++) {
-            String entryPointer = pointer("reload_sequences") + "[" + i + "]";
+            String entryPointer = basePointer + "[" + i + "]";
             JsonElement element = array.get(i);
             if (!element.isJsonObject()) {
                 report.warning(packId, sourceName, entryPointer, "Expected an object but found "
@@ -2364,6 +2490,7 @@ public final class WeaponDefinitionParser {
 
             Double insertAt = readInsertAt(entry, entryPointer, duration);
             Double transitionDuration = readTransitionDuration(entry, entryPointer);
+            Boolean usingAttachment = readUsingAttachment(entry, entryPointer);
 
             if (stage == null || stage.isBlank()) {
                 report.warning(packId, sourceName, entryPointer,
@@ -2381,7 +2508,8 @@ public final class WeaponDefinitionParser {
             }
 
             steps.add(new WeaponDefinition.ReloadStep(stage, animation, duration,
-                    nestedString(entry, "when", entryPointer + ".when"), repeat, insertAt, transitionDuration));
+                    nestedString(entry, "when", entryPointer + ".when"), repeat, insertAt, transitionDuration,
+                    usingAttachment));
         }
         return steps;
     }
@@ -2416,6 +2544,70 @@ public final class WeaponDefinitionParser {
                             + "s and is clamped to it");
         }
         return seconds;
+    }
+
+    /**
+     * Reads the optional {@code using_attachment} flag of one reload entry, accepting the deprecated
+     * {@code using_extended_mag_attachment} spelling.
+     *
+     * <p>The flag says which magazine the entry is authored for: {@code true} keeps it only while the gun runs on a
+     * magazine its {@code magazine_override} feature describes, {@code false} only while it does not, and an absent flag
+     * keeps it whenever its {@code when} condition holds. It never replaces {@code when}; the selector evaluates both, so
+     * {@code "using_attachment": true} together with {@code "when": "reload_count == 0"} means "the empty reload, but only
+     * with the override magazine fitted".</p>
+     *
+     * <p>When an entry declares both spellings the new one wins, and the deprecated key is reported once per file.</p>
+     *
+     * @param entry        the reload entry
+     * @param entryPointer the JSON pointer of the entry, for diagnostics
+     * @return the declared flag, or {@code null} when the entry declares none or declares a non-boolean
+     */
+    private Boolean readUsingAttachment(JsonObject entry, String entryPointer) {
+        JsonElement current = entry.get("using_attachment");
+        JsonElement deprecated = entry.get("using_extended_mag_attachment");
+        boolean hasCurrent = current != null && !current.isJsonNull();
+        boolean hasDeprecated = deprecated != null && !deprecated.isJsonNull();
+        if (hasDeprecated) {
+            warnDeprecatedUsingAttachment(entryPointer);
+        }
+        if (hasCurrent) {
+            return readBooleanFlag(current, entryPointer + ".using_attachment");
+        }
+        if (hasDeprecated) {
+            return readBooleanFlag(deprecated, entryPointer + ".using_extended_mag_attachment");
+        }
+        return null;
+    }
+
+    /**
+     * @param element the authored value
+     * @param pointer the JSON pointer of the value, for diagnostics
+     * @return the boolean, or {@code null} when the value is not a boolean (reported)
+     */
+    private Boolean readBooleanFlag(JsonElement element, String pointer) {
+        if (!JsonValues.isBoolean(element)) {
+            report.warning(packId, sourceName, pointer, "Expected true or false but found "
+                    + JsonValues.describeType(element) + "; the flag is ignored and the entry applies whenever its"
+                    + " 'when' condition holds");
+            return null;
+        }
+        return element.getAsBoolean();
+    }
+
+    /**
+     * Reports the deprecated {@code using_extended_mag_attachment} spelling once per file.
+     *
+     * @param entryPointer the JSON pointer of the entry that still uses it
+     */
+    private void warnDeprecatedUsingAttachment(String entryPointer) {
+        if (legacyUsingAttachmentReported) {
+            return;
+        }
+        legacyUsingAttachmentReported = true;
+        report.warning(packId, sourceName, entryPointer + ".using_extended_mag_attachment",
+                "The property 'using_extended_mag_attachment' is deprecated and still accepted; rename it to"
+                        + " 'using_attachment'. Where an entry declares both, 'using_attachment' wins. This file is"
+                        + " reported once");
     }
 
     /**

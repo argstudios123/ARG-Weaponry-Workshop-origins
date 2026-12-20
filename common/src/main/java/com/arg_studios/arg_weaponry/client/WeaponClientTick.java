@@ -87,6 +87,8 @@ public final class WeaponClientTick {
         // [Attachment hook] Nothing client-side may outlive the world: the screen pose, the preview ghost, the request
         // sequence and the attachment render caches.
         com.arg_studios.arg_weaponry.attachment.client.AttachmentClient.reset();
+        // The scope scroll debounce belongs to the old world as well; a new world starts with no pending wheel step.
+        com.arg_studios.arg_weaponry.attachment.client.input.ScopeScrollInput.reset();
     }
 
 

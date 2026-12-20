@@ -34,6 +34,10 @@ import java.util.Set;
  * @param type                    the declared type
  * @param category                the logical category
  * @param groups                  the attachment groups, without duplicates
+ * @param needsConnectors         the {@code needs_connectors} flag: {@code true} (the default) means the attachment is
+ *                                mounted on a connector bone and therefore has to expose one of its own; {@code false}
+ *                                means it has no geometry at all - it is never mounted and lives only as a tree entry that
+ *                                other features react to, which is what gives a host a virtual slot for its category
  * @param features                the parsed {@code advanced_features}, in declaration order
  * @param model                   the geometry resource, never {@code null} (defaulted from the file identity)
  * @param texture                 the texture resource, never {@code null} (defaulted from the file identity)
@@ -46,7 +50,8 @@ import java.util.Set;
  * @param source                  the authored document
  */
 public record AttachmentDefinition(ResourceId fileIdentity, ResourceId id, String name, AttachmentType type,
-                                   AttachmentCategory category, List<String> groups, List<AttachmentFeature> features,
+                                   AttachmentCategory category, List<String> groups, boolean needsConnectors,
+                                   List<AttachmentFeature> features,
                                    ResourceId model, ResourceId texture, String description, ResourceId icon,
                                    String categoryNameKey, ResourceId categoryIcon, Set<String> supportedAttachments,
                                    List<String> supportedGroups, JsonObject source) {
@@ -75,8 +80,8 @@ public record AttachmentDefinition(ResourceId fileIdentity, ResourceId id, Strin
      * @return a copy of this definition with those resources
      */
     public AttachmentDefinition withResources(ResourceId model, ResourceId texture, ResourceId icon) {
-        return new AttachmentDefinition(fileIdentity, id, name, type, category, groups, features, model, texture,
-                description, icon, categoryNameKey, categoryIcon, supportedAttachments, supportedGroups, source);
+        return new AttachmentDefinition(fileIdentity, id, name, type, category, groups, needsConnectors, features, model,
+                texture, description, icon, categoryNameKey, categoryIcon, supportedAttachments, supportedGroups, source);
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.mixin.client;
 
+import com.arg_studios.arg_weaponry.attachment.client.input.ScopeScrollInput;
 import com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterInput;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,8 +16,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code Inventory.setSelectedSlot(int)} inside its own body. Cancelling it at the head therefore prevents the slot change
  * completely - there is no second place the scroll is applied.</p>
  *
- * <p>The callback contains exactly one call into the new package, which owns every decision (feature toggles, weapon
- * data, the running holster, the pending target). Nothing else in vanilla's input handling is affected.</p>
+ * <p>The callback offers the wheel to the scope first and the draw/holster handler second. The short-circuit is
+ * deliberate: while the player is aiming through a scroll-mode scope, the scope owns the wheel and the draw/holster
+ * handler is not consulted. Outside that state the existing draw/holster rules run unchanged, and when neither
+ * consumes the event vanilla still performs its ordinary hotbar switch.</p>
  */
 @Mixin(MouseHandler.class)
 public abstract class EquipScrollMixin {
@@ -29,7 +32,7 @@ public abstract class EquipScrollMixin {
      */
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void argWeaponry$interceptEquipScroll(long window, double xOffset, double yOffset, CallbackInfo callback) {
-        if (DrawHolsterInput.onScroll(yOffset)) {
+        if (ScopeScrollInput.onScroll(yOffset) || DrawHolsterInput.onScroll(yOffset)) {
             callback.cancel();
         }
     }

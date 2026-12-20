@@ -30,7 +30,7 @@
       "show_which_ammo_it_uses" : true
     },
     {
-      "show_supported_attachments" : false, //completely optional
+      "show_supported_attachments" : true, //completely optional
       "show_supported_attachment_tag_groups" : false //completely optional
     },
     {

@@ -1,0 +1,24 @@
+{
+  "attachment_name": "light_stock",
+  "attachment_id": "arg_pack:light_stock",
+  "type": "attachment",
+  "attachment_category": "stocks", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.stocks.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/stocks_category.png",
+  "tooltip": "arg_pack:attachments/light_stock_tooltip",
+  "attachment_tag_groups": [
+    "arg_stocks_default"
+  ],
+  "display": "arg_pack:attachments/stocks/light_stock",
+  "advanced_features": [
+    {
+      "feature_type" : "weapon_modifiers",
+      "modifiers": {
+        "recoil_multiplier": 1.9,
+        "horizontal_recoil_multiplier": 0.9,
+        "spread_multiplier": 1.2,
+        "aim_speed": 0.95
+      }
+    }
+  ]
+}

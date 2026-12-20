@@ -1,0 +1,621 @@
+{
+  "weapon_name" : "akr74ru",
+  "weapon_id": "arg_pack:akr74ru",
+  "type" : "gun",   //gun , melee , throwable ,ammo
+  "ammo_to_use": ["assault_rifles_ammo" ,"creative_ammo"],
+  "display": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru",
+  "tooltip": "arg_pack:weapons/akr74ru_tooltip",
+  "damage" : 6,
+  "ammo_capacity": 30,   //"ammo_capacity": "unlimited",
+  "firing_mode": ["auto","semi"],
+  "rpm": 950,
+  "range": 256.0, // Maximum range of a gun how much far it shoots (parser cap: MAX_RANGE = 256.0)
+  "custom_hud_ui": "default_pack_ui",
+  "overlay_texture": "arg_pack:textures/gui/hud/custom_huds/default_pack_ui_overlay",
+  "allow_firing_when_sprinting": false,
+  "muzzle_flash": {
+    "enabled": true,
+    "bone": "muzzle_flash",
+    "texture": "arg_pack:weapons/special/muzzle_flash/universal_flash.png",
+    "size": 0.85,
+    "duration_ms": 20,
+    "sprites": {
+      "rows": 1,
+      "columns": 8,
+      "fps": 60,
+      "type": "random"
+    }
+  },
+  "recoil": {
+    "vertical_recoil": 3.4,
+    "horizontal_recoil_left": 0.4, //Goes to left direction
+    "horizontal_recoil_right": 0.04, //goes to right direction
+    "smoothing": 1.2,
+    "recovery_speed": 1.5,
+    "aim_multiplier": 0.2,
+    "crouch_multiplier": 0.3
+  },
+
+  "aiming" : {
+    "enabled": true,
+    // Magnification at full ADS: 1.0 does not zoom, 2.0 doubles the image, higher values zoom further in.
+    "aiming_zoom": 1.2,
+    "aiming_zoom_type" : "ease_in_out",
+    "aiming_speed": 1.35,
+    "aiming_animation_type" : "sine_in_out",
+    "aiming_zoom_speed": 1.35,
+    //    linear        Constant transition speed.
+    //    smooth        Smooth acceleration and deceleration.
+    //    ease_in       Starts slowly and speeds up.
+    //    ease_out      Starts quickly and slows down.
+    //    ease_in_out   Starts slowly, speeds up, then slows down.
+    //    sine_in       Sine-based easing, slow at the start.
+    //    sine_out      Sine-based easing, slow at the end.
+    //    sine_in_out   Sine-based easing at both ends.
+    "no_aiming_on_inspect": true,
+    "no_aiming_on_reload": false,
+    
+    // Optional custom clips, resolved by name in this weapon's animation resource:
+    // "aim_in": "anim.model.aim_in",
+    // "aim_out": "anim.model.aim_out"
+    
+    "ads_constraint": {
+      "enabled": true,
+      "camera": true,
+      "all_ads_offset_modifier" : 0.7,
+      "camera_constraint_modifier": 0.2
+    },
+    "ads_reload_zoom_control": {
+      "enabled": true,
+      "zoom_effect_type": "smooth",
+      "zoom_amount": 0.07
+    }
+  },
+
+    "reusable_default_animations": [
+      "default_animations/weapons/assault_rifles/ak_default_anims"
+    ],
+  "glowing_weapon_parts": [
+    {
+      "part_name": "glowing_part"
+    }
+  ],
+  
+  
+  "sounds": {
+    "fire": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_fire",
+    "reload": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_reload",
+    "reload_empty": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_reload_empty",
+    "inspect": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_inspect",
+    "inspect_empty": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_inspect_empty",
+    "draw": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_draw",
+    "draw_first": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_draw_first",
+    "draw_empty": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_draw_empty",
+    "holster": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_holster",
+    "holster_empty": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_holster_empty",
+    "headshot": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_headshot",
+    "entity_hit": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_entity_hit",
+    "entity_wasted": "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_entity_wasted"
+  },
+  "accuracy": {
+    "crouching":  0.3,
+    "walking":  1.7,
+    "standing":  0.75,
+    "aiming": 0.002
+  },
+
+  "weapons_sway": {
+    "enabled": true,
+    "weapon_sway_type" : "vanilla", // "vanilla", "rotatory", "type_1"
+    "intensity": 0.6,
+    "smoothing": 3.0,
+    "sway_sensitivity": 3.0,
+    "return_speed": 6.0,
+    "aim_multiplier": 0.25
+  },
+
+  "sustained_firing_recoil": {
+    "sustained_recoil_global_strength": 0.83,
+    "positionZCap": 0.066,
+    "positionZIncrement": 0.102,
+    "pitchIncrement": 0.0,
+    "positionYIncrement": 0.0,
+    "aiming_modifier": 0.05
+  },
+
+  
+  "idle_anims": [
+    {
+      "name": "anim.model.idle",
+      "duration": 6,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.idle_empty",
+      "duration": 6,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  "inspect_anims": [
+    {
+      "name": "anim.model.inspect",
+      "duration": 8.52,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.inspect_empty",
+      "duration": 8.52,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  // Firing animation: one clip per shot, selected by the ammunition left after the shot.
+  "fire_anims": [
+    {
+      "name": "anim.model.fire",
+      "duration": 0.36,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.fire2",
+      "duration": 0.36,
+      "when": "random"
+    },
+    {
+      "name": "anim.model.fire3",
+      "duration": 0.36,
+      "when": "random"
+    },
+    {
+      "name": "anim.model.fire_last",
+      "duration": 0.36,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  "holster_anims": [
+    {
+      "name": "anim.model.holster",
+      "duration": 0.92,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.holster_empty",
+      "duration": 0.92,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+  // Draw Animations also supports empty ones
+  "draw_anims": [
+    {
+      // This is the draw_first
+      "name": "anim.model.draw_first",
+      "first_draw": true, // Must have this or you wont be seeing Draw first  Animations
+      "duration": 1.76
+    },
+
+    {
+      "name": "anim.model.draw", // Regular Draw animation
+      "duration": 0.82,
+      "when": "ammoCount > 0"
+    },
+    {
+      "name": "anim.model.draw_empty",
+      "duration": 0.82,
+      "when": "ammoCount == 0"
+    }
+  ],
+
+
+  "reload_sequences": [
+    {
+      "phase": "reloading",
+      "animation": "anim.model.reload",
+      "duration": 2.65,
+      "when": "reload_count > 0"
+    },
+    {
+      "phase": "reloading",
+      "animation": "anim.model.reload_empty",
+      "duration": 3.77,
+      "when": "reload_count == 0"
+    }
+  ],
+
+  // Here just add attachment groups which you want the attachments to be putted on
+  "supported_attachment_tag_groups": [
+    "arg_sights_default",
+    "arg_suppressors_default",
+    "arg_grips_default",
+    "arg_stocks_default",
+    "arg_rifle_mags",
+    "arg_short_mags"
+  ],
+  "advanced_features": [
+    {
+      "feature_type": "sound",
+      "fire_sounds" : [
+        {
+          //If you wanna point to physical sound file simply use sound
+          // "sound" : "arg_pack:"arg_pack:weapons/dmrs/m100_dmr/m100_dmr_fire_suppressed",
+          // For multiple sound file variations use this an array single of sigle string
+                    "sounds": [
+                      "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_suppressed",
+                      "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_suppressed_2",
+                      "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_suppressed_3"
+                    ],
+          "randomized_pitch" : 2.0,
+          "volume": 0.6,
+          "when": {
+            // Only an actual suppressor declares this group: 'arg_muzzle_default' is declared by every muzzle device, so
+            // gating a suppressed sample on it would make a plain muzzle brake play the silenced shot.
+            "supports_attachment_tag_groups" : "arg_suppressors_default"
+          }
+        },
+        {
+          // This is Only for Overriding the default firing sound If you want to use multiple firing sound like i am doing
+          // feel free to also use the minecraft sounds.json for better sorting
+          "sounds": [
+            "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_fire",
+            "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_fire2",
+            "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_fire3"
+          ],
+          "randomized_pitch" : 2.0,
+          "volume": 0.6,
+          "when": {
+            // Only an actual suppressor declares this group: 'arg_muzzle_default' is declared by every muzzle device, so
+            // gating a suppressed sample on it would make a plain muzzle brake play the silenced shot.
+            "does_not_supports_attachment_tag_groups" : "arg_suppressors_default"
+          }
+        }
+      ]
+    },
+
+    {
+      "feature_type": "model_part_visibility",
+      "model_parts": [
+        {
+          "part_name" : "sights",
+          "visible" : true,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+               "arg_sights_default"
+            ]
+          }
+        },
+        {
+          "part_name" : "iron_sights",
+          "visible" : false,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+               "arg_sights_default"
+            ]
+          }
+        },
+
+        {
+          "part_name" : "default_muzzle",
+          "visible" : false,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+              "arg_suppressors_default"
+            ]
+          }
+        },
+
+
+        {
+          "part_name" : "default_stock",
+          "visible" : false,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+              "arg_stocks_default"
+            ]
+          }
+        },
+
+        {
+          "part_name" : "ar_stock_adapter",
+          "visible" : true,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+              "arg_stocks_default"
+            ]
+          }
+        },
+
+        {
+          "part_name" : "default_hand_guard",
+          "visible" : false,
+          "when" : {
+            "does_not_supports_attachment_tag_groups" : [
+              "arg_grips_default"
+            ]
+          }
+        },
+
+        {
+          "part_name" : "tactical_hand_guard",
+          "visible" : true,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+              "arg_grips_default"
+            ]
+          }
+        }
+
+      ]
+    },
+
+
+
+
+    {
+      "feature_type": "dynamic_crosshair",
+      "enabled" : true,
+      "crosshair_type" : "dynamic" , //  "static_image"
+      "dynamic_crosshair_texture" : "arg_pack:textures/gui/crosshairs/dynamic_crosshair.png", // Use this when using dynamic crosshair
+      "dynamic_crosshair_inertia" : 3, // this is COMPLETELY OPTIONAL
+      "camera_inertia": 3,
+      "default_expansion" : 8.0
+
+
+      //Use these below values if you want more control on basic things otherwise use the default expansion which applies on all
+//      "movement_expansion": 8.0,
+//      "sprint_expansion": 3.0,
+//      "airborne_expansion": 3.0,
+//      "firing_expansion": 4.0,
+//      "max_firing_expansion": 6.0
+
+//      //only use these if you want to use a static image or else disable them
+//      "static_crosshair_size" : 2,
+//      "static_crosshair_texture" : "arg_pack:textures/gui/crosshairs/static_crosshair.png",
+//      "static_crosshair_inertia" : 2 // this is COMPLETELY OPTIONAL
+      //"camera_static_inertia": 3
+    },
+
+
+
+
+
+
+    {
+      "feature_type": "fluid_impacts",
+      "enabled": true,
+      "fluids": {
+        "minecraft:water": {
+          "sound": "minecraft:entity.generic.splash",
+          "volume": 1.0,
+          "pitch": 1.0
+        },
+        "minecraft:lava": {
+          "sound": "minecraft:block.lava.extinguish",
+          "volume": 1.0,
+          "pitch": 1.0
+        },
+        "examplemod:oil": { // this is for when you want compatibility with other mods if they add their own fliud
+          "sound": "examplemod:oil_splash",
+          "volume": 1.0,
+          "pitch": 0.8
+        }
+      },
+      "tags": {
+        "c:some_custom_fluid_tag": { // simply a fliud tag
+          "sound": "examplemod:generic_fluid_impact",
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      }
+    },
+
+
+
+
+
+    {
+      "feature_type": "bullet_trails",
+      "enabled": true, //Enables or disables bullet trails.
+      "type": "tracer", // Selects the bullet-trail effect type, currently tracer.
+      "lifetime": 3,  // Controls how long each trail particle segment remains visible.
+      "start_distance": 10, // Sets how many Minecraft blocks from the muzzle the visible trail begins.
+      "speed" : 2, // Set how much speed should the tracers travel
+      "texture": "arg_weaponry:textures/effects/tracers/default_tracer.png",
+      "halo_width_scale": 1.2, // How many times wider than the core the glow is drawn (1.0 = no halo, range 1.0 - 5.0).
+      "halo_alpha": 1.0, // Opacity of that glow layer (0 = no halo, range 0.0 - 1.0). It uses the same texture.
+      "size": 0.75 // Width multiplier of the tracer (range 0.25 - 3.0, default 1.0).
+    },
+
+    {
+      "feature_type": "bullet_holes",
+      "bullet_holes": {
+        "enabled": true, // Literally the main switch when turned off Bullet holes wont appear
+        "default_texture": "arg_weaponry:textures/bullet_holes/default.png",
+        "size": 0.18,
+        "lifetime": 3200,
+        "max_per_chunk": 256,
+        "max_block_particles": 22,
+        "max_distance": 56, //distance it is the blocks
+        "sound_play_on_block_hit": {
+          "enabled": true,
+          "default": "arg_weaponry:bullet_holes.default",
+          "impact_volume": 3.2,
+          "surface_sounds": {
+            "minecraft:oak_planks": "minecraft:block.wood.hit",
+            "minecraft:stone": "minecraft:block.stone.hit",
+            "minecraft:dirt": "minecraft:block.gravel.hit",
+            "minecraft:sand": "minecraft:block.sand.hit"
+          },
+          "tag_sounds": {
+            "minecraft:logs": "minecraft:block.wood.hit",
+            "c:glass_blocks": "arg_weaponry:bullet_holes.glass",
+            "minecraft:planks": "minecraft:block.wood.hit"
+          }
+        },
+        "surface_textures": {
+          "minecraft:oak_planks": "arg_weaponry:textures/bullet_holes/wood.png",
+          "minecraft:stone": "arg_weaponry:textures/bullet_holes/stone.png",
+          "minecraft:iron_block": "arg_weaponry:textures/bullet_holes/metal.png"
+        },
+        "tag_textures": {
+          "minecraft:logs": "arg_weaponry:textures/bullet_holes/wood.png",
+          "minecraft:planks": "arg_weaponry:textures/bullet_holes/wood.png"
+        }
+      }
+    },
+
+
+
+
+    // This feature will allow you to select add  which types of blocks can be destroyed by shooting at them
+    // Disabled it will not work  and this is compltely an optional feature when not present the mod works as the way it is
+
+
+    {
+      "feature_type": "block_destruction",
+      "enabled": true,
+      // "destroy_after_shots" : 44,// This is for all Blocks , if not Present all Blocks will not destroyable
+
+      // This is an Array of single blocks  if you want individual or tag blocks to be destoyable pershot remember to remove the  "destroy_after_shots" : 44,
+      // if you want each invididual block to be destroyable
+      "single_blocks": [
+        {
+          "block": "minecraft:glass",
+          "destroy_after_shots": 2
+        }
+      ],
+
+      "tag_blocks": [
+        {
+          "tag": "minecraft:planks",
+          "destroy_after_shots": 30
+        },
+        {
+          "tag": "minecraft:logs",
+          "destroy_after_shots": 60
+        }
+      ],
+
+      // This is also  Optional if this is present then the Blocks inside this snippet wont be destroyed
+      // Only use this  "destroy_after_shots : 44 is present otherwise you dont need it
+      "exclude_blocks" : [
+        {
+          "single_blocks": [
+            "minecraft:bedrock",
+            "minecraft:barrier",
+            "minecraft:command_block"
+          ]
+        },
+        {
+          "tag_blocks": [
+            "minecraft:unbreakable"
+          ]
+        }
+      ]
+
+    },
+    //Only use this if you want a flexible magazine attachments
+    {
+      "feature_type": "magazine_override",
+
+      // first here define your all of your own magazine bones here inside your gun model
+      "magazine_bones" : [
+        "default_magazine",
+        "short_mag_20",
+        "mag_ext_1",
+        "mag_ext_2"
+      ],
+
+     // Now the super fun part uis to use this magazine overrides feature
+      "magazine_overrides": [
+
+        // Now use these for PER magazine attachment
+        {
+          // If you want only exclusive to only exclusive attachement Simply use this
+          //"attachment_id": "arg_pack:extended_mag_1",
+          // or you want this to happen with a  bunch of magazine attachment sharing the same magazine tag group use this
+          // So for my Akr74ru i am using this instead since
+          "attachment_tag_groups": [ "arg_short_mags" ], // Tag groups
+          "ammo_capacity" : 20,
+          "show_bone" : "short_mag_20",
+          "reload_sequences": [
+            {
+              "phase": "reloading",
+              "using_attachment" : true, //must have this
+              "animation": "anim.model.reload_short_mag",
+              "duration": 1.98,
+              "when": "reload_count > 0"
+            },
+            {
+              "phase": "reloading",
+              "using_attachment" : true,
+              "animation": "anim.model.reload_empty_short_mag",
+              "duration": 3.03,
+              "when": "reload_count == 0"
+            }
+          ]
+          //here add more animations to this will override the default one which gun is currently using
+          //          "draw_anims": [],
+          //          "inspect_anims": [],
+          //          "holster_anims": [],
+          //          "idle_anims": [],
+          //          "fire_anims": []
+        },
+
+        {
+          "attachment_id": "arg_pack:extended_mag_1",
+          "ammo_capacity" : 30,
+          "show_bone" : "mag_ext_1",
+          "reload_sequences": [
+            {
+              "phase": "reloading",
+              "using_attachment" : true, //must have this
+              "animation": "anim.model.reload_short_mag",
+              "duration": 2.72,
+              "when": "reload_count > 0"
+            },
+            {
+              "phase": "reloading",
+              "using_attachment" : true,
+              "animation": "anim.model.reload_empty_short_mag",
+              "duration": 3.61,
+              "when": "reload_count == 0"
+            }
+          ]
+        },
+        {
+          "attachment_id": "arg_pack:extended_mag_2",
+          "ammo_capacity" : 30,
+          "show_bone" : "mag_ext_2",
+          "reload_sequences": [
+            {
+              "phase": "reloading",
+              "using_attachment" : true, //must have this
+              "animation": "anim.model.reload_short_mag",
+              "duration": 2.72,
+              "when": "reload_count > 0"
+            },
+            {
+              "phase": "reloading",
+              "using_attachment" : true,
+              "animation": "anim.model.reload_empty_short_mag",
+              "duration": 3.61,
+              "when": "reload_count == 0"
+            }
+          ]
+        }
+
+      ]
+    }
+
+
+
+
+
+
+
+
+  ]
+
+}

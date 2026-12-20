@@ -226,7 +226,8 @@
     "arg_scope_default",
     "arg_sights_default",
     "arg_suppressors_default",
-    "arg_grips_default"
+    "arg_grips_default",
+    "rifle_mags"
   ],
 
 
@@ -236,10 +237,10 @@
 //  ],
 //  // Default attachments when you take out your gun or craft it  which has attachment by default
   // right now they are disabled when we can work with it
-//  "default_attachments" : [
-//    "dmr_scope"
-//  ],
-//
+  "default_attachments" : [
+    "dmr_scope"
+  ],
+
 //  // Default attachments tag groups when you take out your gun or craft it  which has attachment  default
 //  "default_attachment_tag_groups" : [
 //    "arg_scope_default"
@@ -300,12 +301,56 @@
           }
         }
 
+
+      ]
+    },
+
+    //Only use this if you want a flexible magazine attachments
+    {
+      "feature_type": "magazine_override",
+
+      // first here Define which magazines
+      "magazine_bones" : [
+        "default_magazine",
+        "mag_extended_1",
+        "mag_extended_2",
+        "mag_extended_3",
+        "mag_extended_4"
+      ],
+
+      // this is the hude magazine override feature , you can now
+      "magazine_overrides": [
+        {
+          "attachment_id": "arg_pack:extended_mag_1", // ou need attachment Id or
+         // "attachment_tag_groups": ["arg_rifle_mags"], // Tag groups
+          "ammo_capacity" : 25,
+          "show_bone" : "mag_extended_1"
+//          "reload_sequences": [
+//            {
+//              "phase": "reloading",
+//              "using_attachment" : true,
+//              "animation": "anim.model.reload_extended",
+//              "duration": 3.2,
+//              "when": "reload_count > 0"
+//            },
+//            {
+//              "phase": "reloading",
+//              "using_attachment" : true,
+//              "animation": "anim.model.reload_extended_empty",
+//              "duration": 3.8,
+//              "when": "reload_count == 0"
+//            }
+//          ]
+          //here add more animations to this will override the default one which gun is currently using
+//          "draw_anims": [],
+//          "inspect_anims": [],
+//          "holster_anims": [],
+//          "idle_anims": [],
+//          "fire_anims": []
+
+        }
+
       ]
     }
-
-
-
   ]
-
-
 }

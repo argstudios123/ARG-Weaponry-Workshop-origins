@@ -109,8 +109,25 @@ class AttachmentRegistryTest {
     }
 
     static AttachmentDefinition definition(String id, String category, List<String> groups, String description) {
+        return definition(id, category, groups, description, null);
+    }
+
+    /**
+     * @param id             the attachment id
+     * @param category       its category
+     * @param groups         its groups
+     * @param needsConnectors the {@code needs_connectors} flag; {@code false} marks a connector-less attachment
+     * @return a definition whose document declares that flag
+     */
+    static AttachmentDefinition definition(String id, String category, List<String> groups, boolean needsConnectors) {
+        return definition(id, category, groups, null, "\"needs_connectors\": " + needsConnectors + ", ");
+    }
+
+    private static AttachmentDefinition definition(String id, String category, List<String> groups, String description,
+                                                   String extraProperty) {
         String groupList = String.join(",", groups.stream().map(group -> "\"" + group + "\"").toList());
-        String json = "{\"attachment_name\": \"" + id + "\", \"attachment_id\": \"arg_pack:" + id
+        String extra = extraProperty == null ? "" : extraProperty;
+        String json = "{\"attachment_name\": \"" + id + "\", " + extra + "\"attachment_id\": \"arg_pack:" + id
                 + "\", \"attachment_category\": \"" + category + "\", \"attachment_groups\": [" + groupList + "]"
                 + (description == null ? "" : ", \"attachment_description\": \"" + description + "\"") + "}";
         try {

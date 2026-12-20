@@ -61,12 +61,8 @@
 		},
 		"anim.model.all_ads_offset": {
 			"loop": true,
-			"animation_length": 3.0833,
+			"animation_length": 0.2083,
 			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
 				"ads_offset": {
 					"rotation": {
 						"0.0": {
@@ -85,30 +81,6 @@
 		},
 		"anim.model.grip_pos": {
 			"loop": true,
-			"animation_length": 0.0833,
-			"bones": {
-				"master_bolt": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"handle": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0]
-				},
-				"right_hand": {
-					"rotation": [0, 0, 0],
-					"position": [0, 0, 0],
-					"scale": [1, 1.5, 1]
-				},
-				"left_hand": {
-					"rotation": [-16.3366, -39.3984, -70.2906],
-					"position": [-0.72112, -2.30784, 1.1735],
-					"scale": [1, 1.5, 1]
-				}
-			}
-		},
-		"anim.model.grip_pose": {
-			"loop": "hold_on_last_frame",
 			"animation_length": 0.0833,
 			"bones": {
 				"master_bolt": {
@@ -5750,6 +5722,30 @@
 							"lerp_mode": "catmullrom"
 						}
 					}
+				}
+			}
+		},
+		"anim.model.grip_pose": {
+			"loop": "hold_on_last_frame",
+			"animation_length": 0.0833,
+			"bones": {
+				"master_bolt": {
+					"rotation": [0, 0, 0],
+					"position": [0, 0, 0]
+				},
+				"handle": {
+					"rotation": [0, 0, 0],
+					"position": [0, 0, 0]
+				},
+				"right_hand": {
+					"rotation": [0, 0, 0],
+					"position": [0, 0, 0],
+					"scale": [1, 1.5, 1]
+				},
+				"left_hand": {
+					"rotation": [-16.3366, -39.3984, -70.2906],
+					"position": [-0.72112, -2.30784, 1.1735],
+					"scale": [1, 1.5, 1]
 				}
 			}
 		},

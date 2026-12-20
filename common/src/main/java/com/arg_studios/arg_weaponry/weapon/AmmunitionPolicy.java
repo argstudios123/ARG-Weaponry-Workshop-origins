@@ -74,8 +74,23 @@ public final class AmmunitionPolicy {
      * @return the count to hand to {@code IdleAnimationSelector}
      */
     public static int animationCount(WeaponDefinition definition, WeaponState state) {
+        return animationCount(definition, state, capacityOf(definition));
+    }
+
+    /**
+     * The ammunition count an animation condition must see, for a capacity the caller resolved.
+     *
+     * <p>{@code magazine_override} makes the capacity a property of the fitted magazine, so the animation selectors must
+     * see the same capacity the rules use: an unlimited weapon - which can never be empty - reports
+     * {@link AmmoCapacity#UNLIMITED_ANIMATION_COUNT}. Everything else reports the stored count.</p>
+     *
+     * @param definition a parsed definition, may be {@code null}
+     * @param state      the stored state, may be {@code null}
+     * @param capacity   the capacity to read, may be {@code null} when the weapon declares none
+     * @return the count to hand to {@code IdleAnimationSelector}
+     */
+    public static int animationCount(WeaponDefinition definition, WeaponState state, AmmoCapacity capacity) {
         int stored = state == null ? 0 : state.ammo();
-        AmmoCapacity capacity = capacityOf(definition);
         return capacity == null ? stored : capacity.animationCount(stored);
     }
 

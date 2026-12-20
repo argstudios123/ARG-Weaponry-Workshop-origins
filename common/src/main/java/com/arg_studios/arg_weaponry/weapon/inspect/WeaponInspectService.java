@@ -80,7 +80,7 @@ public final class WeaponInspectService {
         if (!(stack.getItem() instanceof WeaponItem weapon)) {
             return reply(player, hand, sequence, WeaponActionResult.NOT_A_WEAPON, null, 0, false, false);
         }
-        WeaponDefinition definition = weapon.definition();
+        WeaponDefinition definition = weapon.configuredDefinition(stack);
         if (definition.inspectAnimations().isEmpty()) {
             // No inspect_anims at all: inspection is unsupported, and nothing is substituted for it.
             return reply(player, hand, sequence, WeaponActionResult.UNSUPPORTED, null, 0, false, false);

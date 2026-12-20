@@ -230,7 +230,7 @@
 					}
 				},
 				{
-					"name": "ac_stock",
+					"name": "ac_stocks",
 					"pivot": [0, 2.46875, -6]
 				}
 			]

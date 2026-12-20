@@ -207,7 +207,26 @@ public final class GunTooltipBuilder {
      * @return the plan, or {@code null} when the weapon declares no tooltip block
      */
     public static Plan plan(WeaponDefinition definition, boolean shiftDown, Predicate<String> translations) {
-        return plan(definition, shiftDown, translations, Names.FALLBACK);
+        return plan(definition, definition == null ? null : definition.ammoCapacity(), shiftDown, translations,
+                Names.FALLBACK);
+    }
+
+    /**
+     * Plans a tooltip whose ammunition row shows a capacity the caller resolved.
+     *
+     * <p>{@code magazine_override} can replace a gun's magazine size, so the stat sheet has to print the size the gun
+     * actually has with its fitted magazine. The caller that owns the stack resolves it and passes it here; a
+     * {@code null} capacity keeps the definition's own.</p>
+     *
+     * @param definition   the weapon, may be {@code null}
+     * @param capacity     the capacity to show, or {@code null} for the definition's own
+     * @param shiftDown    whether the player is holding Shift
+     * @param translations tells whether a translation key exists
+     * @return the plan, or {@code null} when the weapon declares no tooltip block
+     */
+    public static Plan plan(WeaponDefinition definition, AmmoCapacity capacity, boolean shiftDown,
+                            Predicate<String> translations) {
+        return plan(definition, capacity, shiftDown, translations, Names.FALLBACK);
     }
 
     /**
@@ -219,6 +238,19 @@ public final class GunTooltipBuilder {
      */
     public static Plan plan(WeaponDefinition definition, boolean shiftDown, Predicate<String> translations,
                             Names names) {
+        return plan(definition, definition == null ? null : definition.ammoCapacity(), shiftDown, translations, names);
+    }
+
+    /**
+     * @param definition   the weapon, may be {@code null}
+     * @param capacity     the capacity to show, or {@code null} for the definition's own
+     * @param shiftDown    whether the player is holding Shift
+     * @param translations tells whether a translation key exists
+     * @param names        resolves every display name
+     * @return the plan, or {@code null} when the weapon declares no tooltip block
+     */
+    public static Plan plan(WeaponDefinition definition, AmmoCapacity capacity, boolean shiftDown,
+                            Predicate<String> translations, Names names) {
         Names resolver = names == null ? Names.FALLBACK : names;
         GunTooltip config = GunTooltip.of(definition);
         if (definition == null || config == null || config.isEmpty()) {
@@ -229,7 +261,7 @@ public final class GunTooltipBuilder {
         List<Row> rows = new ArrayList<>();
         List<Row> stats = new ArrayList<>();
         for (GunTooltip.Entry entry : config.entries()) {
-            addStat(stats, definition, entry, known, resolver, namespace);
+            addStat(stats, definition, capacity, entry, known, resolver, namespace);
         }
         if (!stats.isEmpty()) {
             rows.add(divider());
@@ -304,15 +336,15 @@ public final class GunTooltipBuilder {
      * @param entry      the configured entry
      * @param known      tells whether a translation key exists
      */
-    private static void addStat(List<Row> rows, WeaponDefinition definition, GunTooltip.Entry entry,
-                                Predicate<String> known, Names names, String namespace) {
+    private static void addStat(List<Row> rows, WeaponDefinition definition, AmmoCapacity resolvedCapacity,
+                                GunTooltip.Entry entry, Predicate<String> known, Names names, String namespace) {
         int labelRgb = entry.labelRgb() == null ? LABEL_RGB : entry.labelRgb();
         int valueRgb = entry.rgb() == null ? VALUE_RGB : entry.rgb();
         switch (entry.type()) {
             case DAMAGE -> addStatRow(rows, known, DAMAGE_KEY, number(definition.damage()), definition.damage(),
                     DAMAGE_BAR_MAX, DAMAGE_BAR_RGB, entry, labelRgb, valueRgb);
             case AMMO_CAPACITY -> {
-                AmmoCapacity capacity = definition.ammoCapacity();
+                AmmoCapacity capacity = resolvedCapacity == null ? definition.ammoCapacity() : resolvedCapacity;
                 if (capacity == null) {
                     return;
                 }
