@@ -1,5 +1,8 @@
 package com.arg_studios.arg_weaponry.client.animation;
 
+import com.arg_studios.arg_weaponry.attachment.persistence.AttachmentState;
+import com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideResolver;
 import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
@@ -43,6 +46,12 @@ public final class VisualWeapon {
     /** When the grip pose was last evaluated, in {@link System#nanoTime()} units. */
     private long lastGripNanos;
     private final int ammoAtAdoption;
+
+    /** The attachment state the cached animation definition belongs to, or {@code null} before the first resolve. */
+    private AttachmentState animationsState;
+
+    /** The definition with the fitted magazine's animation lists applied, or {@code null} until resolved. */
+    private WeaponDefinition animations;
 
     /**
      * The pose the weapon this one replaced was last drawn with, or {@code null}.
@@ -106,8 +115,8 @@ public final class VisualWeapon {
         this.ammoAtAdoption = ammoCount;
         this.carriedPose = carriedPose;
         this.animator = new WeaponViewController();
-        this.animator.activate(new WeaponViewController.Owner(identity.slot(), identity.itemId()), pack, definition,
-                ammoCount);
+        this.animator.activate(new WeaponViewController.Owner(identity.slot(), identity.itemId()), pack,
+                animationDefinition(), ammoCount);
         // [Movement] The walk is the player's, not the weapon's: continue the track the outgoing weapon was playing.
         this.animator.carryLocomotionFrom(locomotionTimeline);
     }
@@ -143,11 +152,39 @@ public final class VisualWeapon {
     }
 
     /**
+     * The definition with this weapon's fitted-magazine animation lists applied.
+     *
+     * <p>{@code magazine_override} may replace the reload sequence and the idle, firing, draw, holster and inspection
+     * lists, and every one of those is read from a definition by the animator. Resolving the effective definition here -
+     * once per attachment state, not once per frame - means the controller, the equip resolver and the inspection
+     * selection all play exactly what the fitted magazine asks for, and a swap made while the weapon is held is picked up
+     * on the next frame because the pose is sampled with the live stack.</p>
+     *
+     * @return the configured definition, or this weapon's own when nothing applies
+     */
+    public synchronized WeaponDefinition animationDefinition() {
+        return animationDefinition(stack);
+    }
+
+    /**
+     * @param liveStack the hand's current stack, or {@code null} to fall back to the adoption snapshot
+     * @return the configured definition for that stack's fitted magazine
+     */
+    public synchronized WeaponDefinition animationDefinition(ItemStack liveStack) {
+        AttachmentState state = AttachmentStorage.state(liveStack == null ? stack : liveStack);
+        if (animations == null || !state.equals(animationsState)) {
+            animationsState = state;
+            animations = MagazineOverrideResolver.resolve(definition, state.tree()).configured(definition);
+        }
+        return animations;
+    }
+
+    /**
      * @param ammoCount    the ammunition count to select the idle clip with
      * @param deltaSeconds the time this tick covered
      */
     public void tick(int ammoCount, double deltaSeconds) {
-        animator.tick(pack, definition, ammoCount, deltaSeconds, MovementState.STILL);
+        animator.tick(pack, animationDefinition(), ammoCount, deltaSeconds, MovementState.STILL);
     }
 
     /**
@@ -158,7 +195,7 @@ public final class VisualWeapon {
      * @param movement     the local player's movement this tick, never {@code null}
      */
     public void tick(int ammoCount, double deltaSeconds, MovementState movement) {
-        animator.tick(pack, definition, ammoCount, deltaSeconds, movement);
+        animator.tick(pack, animationDefinition(), ammoCount, deltaSeconds, movement);
     }
 
     /**
@@ -170,7 +207,7 @@ public final class VisualWeapon {
      * @param aiming       whether the player is holding aim right now
      */
     public void tick(int ammoCount, double deltaSeconds, MovementState movement, boolean aiming) {
-        animator.tick(pack, definition, ammoCount, deltaSeconds, movement, aiming);
+        animator.tick(pack, animationDefinition(), ammoCount, deltaSeconds, movement, aiming);
     }
 
     /**
@@ -189,12 +226,14 @@ public final class VisualWeapon {
      * @return the pose this weapon must be drawn with, or {@code null} when it animates nothing
      */
     public WeaponPose poseFor(int ammoCount, float partialTick, ItemStack liveStack) {
-        WeaponPose pose = animator.poseFor(pack, definition, ammoCount, partialTick);
+        // The animation source follows the fitted magazine; the grip composition below keeps the raw definition because it
+        // reads the attachment's own grip declaration, not an animation list.
+        WeaponPose pose = animator.poseFor(pack, animationDefinition(liveStack), ammoCount, partialTick);
         // [GripPose hook] The support-hand base is the installed attachment's locator; every authored arm animation is composed
         // as an offset relative to the weapon's rest pose, so the hand never leaves the grip architecture - not while idle, not
         // during a reload or an inspect, and not after one. The rest pose comes from the animator, which owns the idle selection
         // and therefore knows exactly which clip the visible animation was authored against.
-        WeaponPose rest = animator.restPose(pack, definition, ammoCount);
+        WeaponPose rest = animator.restPose(pack, animationDefinition(liveStack), ammoCount);
         // The stack passed here is the live one: an attachment installed during the session is not in the adoption snapshot.
         return gripPose.apply(pose, liveStack == null ? stack : liveStack, pack, definition, rest,
                 animator.influenceAtPartialTick(partialTick), gripElapsedSeconds());
@@ -213,7 +252,7 @@ public final class VisualWeapon {
      * @return the authored pose, or {@code null} when nothing is playing
      */
     public WeaponPose rawPoseFor(int ammoCount, float partialTick, ItemStack liveStack) {
-        return animator.poseFor(pack, definition, ammoCount, partialTick);
+        return animator.poseFor(pack, animationDefinition(liveStack), ammoCount, partialTick);
     }
 
     /**
@@ -239,7 +278,7 @@ public final class VisualWeapon {
         if (screenPose == null) {
             return null;
         }
-        WeaponPose rest = animator.restPose(pack, definition, ammoCount);
+        WeaponPose rest = animator.restPose(pack, animationDefinition(liveStack), ammoCount);
         return gripPose.apply(screenPose, liveStack == null ? stack : liveStack, pack, definition, rest, influence,
                 gripElapsedSeconds());
     }
@@ -262,7 +301,7 @@ public final class VisualWeapon {
      * @return {@code true} when the clip started
      */
     public boolean playEquip(String clipName, double seconds) {
-        return animator.playEquip(pack, definition, clipName, seconds);
+        return animator.playEquip(pack, animationDefinition(), clipName, seconds);
     }
     /**
      * Starts a holster clip on this weapon's animator, at its authored speed.
@@ -275,7 +314,7 @@ public final class VisualWeapon {
      * @return {@code true} when the clip started
      */
     public boolean playHolster(String clipName, double seconds) {
-        return animator.playHolster(pack, definition, clipName, seconds);
+        return animator.playHolster(pack, animationDefinition(), clipName, seconds);
     }
 
     /**
@@ -287,7 +326,7 @@ public final class VisualWeapon {
      * @return {@code true} when the clip was armed
      */
     public boolean armDraw(String clipName, double seconds) {
-        return animator.armEquip(pack, definition, clipName, seconds, carriedPose);
+        return animator.armEquip(pack, animationDefinition(), clipName, seconds, carriedPose);
     }
 
     /**
@@ -316,7 +355,7 @@ public final class VisualWeapon {
 
     /** Ends the running equip clip and continues this weapon's idle playback. */
     public void finishEquip() {
-        animator.finishEquip(pack, definition);
+        animator.finishEquip(pack, animationDefinition());
     }
 
     /**
@@ -330,7 +369,7 @@ public final class VisualWeapon {
      * @return {@code true} when an inspection or a reload was running and has been cancelled
      */
     public boolean cancelAction() {
-        return animator.cancelAction(pack, definition);
+        return animator.cancelAction(pack, animationDefinition());
     }
 
     /** Stops playback; the weapon is no longer drawn after this call. */

@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.weapon.reload;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.compat.WeaponCompatibility;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideResolver;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.network.WeaponReloadResultPayload;
 import com.arg_studios.arg_weaponry.platform.Services;
@@ -104,8 +105,9 @@ public final class WeaponReloadService {
         }
 
         WeaponDefinition definition = weapon.definition();
+        MagazineOverrideResolver.Effective effective = MagazineOverrideResolver.resolve(definition, stack);
         WeaponState state = weapon.state(stack);
-        AmmoCapacity capacity = weapon.ammoCapacity();
+        AmmoCapacity capacity = effective.ammoCapacity();
         if (capacity != null && capacity.isUnlimited()) {
             // Unlimited ammunition is never reloaded: refuse before anything is counted, started or sent, so no
             // session, animation, sound or inventory change can result from an R press against such a weapon.
@@ -124,7 +126,7 @@ public final class WeaponReloadService {
         }
 
         ReloadSequenceSelector.Selection selection =
-                ReloadSequenceSelector.select(definition.reloadSequences(), state.ammo());
+                ReloadSequenceSelector.select(effective.reloadSequences(), state.ammo());
         if (selection.hasUnsupportedConditions()) {
             Constants.LOG.debug("[ARG] Reload conditions that cannot be evaluated for weapon '{}': {}",
                     definition.name(), selection.unsupportedConditions());
@@ -135,8 +137,9 @@ public final class WeaponReloadService {
         }
 
         // The plan decides the stages, their timing and where each round is inserted. It is built here, on the server,
-        // from values this side owns, and the client is only told what to play.
-        ReloadTimeline timeline = ReloadTimeline.plan(definition.reloadSequences(), state.ammo(), magazineRounds,
+        // from values this side owns, and the client is only told what to play. The sequence is the effective one for the
+        // fitted magazine, so an override's clips carry their own authored durations to both sides.
+        ReloadTimeline timeline = ReloadTimeline.plan(effective.reloadSequences(), state.ammo(), magazineRounds,
                 validationReserve, definition.shellAmountReload());
 
         // A reload and a firing session are mutually exclusive: the reload owns the weapon from here on, so any
@@ -222,7 +225,7 @@ public final class WeaponReloadService {
         }
         WeaponDefinition definition = weapon.definition();
         WeaponState state = weapon.state(stack);
-        AmmoCapacity capacity = weapon.ammoCapacity();
+        AmmoCapacity capacity = weapon.ammoCapacity(stack);
         if (state == null || capacity == null || capacity.isUnlimited()) {
             cancel(player, session, WeaponActionResult.RELOAD_NOT_APPLICABLE);
             return false;
@@ -309,7 +312,7 @@ public final class WeaponReloadService {
         }
         WeaponDefinition definition = weapon.definition();
         WeaponState state = weapon.state(stack);
-        AmmoCapacity capacity = weapon.ammoCapacity();
+        AmmoCapacity capacity = weapon.ammoCapacity(stack);
         if (state == null || capacity == null || capacity.isUnlimited()) {
             // A definition change while a session was running: nothing is transferable any more.
             cancel(player, session, WeaponActionResult.RELOAD_NOT_APPLICABLE);
@@ -415,7 +418,7 @@ public final class WeaponReloadService {
         if (weapon.state(stack) == null) {
             return WeaponActionResult.INVALID_WEAPON_STATE;
         }
-        AmmoCapacity capacity = weapon.ammoCapacity();
+        AmmoCapacity capacity = weapon.ammoCapacity(stack);
         if (capacity == null || capacity.isUnlimited()) {
             // The definition became unloadable for this session (a resource reload can change it mid-flight).
             return WeaponActionResult.RELOAD_NOT_APPLICABLE;

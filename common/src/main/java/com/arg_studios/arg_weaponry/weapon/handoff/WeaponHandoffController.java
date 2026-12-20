@@ -2,60 +2,15 @@ package com.arg_studios.arg_weaponry.weapon.handoff;
 
 import com.arg_studios.arg_weaponry.Constants;
 
-/**
- * The single owner of a hand's transition state.
- *
- * <p>This replaces the previous client equip controller. It owns <em>only</em> the handoff: which weapon is leaving, where
- * the player is going, which stage the transition is in, and when it must be over. It never touches a stack, a model, a
- * pose, a sound or a packet directly - those are behind {@link HandoffVisuals} and {@link HandoffEnvironment}.</p>
- *
- * <h2>Architecture</h2>
- * <p>The design follows the reference implementation's verified handoff handler, not its class names:</p>
- * <ul>
- *     <li>a request is <strong>deferred</strong>, not applied: the input is consumed, the destination is remembered, and the
- *     outgoing weapon stays the visual weapon;</li>
- *     <li>the outgoing weapon keeps <strong>its own animation state</strong> for the whole holster, because the visual weapon
- *     owns the animator instead of the hand;</li>
- *     <li>the slot is committed <strong>once</strong>, at the boundary, and only when this controller deferred it;</li>
- *     <li>the incoming weapon's draw starts at the boundary from its <strong>own fresh animator</strong>, so its first drawn
- *     frame is the clip's first frame;</li>
- *     <li>every stage has a wall-clock <strong>deadline</strong> taken from the authored clip length, so a missing completion
- *     can never wedge the hand;</li>
- *     <li>every accepted request, retarget, cancellation and reset bumps a <strong>generation</strong>, so a superseded
- *     session cannot commit anything.</li>
- * </ul>
- *
- * <h2>Stages</h2>
- * <p>{@code IDLE -> HOLSTERING -> HANDOFF -> DRAWING -> IDLE}. {@code HANDOFF} is entered and left inside
- * {@link #commit(HandoffSession)}, so no frame is rendered with two visual weapons or none.</p>
- *
- * <p>The chain is entered at {@code HOLSTERING} when something is drawn and the player switches away from it, and at
- * {@code DRAWING} directly when nothing is drawn and a weapon becomes held - from an empty slot, from ammunition, from an
- * ordinary item, or because a command or another mod selected the slot. That second entry point has no holster half, and it
- * is not optional: without it the weapon would simply appear in its idle pose, which is exactly what happened before
- * {@link #repairExternalChange()} stopped asking a query that adopted the live stack.</p>
- *
- * <p>Not thread-safe by design: it is only touched from the client tick thread, and so are its two ports.</p>
- */
+
 public final class WeaponHandoffController {
 
-    /** Observability hook: the tests use it to prove stage order, boundary count and slot-commit count. */
     public interface Listener {
 
-        /**
-         * @param previous the session that was replaced, may be {@code null}
-         * @param next     the session now active, or {@code null} when the transition ended
-         */
+
         default void onSession(HandoffSession previous, HandoffSession next) {
         }
 
-        /**
-         * @param generation  the generation whose boundary this is
-         * @param outgoing    the weapon that stopped being visual
-         * @param incoming    the weapon that became visual
-         * @param slot        the slot the transition switched to
-         * @param slotApplied whether this boundary applied the deferred slot change
-         */
         default void onBoundary(long generation, WeaponIdentity outgoing, WeaponIdentity incoming, int slot,
                                 boolean slotApplied) {
         }
@@ -71,23 +26,10 @@ public final class WeaponHandoffController {
     private int pendingSlot = -1;
     private long generation;
 
-    /**
-     * The selection the previous idle tick observed, or {@code null} before the first one.
-     *
-     * <p>This is what separates a real switch from the first look at a hand that simply already holds a weapon: joining the
-     * world, respawning and a resource reload all start from an empty visual registry, and none of them is a draw. Only a
-     * selection that changes <em>after</em> it was observed starts one.</p>
-     */
+
     private WeaponIdentity observedSelection;
 
-    /**
-     * Whether the draw clip of the running session is armed (paused at its first frame) and still waiting for the frame in
-     * which the weapon is really drawn.
-     *
-     * <p>{@link #notifyWeaponRendered(WeaponIdentity)} releases it, so the raise starts exactly when the player first sees
-     * the weapon. {@link #tick()} releases it anyway after {@link #MAX_ARMED_TICKS}, which covers the cases where no
-     * first-person frame is drawn at all (third person, an open screen), so an armed clip can never leave the hand frozen.</p>
-     */
+
     private boolean drawAwaitingFirstFrame;
 
     /** Ticks the armed draw has been waiting, so the safety release is measured in ticks like the rest of the machine. */

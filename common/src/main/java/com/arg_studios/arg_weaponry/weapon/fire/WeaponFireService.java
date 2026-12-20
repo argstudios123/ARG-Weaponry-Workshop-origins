@@ -194,7 +194,7 @@ public final class WeaponFireService {
 
         // Consume exactly one round, once, before the shot. An unlimited weapon consumes none, so its stored count is
         // left exactly as it is and no component write happens at all.
-        WeaponState afterShot = afterShot(state, definition.ammoCapacity());
+        WeaponState afterShot = afterShot(state, weapon.ammoCapacity(stack));
         if (afterShot != state) {
             stack.set(WeaponComponents.WEAPON_STATE, afterShot);
         }

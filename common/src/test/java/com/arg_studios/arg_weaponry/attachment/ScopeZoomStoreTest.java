@@ -207,4 +207,49 @@ class ScopeZoomStoreTest {
         assertEquals(new StackKey(0, "arg_weaponry:m100_dmr"), new StackKey(0, "arg_weaponry:m100_dmr", null),
                 "a missing optic id is normalised, so a weapon without an optic has one identity");
     }
+
+    @Test
+    void stepClampsAtTheBeginning() {
+        assertEquals(0, ScopeZoomStore.step(0, 7, -1), "scroll down at the first level stays there");
+    }
+
+    @Test
+    void stepClampsAtTheEnd() {
+        assertEquals(6, ScopeZoomStore.step(6, 7, 1), "scroll up at the last level stays there");
+    }
+
+    @Test
+    void stepMovesByOneInMidRange() {
+        assertEquals(3, ScopeZoomStore.step(2, 7, 1));
+    }
+
+    @Test
+    void stepMovesByOneDownwardMidRange() {
+        assertEquals(3, ScopeZoomStore.step(4, 7, -1));
+    }
+
+    @Test
+    void stepHandlesZeroOrNegativeLevels() {
+        assertEquals(0, ScopeZoomStore.step(3, 0, 1));
+        assertEquals(0, ScopeZoomStore.step(3, -4, -1));
+    }
+
+    @Test
+    void cycleStillWrapsAtEnd() {
+        ScopeZoomStore store = new ScopeZoomStore();
+        store.set(DMR_MAIN, 6);
+
+        assertEquals(0, store.cycle(DMR_MAIN, 7), "the level after the last one is still the first one");
+    }
+
+    @Test
+    void cycleStillWrapsAtBeginning() {
+        ScopeZoomStore store = new ScopeZoomStore();
+        store.set(DMR_MAIN, 0);
+        assertEquals(1, store.cycle(DMR_MAIN, 7), "the first level still advances forward");
+
+        store.set(DMR_MAIN, 6);
+        assertEquals(0, store.cycle(DMR_MAIN, 7), "and the last level still wraps back to the beginning");
+    }
+
 }

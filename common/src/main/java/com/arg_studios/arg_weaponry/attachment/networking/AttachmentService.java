@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.attachment.networking;
 
 import com.arg_studios.arg_weaponry.Constants;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineAmmoReturn;
 import com.arg_studios.arg_weaponry.attachment.authority.AttachmentAuthority;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentHost;
 import com.arg_studios.arg_weaponry.attachment.connector.AttachmentConnectors;
@@ -102,8 +103,8 @@ public final class AttachmentService {
         AttachmentHost host = AttachmentHosts.resolve(AttachmentRepository.registry(), tree,
                 AttachmentHosts.hostPathOf(slotPath), item.pack(), item.definition());
         AttachmentAuthority.Result result = AttachmentAuthority.installReplacing(tree, candidate, host.policy(),
-                host.slots(), AttachmentConnectors.slots(AttachmentRepository.registry(), candidate), slotPath,
-                AttachmentLimits.current());
+                host.allSlots(), AttachmentConnectors.slots(AttachmentRepository.registry(), candidate), slotPath,
+                AttachmentLimits.current(), host.virtualSlots());
         if (!result.accepted()) {
             return result.verdict();
         }
@@ -150,6 +151,7 @@ public final class AttachmentService {
         }
         Constants.LOG.debug("[ARG] {} {} '{}' at '{}'", player.getName().getString(),
                 decision.kind().name().toLowerCase(), candidate.idString(), slotPath);
+        enforceMagazineCapacity(player, stack);
         return AttachmentVerdict.ACCEPTED;
     }
 
@@ -213,6 +215,7 @@ public final class AttachmentService {
                         + " {})", player.getName().getString(), installed.attachmentId(), path,
                 before - result.tree().size(), result.tree().size(),
                 known ? "still loads" : "no longer loads, so the stale install is cleared");
+        enforceMagazineCapacity(player, stack);
         return result.verdict();
     }
 
@@ -286,15 +289,15 @@ public final class AttachmentService {
         }
         WeaponItem item = (WeaponItem) stack.getItem();
         AttachmentHosts.clear();
-        HostModelResolution resolution = AttachmentHosts.resolveHostModel(
-                com.arg_studios.arg_weaponry.attachment.connector.HostSource.of(item.pack(), item.definition()),
-                new ValidationReport());
-        if (resolution.status() != HostModelResolution.Status.RESOLVED) {
+        // [magazine_override] The host, not the raw model resolution: a gun whose magazine_override feature offers the
+        // virtual 'magazines' mount can hold a magazine in a preset even though no bone hosts it.
+        AttachmentHost host = AttachmentHosts.weapon(item.pack(), item.definition());
+        if (!host.hasSlots()) {
             return AttachmentVerdict.CONNECTOR_NOT_FOUND;
         }
         AttachmentPresetValidator.Application application = AttachmentPresetValidator.apply(
                 AttachmentRepository.registry(), preset, WeaponAttachmentCompatibility.of(item.definition()).policy(),
-                resolution.slots(), AttachmentLimits.current());
+                host.allSlots(), host.virtualSlots(), AttachmentLimits.current());
         if (!application.accepted()) {
             Constants.LOG.debug("[ARG] The preset '{}' of {} was refused: {} at '{}' ({})", name,
                     player.getName().getString(), application.verdict(), application.failedAt(),
@@ -378,7 +381,24 @@ public final class AttachmentService {
         if (player.containerMenu != null) {
             player.containerMenu.broadcastChanges();
         }
+        enforceMagazineCapacity(player, stack);
         return AttachmentVerdict.ACCEPTED;
+    }
+
+    /**
+     * Keeps a weapon's loaded rounds inside the capacity its (possibly just changed) magazine gives it.
+     *
+     * <p>The effective capacity is a property of the fitted magazine, so every write of the attachment tree is a
+     * potential over-fill: an extended magazine can be removed while the gun holds more rounds than the standard one
+     * takes. The clamp and the return of the excess are owned by {@code MagazineAmmoClamp}; this method only marks the
+     * moment - after the tree and the stored items are committed, so ammunition cannot be lost if the change itself
+     * failed.</p>
+     *
+     * @param player the player whose weapon changed
+     * @param stack  the weapon stack
+     */
+    private static void enforceMagazineCapacity(ServerPlayer player, ItemStack stack) {
+        MagazineAmmoReturn.enforce(player, stack);
     }
 
     private static ItemStack takeMatching(List<ItemStack> consumed, String attachmentId) {

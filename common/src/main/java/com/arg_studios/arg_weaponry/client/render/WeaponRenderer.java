@@ -8,6 +8,8 @@ import com.arg_studios.arg_weaponry.client.model.AmmunitionItemModels;
 import com.arg_studios.arg_weaponry.client.model.WeaponItemModels;
 import com.arg_studios.arg_weaponry.client.model.WeaponStaticItemModel;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineBones;
+import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideResolver;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.HiddenBones;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
@@ -396,6 +398,9 @@ public final class WeaponRenderer {
         // [model_part_visibility] The compiled bone-visibility rules are a function of the parsed definition and of the
         // model they were compiled against, so a reload that re-reads a pack has to drop them with the models.
         ModelPartVisibilityResolver.invalidate();
+        // [magazine_override] The compiled magazine-bone swap is a function of the same definition and model, so it is
+        // dropped with the rest of the render caches.
+        MagazineBones.invalidate();
         MuzzleFlash.invalidate();
         // Glow and flash pipelines are bound to the uploaded textures, which are re-created by the same reload; dropping
         // them keeps one render type per texture instead of one per texture version.
@@ -690,9 +695,15 @@ public final class WeaponRenderer {
                         .ghostOf(com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer
                                 .weaponKey(item)), ammoCount);
         ModelPartVisibilityResolver visibility = visibility(item, model);
+        // [magazine_override] Every magazine bone except the one the fitted magazine selects is hidden; the gun's own
+        // model_part_visibility rules are combined with that answer and hiding wins, so no bone either feature hides can
+        // be drawn again. Both answers are cached (per weapon and model, and per fitted configuration), so a frame pays
+        // two cached lookups and the bone loop pays the set lookups it already paid.
+        HiddenBones magazineHidden = magazineBones(item, model)
+                .resolve(renderState.attachmentIds(), renderState.attachmentGroups());
         return new Materials(renderTypeFor(texture), glow, glowingBones, flashDraws(item, muzzleFlashes), item, model,
                 tree, Float.isFinite(scopeAimProgress) ? scopeAimProgress : 0.0F,
-                visibility.resolve(renderState), renderState);
+                HiddenBones.combine(visibility.resolve(renderState), magazineHidden), renderState);
     }
 
     /**
@@ -723,6 +734,28 @@ public final class WeaponRenderer {
                 // and it happens at most once per weapon and model.
                 () -> ModelPartVisibilityParser.gunFromDocument(definition.source(), item.packId(), identity,
                         new ValidationReport()));
+    }
+
+    /**
+     * Resolves the magazine bone swap of one weapon and model.
+     *
+     * <p>The feature is compiled against the model once per weapon and model - that is where a {@code magazine_bones} or
+     * {@code show_bone} the geometry does not contain is reported, once - and the answer for a fitted configuration is
+     * cached per visible bone, so redrawing the same magazine allocates nothing. A weapon that does not declare the
+     * feature gets {@link MagazineBones#NONE}.</p>
+     *
+     * @param item  the weapon being drawn
+     * @param model its parsed model
+     * @return the resolver of this draw, never {@code null}
+     */
+    private static MagazineBones magazineBones(WeaponItem item, WeaponModel model) {
+        WeaponDefinition definition = item.definition();
+        if (definition == null) {
+            return MagazineBones.NONE;
+        }
+        String identity = definition.authoritativeId() == null ? definition.fileIdentity().asString()
+                : definition.authoritativeId().asString();
+        return MagazineBones.of("weapon|" + identity, model, () -> MagazineOverrideResolver.featureOf(definition));
     }
 
     /**

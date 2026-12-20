@@ -1,6 +1,8 @@
 package com.arg_studios.arg_weaponry.client.aiming;
 
 import com.arg_studios.arg_weaponry.Constants;
+import com.arg_studios.arg_weaponry.attachment.client.aiming.ScopeZoomTransition;
+import com.arg_studios.arg_weaponry.attachment.definition.feature.AimingFeature;
 import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
 import com.arg_studios.arg_weaponry.client.input.WeaponAimKey;
 import com.arg_studios.arg_weaponry.client.input.WeaponInspectInput;
@@ -61,6 +63,20 @@ public final class WeaponAiming {
     private static WeaponDefinition.AdsReloadZoom reloadZoomConfig = WeaponDefinition.AdsReloadZoom.DISABLED;
     private static final AdsReloadZoomControl RELOAD_ZOOM = new AdsReloadZoomControl();
 
+    /** The level-to-level scope transition. Client-only state, like the rest of this class. */
+    private static final ScopeZoomTransition SCOPE_ZOOM = new ScopeZoomTransition();
+    /** The feature currently driving the scope, or {@code null} when the held weapon has no optic. */
+    private static AimingFeature scopeFeature;
+    /** The selected level index, or {@code -1} when there is no optic. */
+    private static int scopeIndex = -1;
+    /** The feature/index the transition was last synchronized with. */
+    private static AimingFeature scopeSyncedFeature;
+    private static int scopeSyncedIndex = -1;
+    /** The hotbar slot the scope state belongs to, so a slot change resets it. */
+    private static int ownerSlot = -1;
+    /** Whether aim was held on the previous tick, for the release and re-aim edges. */
+    private static boolean wasHoldingAim;
+
     private WeaponAiming() {
     }
 
@@ -88,8 +104,15 @@ public final class WeaponAiming {
             // latched toggle request is dropped as well, by the hard refusal the new weapon produces on this same tick.
             ownerItemId = itemId;
             RELOAD_ZOOM.reset();
+            // The scope transition belongs to the old weapon too. A normal hotbar swap also hits the slot-change reset
+            // in syncScopeZoom; this covers an item replaced in the same slot without a slot change.
+            SCOPE_ZOOM.reset();
+            scopeFeature = null;
+            scopeIndex = -1;
+            scopeSyncedFeature = null;
+            scopeSyncedIndex = -1;
         }
-        applyConfiguration(aiming, player.getItemInHand(InteractionHand.MAIN_HAND), player);
+        ScopeResolution scope = applyConfiguration(aiming, player.getItemInHand(InteractionHand.MAIN_HAND), player);
 
         // [Aim interrupts inspection] The aim button is an explicit request, and a sight alignment outranks looking at the
         // weapon: on the tick the button goes *down* an inspection is ended (clip, audio, client session and the server's
@@ -124,6 +147,7 @@ public final class WeaponAiming {
         double elapsed = Double.isFinite(deltaSeconds) && deltaSeconds > 0.0 ? Math.min(deltaSeconds, 0.25) : 0.05;
         aimProgress = advance(aimProgress, holdingAim, elapsed * animationSpeed);
         zoomProgress = advance(zoomProgress, holdingAim, elapsed * zoomSpeed);
+        syncScopeZoom(scope.feature(), scope.index(), player);
 
         // [Global ADS offset] The weapon's own 'all_ads_offset' clip runs on its own clock, bound once per weapon and advanced
         // here so it can never be restarted by a local animation change. It is composed into the pose in constrainPose, and
@@ -142,10 +166,11 @@ public final class WeaponAiming {
      * @param aiming the weapon's {@code aiming} block, may be {@code null}
      * @param stack  the held stack; the installed scope's magnification, if any, overrides the weapon's own factor
      * @param player the local player, used to identify the stack whose zoom level was selected
+     * @return the resolved optic feature and selected level for this tick
      */
-    private static void applyConfiguration(WeaponDefinition.Aiming aiming,
-                                          net.minecraft.world.item.ItemStack stack,
-                                          net.minecraft.client.player.LocalPlayer player) {
+    private static ScopeResolution applyConfiguration(WeaponDefinition.Aiming aiming,
+                                                      net.minecraft.world.item.ItemStack stack,
+                                                      net.minecraft.client.player.LocalPlayer player) {
         if (aiming == null) {
             zoom = 1.0F;
             animationCurve = ZoomCurve.LINEAR;
@@ -153,23 +178,19 @@ public final class WeaponAiming {
             animationSpeed = WeaponDefinition.Aiming.DEFAULT_SPEED;
             zoomSpeed = WeaponDefinition.Aiming.DEFAULT_SPEED;
             reloadZoomConfig = WeaponDefinition.AdsReloadZoom.DISABLED;
-            return;
+            return ScopeResolution.NONE;
         }
         zoom = (float) aiming.zoom();
         // [Attachment hook] An installed scope with an 'Aiming' feature supplies the magnification. It is the same zoom
         // value the weapon's own 'aiming_zoom' would set, so every existing rule - easing, speed, FOV, sprint guards -
         // applies unchanged; nothing here starts a second aim transition. The level is the one the player cycled to for
         // this stack, clamped into the levels the fitted optic actually declares, so the factor is assigned exactly once.
-        com.arg_studios.arg_weaponry.attachment.definition.feature.AimingFeature attachmentAiming =
-                com.arg_studios.arg_weaponry.attachment.client.aiming.AttachmentAimZoom.aimingFor(
-                        com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(stack),
-                        com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository.registry());
+        AimingFeature attachmentAiming = resolveScopeFeature(player, stack);
+        int attachmentIndex = resolveScopeIndex(player, stack, attachmentAiming);
         if (attachmentAiming != null) {
-            double attachmentZoom = attachmentAiming.zoomAt(
-                    com.arg_studios.arg_weaponry.attachment.client.aiming.ScopeZoomSelection.indexFor(player, stack,
-                            attachmentAiming));
+            double attachmentZoom = attachmentAiming.zoomAt(attachmentIndex);
             if (attachmentZoom > 0.0D) {
-                zoom = (float) com.arg_studios.arg_weaponry.weapon.aiming.AimZoom.sanitise(attachmentZoom);
+                zoom = (float) AimZoom.sanitise(attachmentZoom);
             }
         }
         animationCurve = aiming.animationCurve();
@@ -179,6 +200,39 @@ public final class WeaponAiming {
                 * com.arg_studios.arg_weaponry.attachment.modifier.WeaponModifiers.of(stack).aimSpeed();
         zoomSpeed = aiming.zoomSpeed();
         reloadZoomConfig = aiming.adsReloadZoom();
+        return new ScopeResolution(attachmentAiming, attachmentIndex);
+    }
+
+    /**
+     * @param player the local player, may be {@code null}
+     * @param stack  the held stack, may be {@code null}
+     * @return the installed optic's {@code Aiming} feature, or {@code null}
+     */
+    private static AimingFeature resolveScopeFeature(LocalPlayer player, ItemStack stack) {
+        if (player == null || stack == null || stack.isEmpty()) {
+            return null;
+        }
+        return com.arg_studios.arg_weaponry.attachment.client.aiming.AttachmentAimZoom.aimingFor(
+                com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(stack),
+                com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository.registry());
+    }
+
+    /**
+     * @param player  the local player
+     * @param stack   the held stack
+     * @param feature the resolved optic feature, may be {@code null}
+     * @return the selected level index, or {@code -1} when there is no optic
+     */
+    private static int resolveScopeIndex(LocalPlayer player, ItemStack stack, AimingFeature feature) {
+        return feature == null ? -1
+                : com.arg_studios.arg_weaponry.attachment.client.aiming.ScopeZoomSelection.indexFor(player, stack,
+                        feature);
+    }
+
+    /** The optic feature and selected level resolved for one held stack in one tick. */
+    private record ScopeResolution(AimingFeature feature, int index) {
+
+        private static final ScopeResolution NONE = new ScopeResolution(null, -1);
     }
 
     /**
@@ -192,6 +246,145 @@ public final class WeaponAiming {
         double value = wanted ? progress + step : progress - step;
         return (float) Math.max(0.0, Math.min(1.0, value));
     }
+
+    /**
+     * Advances the level transition and keeps the per-player scope state aligned with the current aim.
+     *
+     * <p>Called once per client tick after {@code holdingAim} and {@code zoomProgress} have been updated. The order is
+     * deliberate: slot change first, optic removal second, release edge third, re-aim edge fourth, and a mid-aim
+     * selection change fifth.</p>
+     *
+     * @param feature the just-resolved optic feature, may be {@code null}
+     * @param index   the just-resolved selected level, {@code -1} when there is no optic
+     * @param player  the local player
+     */
+    private static void syncScopeZoom(AimingFeature feature, int index, LocalPlayer player) {
+        long now = System.nanoTime();
+        int selectedSlot = player != null && player.getInventory() != null
+                ? player.getInventory().getSelectedSlot() : -1;
+
+        if (selectedSlot != ownerSlot) {
+            SCOPE_ZOOM.reset();
+            scopeSyncedFeature = null;
+            scopeSyncedIndex = -1;
+            scopeFeature = feature;
+            scopeIndex = index;
+            ownerSlot = selectedSlot;
+            wasHoldingAim = holdingAim;
+            return;
+        }
+
+        if (feature == null) {
+            if (scopeFeature != null) {
+                SCOPE_ZOOM.reset();
+            }
+            scopeFeature = null;
+            scopeIndex = -1;
+            scopeSyncedFeature = null;
+            scopeSyncedIndex = -1;
+            wasHoldingAim = holdingAim;
+            return;
+        }
+
+        boolean featureChanged = feature != scopeSyncedFeature || index != scopeSyncedIndex;
+
+        if (wasHoldingAim && !holdingAim) {
+            SCOPE_ZOOM.disable(now);
+        }
+
+        if (!wasHoldingAim && holdingAim) {
+            float a = zoomEasedProgress(currentTickPartialTick());
+            if (a > 0.0F && SCOPE_ZOOM.wasFrozenByDisable()) {
+                SCOPE_ZOOM.resume(feature, index, feature.sensitivityAt(index), a, now);
+                SCOPE_ZOOM.retarget(feature, index, feature.zoomAt(index), now);
+            } else {
+                SCOPE_ZOOM.begin(feature, index, feature.zoomAt(index), now);
+            }
+        } else if (featureChanged && holdingAim) {
+            SCOPE_ZOOM.retarget(feature, index, feature.zoomAt(index), now);
+        }
+
+        scopeFeature = feature;
+        scopeIndex = index;
+        scopeSyncedFeature = feature;
+        scopeSyncedIndex = index;
+        wasHoldingAim = holdingAim;
+    }
+
+    /**
+     * Applies a selection change made by scroll or the Z key.
+     *
+     * <p>The caller persists the selection first. This method then retargets the transition immediately so a scroll
+     * during aim does not wait for the next tick, and records the feature/index as synchronized so the tick does not
+     * retarget a second time.</p>
+     *
+     * @param player the local player
+     * @param stack  the held stack
+     */
+    public static void onScopeStep(LocalPlayer player, ItemStack stack) {
+        AimingFeature feature = resolveScopeFeature(player, stack);
+        int index = resolveScopeIndex(player, stack, feature);
+
+        scopeFeature = feature;
+        scopeIndex = index;
+        scopeSyncedFeature = feature;
+        scopeSyncedIndex = index;
+
+        if (feature != null && holdingAim) {
+            SCOPE_ZOOM.retarget(feature, index, feature.zoomAt(index), System.nanoTime());
+        }
+    }
+
+    /**
+     * The composed aiming sensitivity multiplier for this frame.
+     *
+     * <p>The ADS ramp is the curve-eased progress the FOV path already consumes. The level multiplier comes from the
+     * transition; {@link ScopeZoomTransition#composeAimMultiplier(double, double)} combines them, so the mouse slowdown
+     * follows the visible zoom instead of snapping when an aim begins or ends.</p>
+     *
+     * @param partialTick the frame's partial tick, or {@code 1.0} at the tick boundary
+     * @return the multiplier to apply to the mouse look delta, {@code 1.0} when nothing applies
+     */
+    public static double scopeSensitivityMultiplier(float partialTick) {
+        if (scopeFeature == null) {
+            return 1.0D;
+        }
+        double a = zoomEasedProgress(partialTick);
+        if (a <= 0.0D) {
+            return 1.0D;
+        }
+        double m = SCOPE_ZOOM.currentMultiplier(System.nanoTime());
+        return ScopeZoomTransition.composeAimMultiplier(a, m);
+    }
+
+    /**
+     * @return whether the player is currently aiming through an installed scope; {@code false} during release, even
+     *         while the FOV is still blending out
+     */
+    public static boolean isActivelyAimingThroughScope() {
+        return holdingAim && scopeFeature != null && zoomEasedProgress(currentTickPartialTick()) > 0.0F;
+    }
+
+    /**
+     * @return the optic feature currently driving the scope, or {@code null} when no optic is installed
+     */
+    public static AimingFeature activeScopeFeature() {
+        return scopeFeature;
+    }
+
+    /**
+     * The ADS progress at the client-tick boundary.
+     *
+     * <p>Inside {@code clientTick} there is no interpolated frame progress. {@code 1.0} makes
+     * {@link #zoomEasedProgress(float)} evaluate the current tick's finished state, which is the correct value for the
+     * release/re-aim edges. The mouse mixin uses the real render partial tick instead.</p>
+     *
+     * @return {@code 1.0}
+     */
+    private static float currentTickPartialTick() {
+        return 1.0F;
+    }
+
 
     /**
      * Reads the facts the pure rule needs from the running client and applies it.
@@ -375,8 +568,11 @@ public final class WeaponAiming {
             return vanillaFov;
         }
         float eased = zoomEasedProgress(partialTick);
-        double magnification = AimZoom.interpolateMagnification(Float.isFinite(zoom) ? zoom : AimZoom.DEFAULT_ZOOM,
-                eased);
+        // Gate only on the optic disappearing between frames; at hip the ADS ramp already takes the level back to 1.0.
+        double levelZoom = scopeFeature != null
+                ? SCOPE_ZOOM.currentZoom(System.nanoTime())
+                : (Float.isFinite(zoom) ? zoom : AimZoom.DEFAULT_ZOOM);
+        double magnification = AimZoom.interpolateMagnification(levelZoom, eased);
         double magnified = magnification <= 1.0D ? vanillaFov : AimZoom.magnifiedFov(vanillaFov, magnification);
         float reload = RELOAD_ZOOM.multiplier(partialTick, reloadZoomConfig);
         return (float) (magnified * reload);
@@ -469,6 +665,13 @@ public final class WeaponAiming {
 
     /** Clears the transition instantly; used when leaving the world or losing the weapon reference. */
     public static void reset() {
+        SCOPE_ZOOM.reset();
+        scopeFeature = null;
+        scopeIndex = -1;
+        scopeSyncedFeature = null;
+        scopeSyncedIndex = -1;
+        ownerSlot = -1;
+        wasHoldingAim = false;
         aimProgress = 0.0F;
         previousAimProgress = 0.0F;
         zoomProgress = 0.0F;

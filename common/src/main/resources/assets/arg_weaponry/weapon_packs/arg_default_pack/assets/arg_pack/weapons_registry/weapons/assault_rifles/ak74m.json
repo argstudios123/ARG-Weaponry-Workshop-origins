@@ -1,7 +1,7 @@
 {
   "weapon_name" : "ak74m",
   "weapon_id": "arg_pack:ak74m",
-  "type" : "gun",   //gun , melee , throwable
+  "type" : "gun",   //gun , melee , throwable ,ammo
   "ammo_to_use": ["assault_rifles_ammo" ,"creative_ammo"],
   "display": "arg_pack:weapons/assault_rifles/ak74m/ak74m",
   "tooltip": "arg_pack:weapons/ak74m_tooltip",
@@ -64,9 +64,9 @@
     }
   },
 
-    "reusable_default_animations": [
-      "default_animations/weapons/assault_rifles/rifle_default_anims"
-    ],
+  "reusable_default_animations": [
+    "default_animations/weapons/assault_rifles/ak_default_anims"
+  ],
 
 
   "glowing_weapon_parts": [

@@ -280,6 +280,53 @@ public record WeaponDefinition(
     }
 
     /**
+     * A copy of this definition with the six animation lists replaced.
+     *
+     * <p>{@code magazine_override} lets a fitted attachment replace the reload sequence and the five selection lists, and
+     * every selector in the mod - the reload planner, the idle and firing selection, the draw/holster resolver and the
+     * inspection selection - reads them from a {@link WeaponDefinition}. Producing the effective definition once, instead
+     * of teaching each selector about the feature, keeps those code paths exactly as they were and guarantees they all see
+     * the same lists.</p>
+     *
+     * <p>A {@code null} argument keeps this definition's own list, which is what "the override does not declare that
+     * property" means. The same instance is returned when nothing would change, so a gun without the feature - or a
+     * configuration that matches no override - pays no allocation.</p>
+     *
+     * @param reloadSequences   the effective {@code reload_sequences}, or {@code null} to keep this definition's
+     * @param drawAnimations    the effective {@code draw_anims}, or {@code null} to keep this definition's
+     * @param inspectAnimations the effective {@code inspect_anims}, or {@code null} to keep this definition's
+     * @param holsterAnimations the effective {@code holster_anims}, or {@code null} to keep this definition's
+     * @param idleAnimations    the effective {@code idle_anims}, or {@code null} to keep this definition's
+     * @param fireAnimations    the effective {@code fire_anims}, or {@code null} to keep this definition's
+     * @return this definition when all six lists already match, otherwise a copy carrying the replacements
+     */
+    public WeaponDefinition withAnimations(List<ReloadStep> reloadSequences, List<DrawSelection> drawAnimations,
+                                           List<AnimationSelection> inspectAnimations,
+                                           List<AnimationSelection> holsterAnimations,
+                                           List<AnimationSelection> idleAnimations,
+                                           List<AnimationSelection> fireAnimations) {
+        List<ReloadStep> effectiveReload = reloadSequences == null ? this.reloadSequences : List.copyOf(reloadSequences);
+        List<DrawSelection> effectiveDraw = drawAnimations == null ? this.drawAnimations : List.copyOf(drawAnimations);
+        List<AnimationSelection> effectiveInspect = inspectAnimations == null ? this.inspectAnimations
+                : List.copyOf(inspectAnimations);
+        List<AnimationSelection> effectiveHolster = holsterAnimations == null ? this.holsterAnimations
+                : List.copyOf(holsterAnimations);
+        List<AnimationSelection> effectiveIdle = idleAnimations == null ? this.idleAnimations : List.copyOf(idleAnimations);
+        List<AnimationSelection> effectiveFire = fireAnimations == null ? this.fireAnimations : List.copyOf(fireAnimations);
+        if (effectiveReload.equals(this.reloadSequences) && effectiveDraw.equals(this.drawAnimations)
+                && effectiveInspect.equals(this.inspectAnimations) && effectiveHolster.equals(this.holsterAnimations)
+                && effectiveIdle.equals(this.idleAnimations) && effectiveFire.equals(this.fireAnimations)) {
+            return this;
+        }
+        return new WeaponDefinition(fileIdentity, authoritativeId, declaredWeaponId, name, type, display, ammoToUse,
+                damage, ammoCapacity, firingModes, burstCount, continuousBurst, timeBetweenBursts, rpm, aimZoom, recoil,
+                customHudUi, alphaLayerTexture, aiming, reusableDefaultAnimations, glowingWeaponParts, muzzleFlash,
+                sounds, soundSets, accuracy, sustainedFiringRecoil, effectiveIdle, effectiveHolster, effectiveDraw,
+                effectiveInspect, effectiveReload, effectiveFire, range, sway, source, bulletHoles, blockDestruction,
+                shotgunDamage, bulletTrails, fluidImpacts, dynamicCrosshair);
+    }
+
+    /**
      * Whether firing is allowed while the player is sprinting.
      *
      * <p>The property is optional and defaults to {@code true}, which is exactly the behaviour every weapon had before
@@ -1056,9 +1103,31 @@ public record WeaponDefinition(
      *                  means "at the end of the entry", which is when a shell is seated
      * @param transitionDuration the optional {@code transition_duration}, the cross-fade in seconds used when this
      *                  entry's clip starts; {@code null} means "the default", {@code 0} disables blending
+     * @param usingAttachment the optional {@code using_attachment} flag: {@code true} keeps the entry only while the gun
+     *                  runs on an attachment magazine its {@code magazine_override} feature describes, {@code false} only
+     *                  while it does not, and {@code null} (absent) always keeps it. It is evaluated together with
+     *                  {@code when}, never instead of it. The deprecated {@code using_extended_mag_attachment} spelling is
+     *                  still accepted, and {@code using_attachment} wins when an entry declares both
      */
     public record ReloadStep(String phase, String animation, double duration, String when, Boolean repeat,
-                             Double insertAt, Double transitionDuration) {
+                             Double insertAt, Double transitionDuration, Boolean usingAttachment) {
+
+        /**
+         * Backwards-compatible construction of an entry that declares no {@code using_attachment} flag, so it applies
+         * whenever its {@code when} condition holds.
+         *
+         * @param phase     the authored stage name
+         * @param animation the animation clip name
+         * @param duration  the authored duration in seconds
+         * @param when      the raw condition, or {@code null}
+         * @param repeat    the optional repeat flag, or {@code null}
+         * @param insertAt  the optional insertion point, or {@code null}
+         * @param transitionDuration the optional cross-fade length, or {@code null}
+         */
+        public ReloadStep(String phase, String animation, double duration, String when, Boolean repeat,
+                          Double insertAt, Double transitionDuration) {
+            this(phase, animation, duration, when, repeat, insertAt, transitionDuration, null);
+        }
 
         /**
          * Backwards-compatible construction of an entry that inserts at its end and uses the default cross-fade.

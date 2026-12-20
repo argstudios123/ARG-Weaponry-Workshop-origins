@@ -73,21 +73,7 @@ import java.util.List;
 import java.util.Locale;
 
 
-/**
- * The attachment customization screen.
- *
- * <h2>What it is</h2>
- * <p>A connected interface over the live world: the attachment-slot column on the left, the compatible attachments beside
- * it with the selected attachment's detail underneath, a compact preset strip and the control bar at the bottom. The right
- * of the screen is left completely alone - no background, no blur, no darkening - so the world and the first-person weapon
- * stay visible while the weapon plays its authored customization pose.</p>
- *
- * <h2>What it is not</h2>
- * <p>It is not the authority. Installing and removing are requests; the server decides and the approved tree arrives on the
- * item stack. The screen only ever shows what the stack says, plus the last verdict, so it can never display an
- * installation the server refused. Every value it draws - the slots, the candidates, the installed state, the stat lines -
- * is read from the existing attachment model, which this redesign does not touch.</p>
- */
+
 public final class AttachmentScreen extends Screen {
 
     /** The room the heading leaves for the settings button at the right of the slot column. */
@@ -1399,8 +1385,14 @@ public final class AttachmentScreen extends Screen {
      */
     private boolean hasChildSlots(AttachmentListEntry entry) {
         AttachmentRegistry registry = AttachmentRepository.registry();
-        ContentPack pack = registry.packOf(entry.definition().id());
-        WeaponModel model = ConnectorCatalog.instance().model(pack, entry.definition().model());
+        AttachmentDefinition definition = entry.definition();
+        if (!definition.needsConnectors()) {
+            // [needs_connectors] It is never mounted and declares no model, so it can never expose a child connector - and
+            // asking the model cache for it would report a missing resource the content deliberately does not ship.
+            return false;
+        }
+        ContentPack pack = registry.packOf(definition.id());
+        WeaponModel model = ConnectorCatalog.instance().model(pack, definition.model());
         return model != null && !ConnectorResolver.slotNames(model).isEmpty();
     }
 

@@ -107,7 +107,8 @@ class AttachmentTextKeysTest {
         int colon = id.indexOf(':');
         ResourceId resource = new ResourceId(id.substring(0, colon), id.substring(colon + 1));
         return new AttachmentDefinition(resource, resource, name, null, new AttachmentCategory(category),
-                List.of(), List.of(), resource, resource, null, null, null, null, java.util.Set.of(), List.of(), null);
+                List.of(), true, List.of(), resource, resource, null, null, null, null, java.util.Set.of(), List.of(),
+                null);
     }
 
     private static java.util.Set<String> packEnglishKeys() throws Exception {

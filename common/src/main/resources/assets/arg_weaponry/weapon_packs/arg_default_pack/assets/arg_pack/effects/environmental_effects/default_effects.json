@@ -7,7 +7,7 @@
       "block_debris": {
         "enabled": true,
         "particle": "minecraft:block",
-        "count": 4,
+        "count": 15,
         "spread": 0.12,
         "velocity": 0.12
       },

@@ -23,6 +23,13 @@ import java.util.Optional;
  * {@code ammo_count} spellings of the same value, so a pack cannot lose an animation to a spelling mismatch; the value
  * it is compared against is identical in every case.</p>
  *
+ * <h2>Where the sequence comes from</h2>
+ * <p>The list handed to {@link #select} must be the <em>effective</em> one for the stack's fitted magazine: the one
+ * {@code MagazineOverrideResolver} returns, which is the override's {@code reload_sequences} when it declares them and the
+ * gun's own list otherwise. Steps a {@code magazine_override} marks with {@code using_extended_mag_attachment} have
+ * already been filtered by that resolver, so this selector only evaluates the steps that are eligible for the fitted
+ * magazine; {@code when} then decides which of those plays.</p>
+ *
  * <h2>Condition support (deliberately narrow)</h2>
  * <p>An absent or blank condition, or {@code *}, always applies. The comparison grammar itself lives in
  * {@link ReloadConditions}; anything outside it is reported in {@link Selection#unsupportedConditions()} and can never

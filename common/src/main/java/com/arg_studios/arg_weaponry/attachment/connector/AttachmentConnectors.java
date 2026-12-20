@@ -35,6 +35,11 @@ public final class AttachmentConnectors {
         if (registry == null || definition == null) {
             return List.of();
         }
+        if (!definition.needsConnectors()) {
+            // [needs_connectors] The attachment is never mounted, so it has no connector to expose - and no model to read
+            // one from. Answering here keeps the model cache from reporting geometry the content deliberately omits.
+            return List.of();
+        }
         ContentPack pack = registry.packOf(definition.id());
         if (pack == null || definition.model() == null) {
             return List.of();

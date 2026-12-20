@@ -1,0 +1,22 @@
+{
+  "attachment_name": "short_mags",
+  "attachment_id": "arg_pack:short_mags",
+  "type": "attachment",
+  "attachment_category": "magazines", 
+  "attachment_category_name" : "arg_pack.category.magazines.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/magazines_category.png",
+  "tooltip": "arg_pack:attachments/magazines/short_mags_tooltip",
+  "attachment_tag_groups": [
+    "arg_magazines_default",
+    "arg_short_mags"
+  ],
+  
+  "needs_connectors" : false,
+  "display": "arg_pack:attachments/magazines/short_mags",
+  "advanced_features": [
+    {
+      "feature_type" : "extended_magazine",
+      "enable_feature" : true
+    }
+  ]
+}

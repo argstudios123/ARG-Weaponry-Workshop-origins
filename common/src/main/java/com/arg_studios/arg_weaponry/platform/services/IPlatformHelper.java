@@ -9,7 +9,8 @@ import java.util.function.Supplier;
 /**
  * Loader specific information about the running environment.
  *
- * <p>Implemented by each loader module and looked up through {@link java.util.ServiceLoader}.</p>
+ * <p>Implemented by each loader module and looked up through
+ * {@link com.arg_studios.arg_weaponry.platform.Services}.</p>
  */
 public interface IPlatformHelper {
 

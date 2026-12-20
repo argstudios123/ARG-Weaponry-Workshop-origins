@@ -13,24 +13,53 @@
   "advanced_features": [
     {
       "feature_type": "scope_zooming",
-      "zooming_levels": [ // This are the levels of how many times players can zoom in and out of a scope instead of tied to single scope level
-        1,  // 1x scope zoom
-        4,  // 4x scope Zoom
-        8   // 8x scope zoom
-      ]
+      "zooming_levels": [
+        1.1, //1.1 Scope zoom 1 means No zoom
+        2,
+        4, //4x scope Zoom
+        8 //8x scope Zoom
+      ],
+      "aiming_sensitivity_multiplier_levels": [
+        0.5,   // Sensitivity multiplier for 1.1x zoom
+        0.4,   // For 2x
+        0.2,   // For 4x
+        0.004    // For 8x
+      ],
+      "zoom_controls": {
+        "input_mode" : "scroll" // "press_a_key"
+      },
+
+      "zoom_transition": {
+      "duration_ms": 220, // For both Zoom in and out
+      "easing_in": "cubic_in",  // For zooming in
+      "easing_out": "expo_out",  // For zooming out
+      "interpolate_sensitivity": true
+        // here are the Available Transition effects creators can add to their liking
+        //"linear"         — robotic, good for testing
+        //"cubic_in"       — slow start, fast end (snappy acquisition)
+        //"cubic_out"      — fast start, slow settle (smooth release)
+        //"cubic_in_out"   — slow-fast-slow (symmetric, "cinematic")
+        //"sine_in_out"    — gentler than cubic, good for ADS
+        //"expo_out"       — very fast start, long settle (feels premium)
+        //"back_out"       — tiny overshoot + settle (sells the "clunk" of a heavy scope)
+      }
+
+
+
+
     },
 
     {
       "feature_type": "scope_view",
       "scope_overlay_texture": "textures/gui/crosshairs/scope_crosshairs/default_scope_reticle.png",
       "overlay_bone" : "scope_overlay",
-      "aperture_bone": "scope_aperture", // Must add this or else you wont be seeing through the scope
+      "aperture_bone": "scope_aperture", // Must add this
       "aperture_ring_bone": "scope_aperture_ring",
       "parallax": true
     },
 
 
-    {
+    { // This must be on the inside  scope attachmemts feature thats it
       "feature_type": "model_part_visibility",
       "model_parts": [
         {

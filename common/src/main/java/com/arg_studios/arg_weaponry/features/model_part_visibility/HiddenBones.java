@@ -26,4 +26,32 @@ public record HiddenBones(Set<String> bones) {
     public boolean isEmpty() {
         return bones.isEmpty();
     }
+
+    /**
+     * The bones hidden by <em>either</em> of two independent features.
+     *
+     * <p>Two features can decide visibility of the same model: the gun's own {@code model_part_visibility} rules and the
+     * {@code magazine_override} bone swap. Their answers are combined here with one documented precedence:
+     * <strong>hiding wins</strong>. A bone that either feature hides is not drawn, and neither feature can make a bone
+     * that the other hides appear again - a visibility rule is a statement that the geometry must not be drawn in this
+     * configuration, which no static bone swap should overrule.</p>
+     *
+     * <p>The combination returns one of the arguments unchanged when the other is empty, so the ordinary case - only one
+     * of the two features present - costs nothing.</p>
+     *
+     * @param first  one answer, may be {@code null} (read as nothing hidden)
+     * @param second the other answer, may be {@code null} (read as nothing hidden)
+     * @return the union, never {@code null}
+     */
+    public static HiddenBones combine(HiddenBones first, HiddenBones second) {
+        if (first == null || first.isEmpty()) {
+            return second == null ? NONE : second;
+        }
+        if (second == null || second.isEmpty()) {
+            return first;
+        }
+        Set<String> union = new LinkedHashSet<>(first.bones);
+        union.addAll(second.bones);
+        return new HiddenBones(union);
+    }
 }

@@ -131,7 +131,8 @@ public final class AttachmentFeatures {
         for (int index = 0; index < array.size(); index++) {
             JsonElement element = array.get(index);
             String pointer = context.pointer() + "." + property + "[" + index + "]";
-            FeatureContext entryContext = new FeatureContext(context.packId(), context.sourceName(), pointer);
+            FeatureContext entryContext = new FeatureContext(context.packId(), context.sourceName(), pointer,
+                    context.attachmentId());
             if (!element.isJsonObject()) {
                 entryContext.error(report, "feature_type", "Every entry of '" + property + "' must be an object; this"
                         + " entry is ignored");

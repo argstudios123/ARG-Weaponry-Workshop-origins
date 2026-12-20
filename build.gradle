@@ -13,6 +13,9 @@ plugins {
 //   ./gradlew buildNeoForgeJar  -> the standalone NeoForge jar
 //   ./gradlew buildUniversalJar -> one jar carrying both loader implementations
 //
+// The same three deliverables are also reachable without the 'build' prefix (fabricJar, neoforgeJar, neoForgeJar,
+// universalJar); see the aliases registered at the bottom of this file.
+//
 // They reuse the existing per-module `jar` tasks, so the archives are exactly the ones a normal build produces (correct
 // metadata, shared resources and content packs included). Nothing is repackaged by hand: the universal jar is a merge of
 // those two outputs. The copies land in build/distributions so the three files sit together.
@@ -48,9 +51,9 @@ tasks.register('buildNeoForgeJar', Copy) {
  * Merges the two loaders' {@code META-INF/services} files.
  *
  * The standalone jars each register one provider per service interface. A merged jar would otherwise contain two files
- * with the same path, so the providers are concatenated here and {@code Services} picks the one that belongs to the
- * running loader (see its class documentation). Every other resource in the two jars is either unique or identical and is
- * handled by the jar task's duplicate strategy.
+ * with the same path, so the providers are concatenated here and {@code LoaderServices} reads both lines and instantiates
+ * only the provider that belongs to the running loader (see its class documentation). Every other resource in the two
+ * jars is either unique or identical and is handled by the jar task's duplicate strategy.
  */
 def universalServiceFiles = tasks.register('prepareUniversalServiceFiles') {
     group = 'distribution'
@@ -118,5 +121,29 @@ tasks.register('buildUniversalJar', Jar) {
                 'Implementation-Vendor' : mod_author,
                 'Built-On-Minecraft'    : minecraft_version
         )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Short aliases
+//
+// The build*Jar names above stay the canonical ones, because they are what the README documents and what a release
+// script would call. The short spelling is what one types from memory, though (`./gradlew universalJar`), and an
+// unregistered name fails the whole invocation with "Task 'universalJar' not found" before anything is built.
+//
+// Each alias is an empty lifecycle task that depends on its canonical task, so both spellings run exactly the same
+// build and write exactly the same file into build/distributions. Nothing is wired around the tasks themselves.
+// 'neoforgeJar' and 'neoForgeJar' are both registered because the loader is capitalised both ways across the build.
+// ---------------------------------------------------------------------------------------------------------------------
+[
+        fabricJar   : 'buildFabricJar',
+        neoforgeJar : 'buildNeoForgeJar',
+        neoForgeJar : 'buildNeoForgeJar',
+        universalJar: 'buildUniversalJar'
+].each { alias, canonical ->
+    tasks.register(alias) {
+        group = 'distribution'
+        description = "Alias for ${canonical}; builds the same archive into build/distributions."
+        dependsOn tasks.named(canonical)
     }
 }

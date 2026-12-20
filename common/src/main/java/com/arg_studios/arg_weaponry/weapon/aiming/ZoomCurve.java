@@ -22,6 +22,8 @@ import java.util.Locale;
  * <p>{@link #evaluate(double)} clamps its input, so an out-of-range progress value cannot produce an out-of-range zoom, and
  * every curve returns exactly {@code 0} at {@code 0} and {@code 1} at {@code 1}.</p>
  */
+// This enum intentionally duplicates the polynomial math used by ScopeZoomEasing: ZoomCurve is the weapon-authored
+// ADS vocabulary and ScopeZoomEasing is the scope-authored zoom_transition vocabulary. Keep both; do not add a third.
 public enum ZoomCurve {
 
     /** No easing. */

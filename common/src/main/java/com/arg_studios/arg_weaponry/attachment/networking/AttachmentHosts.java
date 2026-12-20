@@ -3,6 +3,7 @@ package com.arg_studios.arg_weaponry.attachment.networking;
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentCompatibilityPolicy;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentHost;
+import com.arg_studios.arg_weaponry.attachment.compatibility.VirtualSlots;
 import com.arg_studios.arg_weaponry.attachment.connector.ConnectorCatalog;
 import com.arg_studios.arg_weaponry.attachment.connector.ConnectorResolver;
 import com.arg_studios.arg_weaponry.attachment.connector.HostModelResolution;
@@ -107,11 +108,15 @@ public final class AttachmentHosts {
         }
         AttachmentCompatibilityPolicy policy = WeaponAttachmentCompatibility.of(definition).policy();
         HostModelResolution resolution = status(pack, definition);
-        if (!resolution.isResolved()) {
+        // [needs_connectors] The virtual slots come from the content, never from a gun id or a feature name: one slot per
+        // category that has a connector-less attachment this gun accepts. A model that already declares such a connector
+        // keeps it, so nothing is offered twice. The screen and the server both read this host, so they cannot disagree.
+        List<String> virtualSlots = VirtualSlots.forHost(registry(), policy, resolution.slots());
+        if (!resolution.isResolved() && virtualSlots.isEmpty()) {
             // The reason is already reported once by status(...); an empty host is returned so the screen can show it.
             return new AttachmentHost(policy, List.of());
         }
-        AttachmentHost host = new AttachmentHost(policy, resolution.slots());
+        AttachmentHost host = new AttachmentHost(policy, resolution.slots(), virtualSlots);
         HOSTS.put(key, host);
         return host;
     }
@@ -227,6 +232,13 @@ public final class AttachmentHosts {
         AttachmentDefinition definition = registry.find(host.attachmentId()).orElse(null);
         if (definition == null) {
             return AttachmentHost.none();
+        }
+        if (!definition.needsConnectors()) {
+            // [needs_connectors] It declares no geometry, so it offers no child slot either - and asking the model cache
+            // for a model the content never intended to ship would only report a missing resource for a complete pack.
+            return new AttachmentHost(
+                    AttachmentCompatibilityPolicy.of(definition.supportedAttachments(), definition.supportedGroups()),
+                    List.of());
         }
         String key = registry.packOf(definition.id()) == null ? "?" : registry.packOf(definition.id()).id();
         key = key + "|attachment|" + definition.idString();

@@ -108,6 +108,37 @@ public final class ScopeZoomSelection {
     }
 
     /**
+     * Advances the held weapon by one clamped scroll step.
+     *
+     * <p>Unlike {@link #cycle(LocalPlayer, ItemStack)} this never wraps: at the first or last level it returns
+     * {@code null}, which lets the scroll handler consume the event without changing the selection.</p>
+     *
+     * @param player    the local player
+     * @param direction the step direction; only its sign is used
+     * @return the new selection, or {@code null} when the step was clamped at an end or there is nothing to step
+     */
+    public static CycleResult step(LocalPlayer player, int direction) {
+        if (player == null || direction == 0) {
+            return null;
+        }
+        ItemStack stack = player.getMainHandItem();
+        AimingFeature feature = AttachmentAimZoom.aimingFor(AttachmentStorage.tree(stack),
+                AttachmentRepository.registry());
+        if (feature == null || !feature.hasMultipleLevels()) {
+            return null;
+        }
+        ScopeZoomStore.StackKey key = keyOf(player, stack);
+        int levelCount = feature.levelCount();
+        int current = STORE.index(key, levelCount);
+        int next = ScopeZoomStore.step(current, levelCount, direction);
+        if (next == current) {
+            return null;
+        }
+        STORE.set(key, next);
+        return new CycleResult(next, feature.zoomAt(next), levelCount);
+    }
+
+    /**
      * The selected magnification of a stack, for a HUD readout that does not want to know about indices.
      *
      * @param player the local player

@@ -7,7 +7,7 @@
     "foam": {
       "enabled": true,
       "particle": "arg_pack:lava_foam",
-      "count": 1,
+      "count": 3,
       "spread": 0.0,
       "velocity": 0.0,
       "scale": 1.6,

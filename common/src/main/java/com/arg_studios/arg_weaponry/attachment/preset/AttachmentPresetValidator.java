@@ -58,6 +58,25 @@ public final class AttachmentPresetValidator {
     public static Application apply(AttachmentRegistry registry, AttachmentPreset preset,
                                     AttachmentCompatibilityPolicy policy, List<String> hostSlots,
                                     AttachmentLimits limits) {
+        return apply(registry, preset, policy, hostSlots, List.of(), limits);
+    }
+
+    /**
+     * The virtual-slot-aware form of {@link #apply(AttachmentRegistry, AttachmentPreset,
+     * AttachmentCompatibilityPolicy, List, AttachmentLimits)}: a preset may name a virtual slot (the magazine mount of a
+     * gun with the {@code magazine_override} feature), which needs no geometry to be validated.
+     *
+     * @param registry     the current registry
+     * @param preset       the preset to apply
+     * @param policy       the weapon's compatibility policy
+     * @param hostSlots    every slot the weapon host offers, connector slots and virtual ones
+     * @param virtualSlots the slots of {@code hostSlots} that are virtual
+     * @param limits       the limits in force
+     * @return the decision and, when accepted, the complete tree to store
+     */
+    public static Application apply(AttachmentRegistry registry, AttachmentPreset preset,
+                                    AttachmentCompatibilityPolicy policy, List<String> hostSlots,
+                                    List<String> virtualSlots, AttachmentLimits limits) {
         if (preset == null) {
             return new Application(AttachmentVerdict.PRESET_UNKNOWN, AttachmentTree.EMPTY, null, null);
         }
@@ -75,7 +94,7 @@ public final class AttachmentPresetValidator {
                         install.attachmentId().asString());
             }
             AttachmentAuthority.Result result = AttachmentAuthority.install(tree, definition, policy, hostSlots,
-                    AttachmentConnectors.slots(registry, definition), install.path(), effectiveLimits);
+                    AttachmentConnectors.slots(registry, definition), install.path(), effectiveLimits, virtualSlots);
             if (!result.accepted()) {
                 return new Application(result.verdict(), AttachmentTree.EMPTY, install.path(),
                         install.attachmentId().asString());

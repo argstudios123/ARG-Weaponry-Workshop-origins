@@ -170,7 +170,11 @@ public final class AttachmentScreenModel {
         if (host == null || !host.hasSlots()) {
             return;
         }
-        for (String slot : host.slots()) {
+        // [magazine_override] host.allSlots() is the connector slots the model declares followed by the virtual ones the
+        // host adds (a gun with the magazine_override feature offers 'magazines' without a connector bone). Both are laid
+        // out identically - the same row, the same label and icon rules - and a name can appear only once, so a model
+        // that really does declare a 'magazines' connector never shows the slot twice.
+        for (String slot : host.allSlots()) {
             String path = hostPath.isEmpty() ? slot : hostPath + AttachmentInstall.SEPARATOR + slot;
             AttachmentInstall installed = tree.installAt(path);
             AttachmentDefinition definition = installed == null ? null
@@ -197,8 +201,8 @@ public final class AttachmentScreenModel {
         }
         String installedId = slot.installed() == null ? null : slot.installed().idString();
         for (AttachmentDefinition definition : registry.all()) {
-            AttachmentVerdict verdict = AttachmentAuthority.check(tree, definition, host.policy(), host.slots(),
-                    attachmentSlots.slotsOf(registry, definition), slot.path(), limits);
+            AttachmentVerdict verdict = AttachmentAuthority.check(tree, definition, host.policy(), host.allSlots(),
+                    attachmentSlots.slotsOf(registry, definition), slot.path(), limits, host.virtualSlots());
             boolean installed = definition.idString().equals(installedId);
             // The weapon supports this attachment when the empty-slot rules accept it, or when the only refusal is
             // occupancy - occupancy is a swap, not a hide. Unsupported attachments never reach the list.
@@ -242,8 +246,8 @@ public final class AttachmentScreenModel {
         }
         AttachmentSlotLookup slots = attachmentSlots == null ? (ignored, definition) -> null : attachmentSlots;
         for (AttachmentDefinition definition : registry.all()) {
-            AttachmentVerdict verdict = AttachmentAuthority.check(tree, definition, host.policy(), host.slots(),
-                    slots.slotsOf(registry, definition), path, limits);
+            AttachmentVerdict verdict = AttachmentAuthority.check(tree, definition, host.policy(), host.allSlots(),
+                    slots.slotsOf(registry, definition), path, limits, host.virtualSlots());
             if (!verdict.isAccepted()) {
                 return describeRefusal(definition, verdict, path, hostLookup, registry, slots, limits);
             }
@@ -303,12 +307,13 @@ public final class AttachmentScreenModel {
             return "";
         }
         List<String> fits = new ArrayList<>();
-        for (String otherSlot : weaponHost.slots()) {
+        for (String otherSlot : weaponHost.allSlots()) {
             if (otherSlot.equals(path)) {
                 continue;
             }
             AttachmentVerdict verdict = AttachmentAuthority.check(AttachmentTree.EMPTY, definition, weaponHost.policy(),
-                    weaponHost.slots(), slots.slotsOf(registry, definition), otherSlot, limits);
+                    weaponHost.allSlots(), slots.slotsOf(registry, definition), otherSlot, limits,
+                    weaponHost.virtualSlots());
             if (verdict.isAccepted()) {
                 fits.add(AttachmentSlotEntry.labelOf(otherSlot));
             }

@@ -203,7 +203,8 @@ final class ClientEquipController {
      */
     private void beginDraw(LocalPlayer player, ItemStack stack, int slot, HeldWeapon previous,
                            boolean holsterSoundAlreadyPlayed) {
-        WeaponDefinition current = stack.getItem() instanceof WeaponItem weapon ? weapon.definition() : null;
+        WeaponDefinition current = stack.getItem() instanceof WeaponItem weapon
+                ? weapon.configuredDefinition(stack) : null;
         boolean owned = DrawHolsterManager.ownsLifecycle(previous == null ? null : previous.definition(), current);
         EquipAnimationResolver.Selection selection = null;
         if (current != null && DrawHolsterManager.handles(current)) {
@@ -333,7 +334,7 @@ final class ClientEquipController {
         if (!(stack.getItem() instanceof WeaponItem weapon)) {
             return false;
         }
-        WeaponDefinition definition = weapon.definition();
+        WeaponDefinition definition = weapon.configuredDefinition(stack);
         if (!DrawHolsterManager.handles(definition) || !EquipAnimationResolver.hasHolsterClip(definition)) {
             return false;
         }

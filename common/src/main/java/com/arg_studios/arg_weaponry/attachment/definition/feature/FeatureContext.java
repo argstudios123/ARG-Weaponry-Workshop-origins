@@ -6,16 +6,30 @@ import com.google.gson.JsonObject;
 /**
  * Where one feature object came from, so its diagnostics can point at the exact position in the pack.
  *
- * @param packId     the content pack that supplied the definition
- * @param sourceName the pack-relative path of the definition file
- * @param pointer    the JSON pointer of the feature object, for example {@code $.advanced_features[0]}
+ * @param packId       the content pack that supplied the definition
+ * @param sourceName   the pack-relative path of the definition file
+ * @param pointer      the JSON pointer of the feature object, for example {@code $.advanced_features[0]}
+ * @param attachmentId the attachment id being parsed, or an empty string when the caller has none; used only to make
+ *                     diagnostics name the attachment itself
  */
-public record FeatureContext(String packId, String sourceName, String pointer) {
+public record FeatureContext(String packId, String sourceName, String pointer, String attachmentId) {
 
     public FeatureContext {
         if (packId == null || sourceName == null || pointer == null) {
             throw new IllegalArgumentException("A feature context needs a pack, a source and a pointer");
         }
+        attachmentId = attachmentId == null ? "" : attachmentId.trim();
+    }
+
+    /**
+     * The context every caller written before {@code attachmentId} existed uses.
+     *
+     * @param packId     the content pack that supplied the definition
+     * @param sourceName the pack-relative path of the definition file
+     * @param pointer    the JSON pointer of the feature object
+     */
+    public FeatureContext(String packId, String sourceName, String pointer) {
+        this(packId, sourceName, pointer, null);
     }
 
     /**
@@ -33,7 +47,7 @@ public record FeatureContext(String packId, String sourceName, String pointer) {
      * @return a context whose pointer is {@code <this pointer>.<property>}
      */
     public FeatureContext nested(String property) {
-        return new FeatureContext(packId, sourceName, at(property));
+        return new FeatureContext(packId, sourceName, at(property), attachmentId);
     }
 
     /**

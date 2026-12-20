@@ -51,7 +51,7 @@ public final class WeaponInspectInput {
         if (!(stack.getItem() instanceof WeaponItem weapon)) {
             return;
         }
-        if (weapon.definition().inspectAnimations().isEmpty()) {
+        if (weapon.configuredDefinition(stack).inspectAnimations().isEmpty()) {
             // Documented: a weapon without inspect_anims does nothing at all. No packet is wasted on it.
             return;
         }

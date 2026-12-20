@@ -8,6 +8,7 @@ import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.network.WeaponReloadPayload;
 import com.arg_studios.arg_weaponry.network.WeaponReloadResultPayload;
 import com.arg_studios.arg_weaponry.platform.Services;
+import com.arg_studios.arg_weaponry.weapon.AmmoCapacity;
 import com.arg_studios.arg_weaponry.weapon.action.WeaponActionResult;
 import com.arg_studios.arg_weaponry.weapon.reload.ReloadRequestTracker;
 import com.arg_studios.arg_weaponry.weapon.reload.ReloadRules;
@@ -58,8 +59,11 @@ public final class WeaponReloadInput {
             return false;
         }
         ItemStack stack = player.getItemInHand(hand);
-        return stack.getItem() instanceof WeaponItem weapon
-                && weapon.ammoCapacity() != null && weapon.ammoCapacity().isFinite();
+        if (!(stack.getItem() instanceof WeaponItem weapon)) {
+            return false;
+        }
+        AmmoCapacity capacity = weapon.ammoCapacity(stack);
+        return capacity != null && capacity.isFinite();
     }
 
     /**

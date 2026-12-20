@@ -38,7 +38,8 @@
     "client.EquipHotbarKeyMixin",
     "client.OffhandSwapMixin",
     "client.RenderTypeInvoker",
-    "client.RenderTypeAccessor"
+    "client.RenderTypeAccessor",
+    "client.MouseLookSensitivityMixin"
   ],
   "server": [],
   "injectors": {
