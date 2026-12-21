@@ -530,8 +530,13 @@ public final class WeaponRenderer {
         // materials. A flash is deliberately absent: it belongs to a shot, and a shot only happens in first person.
         Materials materials = materials(item, resolved.model(), resolved.texture(), null, attachments, 0.0F, ammoCount);
         boolean submitted = false;
-        for (ModelBone root : resolved.model().roots()) {
-            submitted |= submitStaticBone(root, poseStack, collector, materials, lightCoords);
+        // [render_optimization] With the experimental GPU path on, the whole static weapon is drawn as one baked buffer
+        // shared by every identical copy in the world; otherwise this batch does nothing. The loop itself is unchanged.
+        try (var batch = com.arg_studios.arg_weaponry.optimization.RenderOptimization.batchStaticWeapon(poseStack,
+                collector)) {
+            for (ModelBone root : resolved.model().roots()) {
+                submitted |= submitStaticBone(root, poseStack, collector, materials, lightCoords);
+            }
         }
         return submitted;
     }

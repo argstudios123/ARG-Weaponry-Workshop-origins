@@ -62,6 +62,9 @@ public final class NeoForgeClientSetup {
         // Which optional client renderers are installed, for the log and for bug reports. The probe for each one is only
         // registered when that mod is present, so no Iris, Sodium or Distant Horizons class is ever resolved without it.
         com.arg_studios.arg_weaponry.neoforge.compat.NeoForgeRendererCompat.register();
+        // [render_optimization] The whole feature lives in the 'optimization' packages; this one call loads its settings and
+        // registers the Sodium/Iris bridges only when those mods are present. Removing this line turns the feature off.
+        com.arg_studios.arg_weaponry.neoforge.optimization.NeoForgeRenderOptimization.register();
         // One client provider per ARG-managed particle type; the type list was filled during common initialisation.
         modEventBus.addListener(NeoForgeClientSetup::onRegisterParticleProviders);
         NeoForge.EVENT_BUS.addListener(NeoForgeClientSetup::onLoggingOut);

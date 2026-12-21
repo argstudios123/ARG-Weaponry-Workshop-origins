@@ -45,6 +45,9 @@ public final class ArgWeaponryFabricClient implements ClientModInitializer {
         // Which optional client renderers are installed, for the log and for bug reports. The probe for each one is only
         // registered when that mod is present, so no Iris, Sodium or Distant Horizons class is ever resolved without it.
         com.arg_studios.arg_weaponry.fabric.compat.FabricRendererCompat.register();
+        // [render_optimization] The whole feature lives in the 'optimization' packages; this one call loads its settings and
+        // registers the Sodium/Iris bridges only when those mods are present. Removing this line turns the feature off.
+        com.arg_studios.arg_weaponry.fabric.optimization.FabricRenderOptimization.register();
 
         // Fabric API 0.160+ moved reload listeners to the versioned ResourceLoader: its
         // ResourceManagerHelper/PackType API is deprecated. The listener id is the same one other mods can
