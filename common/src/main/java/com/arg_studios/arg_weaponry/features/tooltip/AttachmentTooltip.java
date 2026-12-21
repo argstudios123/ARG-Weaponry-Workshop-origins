@@ -2,7 +2,6 @@ package com.arg_studios.arg_weaponry.features.tooltip;
 
 import com.arg_studios.arg_weaponry.attachment.modifier.ModifierKey;
 import com.arg_studios.arg_weaponry.json.JsonValues;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 

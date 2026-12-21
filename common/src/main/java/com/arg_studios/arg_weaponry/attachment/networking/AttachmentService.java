@@ -5,7 +5,6 @@ import com.arg_studios.arg_weaponry.features.magazine_override.MagazineAmmoRetur
 import com.arg_studios.arg_weaponry.attachment.authority.AttachmentAuthority;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentHost;
 import com.arg_studios.arg_weaponry.attachment.connector.AttachmentConnectors;
-import com.arg_studios.arg_weaponry.attachment.connector.HostModelResolution;
 import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemMath;
 import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemTransfer;
 import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPreset;
@@ -13,7 +12,6 @@ import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPresetStorage;
 import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPresetValidator;
 import com.arg_studios.arg_weaponry.attachment.preset.AttachmentPresets;
 import com.arg_studios.arg_weaponry.attachment.weapon.WeaponAttachmentCompatibility;
-import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentVerdict;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
@@ -28,6 +26,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -150,7 +149,7 @@ public final class AttachmentService {
             player.containerMenu.broadcastChanges();
         }
         Constants.LOG.debug("[ARG] {} {} '{}' at '{}'", player.getName().getString(),
-                decision.kind().name().toLowerCase(), candidate.idString(), slotPath);
+                decision.kind().name().toLowerCase(Locale.ROOT), candidate.idString(), slotPath);
         enforceMagazineCapacity(player, stack);
         return AttachmentVerdict.ACCEPTED;
     }

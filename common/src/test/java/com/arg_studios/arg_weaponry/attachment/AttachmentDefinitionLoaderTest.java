@@ -8,7 +8,6 @@ import com.arg_studios.arg_weaponry.attachment.registry.AttachmentLoadResult;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.core.PackDiagnostic.Severity;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
-import com.arg_studios.arg_weaponry.pack.ContentPack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

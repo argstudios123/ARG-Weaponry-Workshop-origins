@@ -26,16 +26,13 @@ import com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames.ArmSide;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
-import com.arg_studios.arg_weaponry.weapon.muzzle.MuzzleFlashQuad;
 import com.arg_studios.arg_weaponry.weapon.muzzle.MuzzleFlashSpriteSheet;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;

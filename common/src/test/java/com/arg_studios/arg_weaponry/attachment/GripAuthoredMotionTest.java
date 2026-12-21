@@ -9,11 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
 import com.arg_studios.arg_weaponry.weapon.animation.SampledBone;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
-import com.arg_studios.arg_weaponry.weapon.grip.GripPoseGeometry;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

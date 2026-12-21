@@ -5,7 +5,6 @@ import com.arg_studios.arg_weaponry.features.conditions.AttachmentTagGroupCondit
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 

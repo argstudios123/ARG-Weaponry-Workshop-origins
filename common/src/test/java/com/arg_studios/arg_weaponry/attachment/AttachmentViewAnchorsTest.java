@@ -7,8 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arg_studios.arg_weaponry.attachment.client.render.AttachmentViewAnchors;
-import com.arg_studios.arg_weaponry.attachment.connector.AttachmentConnector;
-import com.arg_studios.arg_weaponry.attachment.connector.ConnectorResolver;
 import com.arg_studios.arg_weaponry.attachment.connector.ConnectorTransform;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;

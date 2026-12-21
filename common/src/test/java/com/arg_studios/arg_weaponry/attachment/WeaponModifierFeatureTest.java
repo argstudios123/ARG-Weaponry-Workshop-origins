@@ -9,7 +9,6 @@ import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

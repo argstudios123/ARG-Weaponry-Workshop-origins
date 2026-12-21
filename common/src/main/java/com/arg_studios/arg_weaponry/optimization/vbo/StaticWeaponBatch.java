@@ -1,6 +1,5 @@
 package com.arg_studios.arg_weaponry.optimization.vbo;
 
-import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.optimization.RenderOptimization;
 import com.arg_studios.arg_weaponry.weapon.model.BoneMesh;
 import com.mojang.blaze3d.systems.RenderSystem;

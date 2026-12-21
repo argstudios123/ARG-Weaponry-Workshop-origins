@@ -7,8 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentScreenModel;
 import com.arg_studios.arg_weaponry.attachment.client.gui.component.AttachmentListEntry;
 import com.arg_studios.arg_weaponry.attachment.client.gui.component.AttachmentSlotEntry;
-import com.arg_studios.arg_weaponry.attachment.client.gui.layout.AttachmentPanelLayout;
-import com.arg_studios.arg_weaponry.attachment.client.gui.layout.Rect;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentCompatibilityPolicy;
 import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentHost;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;

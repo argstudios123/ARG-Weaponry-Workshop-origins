@@ -5,19 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arg_studios.arg_weaponry.attachment.definition.feature.MuzzleFeature;
-import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
-import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
 import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile;
-import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles;
-import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.json.JsoncReader;
-import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * The effective muzzle profile: how installed features fold, and what a fitted (or removed) device does to a weapon.

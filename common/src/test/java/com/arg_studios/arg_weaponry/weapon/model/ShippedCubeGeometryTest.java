@@ -307,28 +307,6 @@ class ShippedCubeGeometryTest {
             return nearest;
         }
 
-        private boolean contains(Vec3 point) {
-            int baseX = Math.round(point.x() / CELL);
-            int baseY = Math.round(point.y() / CELL);
-            int baseZ = Math.round(point.z() / CELL);
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        List<Vec3> bucket = cells.get(key(baseX + dx, baseY + dy, baseZ + dz));
-                        if (bucket == null) {
-                            continue;
-                        }
-                        for (Vec3 candidate : bucket) {
-                            if (distance(point, candidate) <= TOLERANCE) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-            return false;
-        }
-
         private static float distance(Vec3 first, Vec3 second) {
             float dx = first.x() - second.x();
             float dy = first.y() - second.y();

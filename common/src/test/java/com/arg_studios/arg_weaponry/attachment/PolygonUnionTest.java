@@ -9,7 +9,6 @@ import com.arg_studios.arg_weaponry.attachment.client.render.ApertureProjection;
 import com.arg_studios.arg_weaponry.attachment.client.render.PolygonUnion;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**

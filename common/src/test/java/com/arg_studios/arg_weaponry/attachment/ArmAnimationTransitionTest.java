@@ -2,12 +2,10 @@ package com.arg_studios.arg_weaponry.attachment;
 
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.LEFT;
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.RIGHT;
-import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.add;
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.assertNear;
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.assertSameRotation;
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.distance;
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.rotationMatrix;
-import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.subtract;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

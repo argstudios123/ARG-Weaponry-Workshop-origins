@@ -21,7 +21,6 @@ import com.arg_studios.arg_weaponry.pack.ContentPack;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.model.BedrockGeometryParser;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBone;
-import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 import com.google.gson.JsonObject;
 import com.arg_studios.arg_weaponry.attachment.client.render.OverlayReferenceBones;

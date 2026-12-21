@@ -140,10 +140,6 @@ public final class ProceduralBlendBank {
         return new Weights(weights);
     }
 
-    private static float rampWeight(GripPoseBlend ramp) {
-        return ramp == null ? 0.0F : ramp.weight();
-    }
-
     private static boolean hasChannel(SampledBone bone, ChannelKind kind) {
         return switch (kind) {
             case POSITION -> bone.position() != null;

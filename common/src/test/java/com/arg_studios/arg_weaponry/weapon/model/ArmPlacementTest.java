@@ -9,7 +9,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.arg_studios.arg_weaponry.client.render.ArmPlacement;
-import com.arg_studios.arg_weaponry.weapon.model.BoneMesh;
 
 /**
  * The mapping from a native player arm onto an arm rig bone's reference cube.

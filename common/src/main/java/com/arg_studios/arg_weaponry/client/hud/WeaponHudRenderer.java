@@ -714,15 +714,6 @@ public final class WeaponHudRenderer {
         }
     }
 
-    /** @return the colour a drop shadow uses: the same hue at half brightness, with its alpha kept. */
-    private static int darken(int color) {
-        int alpha = color & 0xFF000000;
-        int red = (color >> 16 & 0xFF) / 2;
-        int green = (color >> 8 & 0xFF) / 2;
-        int blue = (color & 0xFF) / 2;
-        return alpha | red << 16 | green << 8 | blue;
-    }
-
     /**
      * The single text path both the elements and the notifications use: font, weight, italic, border, shadow, colour and scale.
      *

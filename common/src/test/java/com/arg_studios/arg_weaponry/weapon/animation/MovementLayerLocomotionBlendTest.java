@@ -212,11 +212,6 @@ class MovementLayerLocomotionBlendTest {
                 idleWithWalking, idleWithJumping, walkingWithJumping);
     }
 
-    private static double rootY(MovementLayer layer) {
-        WeaponPose pose = layer.pose(0.0);
-        return pose == null || pose.bone("base") == null ? Double.NaN : pose.bone("base").position().y();
-    }
-
     private static MovementState walking() {
         return MovementState.of(1.0, 0.0, false, false,
                 new LocomotionIntent(true, false, true, false, false, false, false, true, 1.0), 0.0);

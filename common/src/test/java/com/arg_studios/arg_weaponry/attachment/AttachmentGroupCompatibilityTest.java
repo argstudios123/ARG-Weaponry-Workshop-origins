@@ -11,7 +11,6 @@ import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentVerdict;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentLimits;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
-import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

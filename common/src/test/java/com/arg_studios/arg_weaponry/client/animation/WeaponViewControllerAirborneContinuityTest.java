@@ -23,7 +23,6 @@ import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import com.arg_studios.arg_weaponry.weapon.WeaponType;
 import com.arg_studios.arg_weaponry.weapon.animation.LocomotionIntent;
-import com.arg_studios.arg_weaponry.weapon.animation.LocomotionState;
 import com.arg_studios.arg_weaponry.weapon.animation.AnimationBlendSettings;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;

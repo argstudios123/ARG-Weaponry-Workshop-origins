@@ -13,7 +13,6 @@ import com.arg_studios.arg_weaponry.attachment.connector.ConnectorResolver;
 import com.arg_studios.arg_weaponry.attachment.connector.ConnectorTransform;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.definition.feature.AimingFeature;
-import com.arg_studios.arg_weaponry.attachment.authority.AttachmentAuthority;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentDefinitionLoader;

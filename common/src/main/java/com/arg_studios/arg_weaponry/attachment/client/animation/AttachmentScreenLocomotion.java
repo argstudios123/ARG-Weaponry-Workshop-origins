@@ -15,7 +15,6 @@ import com.arg_studios.arg_weaponry.weapon.animation.WeaponPoseBlend;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPoseLayers;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponTransition;
 import com.arg_studios.arg_weaponry.weapon.grip.GripPoseBlend;
-import com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 
 import java.util.LinkedHashMap;

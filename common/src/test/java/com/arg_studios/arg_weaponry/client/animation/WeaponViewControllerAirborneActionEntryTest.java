@@ -26,7 +26,6 @@ import com.arg_studios.arg_weaponry.weapon.WeaponType;
 import com.arg_studios.arg_weaponry.weapon.animation.AnimationBlendSettings;
 import com.arg_studios.arg_weaponry.weapon.animation.LocomotionIntent;
 import com.arg_studios.arg_weaponry.weapon.animation.LocomotionState;
-import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponAnimationCache;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;

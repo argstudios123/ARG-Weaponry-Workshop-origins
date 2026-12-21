@@ -1,7 +1,6 @@
 package com.arg_studios.arg_weaponry.client.hud;
 
 import com.arg_studios.arg_weaponry.client.hud.WeaponHudConfig.Animation;
-import com.arg_studios.arg_weaponry.client.hud.WeaponHudConfig.AnimationType;
 
 /**
  * What a notification looks like at a given moment of its animation.

@@ -6,7 +6,6 @@ import com.arg_studios.arg_weaponry.client.display.DisplayTransform;
 import com.arg_studios.arg_weaponry.client.display.DisplayTransformMatrix;
 import com.arg_studios.arg_weaponry.client.render.ViewBoneTransform;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**

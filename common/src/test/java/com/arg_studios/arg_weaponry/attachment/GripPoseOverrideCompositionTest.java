@@ -13,11 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
-import com.arg_studios.arg_weaponry.weapon.animation.SampledBone;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 import com.arg_studios.arg_weaponry.weapon.grip.GripPoseBlend;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
-import org.joml.Matrix3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

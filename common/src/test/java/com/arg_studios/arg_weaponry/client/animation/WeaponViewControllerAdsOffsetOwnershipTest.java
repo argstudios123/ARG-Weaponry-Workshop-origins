@@ -30,7 +30,6 @@ import com.arg_studios.arg_weaponry.weapon.animation.BoneAnimation;
 import com.arg_studios.arg_weaponry.weapon.animation.GlobalAdsOffsetLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.LoopMode;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
-import com.arg_studios.arg_weaponry.weapon.animation.SampledBone;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponAnimationCache;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;

@@ -7,7 +7,6 @@ import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.asse
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.assertSameRotation;
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.distance;
 import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.rotationMatrix;
-import static com.arg_studios.arg_weaponry.attachment.ArmCompositionFixture.subtract;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

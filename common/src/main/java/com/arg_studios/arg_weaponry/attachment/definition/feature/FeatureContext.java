@@ -1,7 +1,6 @@
 package com.arg_studios.arg_weaponry.attachment.definition.feature;
 
 import com.arg_studios.arg_weaponry.core.ValidationReport;
-import com.google.gson.JsonObject;
 
 /**
  * Where one feature object came from, so its diagnostics can point at the exact position in the pack.
