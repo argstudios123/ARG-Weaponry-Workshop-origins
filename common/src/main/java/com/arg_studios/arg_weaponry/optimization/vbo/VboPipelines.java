@@ -53,6 +53,15 @@ final class VboPipelines {
     /** Vanilla pipeline to its twin; a missing entry means "no twin". Built once, on first use, on the render thread. */
     private static Map<RenderPipeline, RenderPipeline> twins;
 
+    /**
+     * Twins already checked against the device: vanilla pipeline to the twin that may be drawn with.
+     *
+     * <p>The question {@link #twinOf} answers - does this twin have a pipeline compiled on this device - is asked for
+     * every mesh of every weapon, every frame, and its answer cannot change during a session. Remembering the ones that
+     * passed makes the hot path one identity lookup instead of a walk through the pipeline cache.</p>
+     */
+    private static final Map<RenderPipeline, RenderPipeline> RESOLVED = new IdentityHashMap<>();
+
     /** Twins that could not be compiled; never tried again. */
     private static final Map<RenderPipeline, Boolean> FAILED = new IdentityHashMap<>();
 
@@ -64,6 +73,13 @@ final class VboPipelines {
      * @return its twin when it has one and the twin compiles on this device, otherwise {@code null}
      */
     static RenderPipeline twinOf(RenderPipeline source) {
+        if (source == null) {
+            return null;
+        }
+        RenderPipeline resolved = RESOLVED.get(source);
+        if (resolved != null) {
+            return resolved;
+        }
         if (twins == null) {
             twins = buildTwins();
         }
@@ -84,6 +100,7 @@ final class VboPipelines {
                     + "weapons drawn with {} keep the normal path", twin.getLocation(), source.getLocation());
             return null;
         }
+        RESOLVED.put(source, twin);
         return twin;
     }
 
@@ -172,6 +189,7 @@ final class VboPipelines {
 
     static void clear() {
         twins = null;
+        RESOLVED.clear();
         FAILED.clear();
     }
 }

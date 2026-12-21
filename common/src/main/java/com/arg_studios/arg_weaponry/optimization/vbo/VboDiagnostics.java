@@ -42,6 +42,14 @@ final class VboDiagnostics {
         }
     }
 
+    /**
+     * @param key the message key
+     * @return whether {@link #once} would report {@code key} now
+     */
+    static boolean wouldReport(String key) {
+        return !REPORTED.contains(key);
+    }
+
     /** Called for every static weapon seen; writes the periodic count. */
     static void tick() {
         long now = System.nanoTime();

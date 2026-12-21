@@ -86,6 +86,10 @@ public final class WeaponVboFeatureRenderer implements FeatureRenderer<WeaponVbo
             Matrix4f modelView = RenderSystem.getModelViewMatrixCopy();
             DynamicGpuData perDraw = RenderSystem.getDynamicUniforms();
             Map<RenderType, PreparedRenderType> prepared = new IdentityHashMap<>();
+            // One light block per group: every part of one weapon is drawn with the same packed light, and the transform
+            // write only reads the value, so one vector serves the whole group and nothing is allocated per draw.
+            Vector3f lightOffset = new Vector3f();
+            boolean lightOffsetSet = false;
             for (WeaponVboSubmit submit : submits) {
                 PreparedRenderType renderType = prepared.computeIfAbsent(submit.renderType(), RenderType::prepare);
                 if (submit.packFormat() != null) {
@@ -109,9 +113,14 @@ public final class WeaponVboFeatureRenderer implements FeatureRenderer<WeaponVbo
                     draws.add(new Draw(submit.pipeline(), renderType, transform, submit.gpuMesh(), indexCount));
                     continue;
                 }
-                int light = submit.lightCoords();
-                GpuBufferSlice transform = perDraw.writeTransform(modelView, new Vector4f(1.0F, 1.0F, 1.0F, 1.0F),
-                        new Vector3f(light & 0xFFFF, light >>> 16 & 0xFFFF, 0.0F), submit.pose().pose());
+                if (!lightOffsetSet) {
+                    // The value is captured into the mapped uniform block when it is written, so reusing this vector for
+                    // the whole group cannot make two draws of the group read each other's light.
+                    int light = submit.lightCoords();
+                    lightOffset.set(light & 0xFFFF, light >>> 16 & 0xFFFF, 0.0F);
+                    lightOffsetSet = true;
+                }
+                GpuBufferSlice transform = perDraw.writeTransform(modelView, WHITE, lightOffset, submit.pose().pose());
                 draws.add(new Draw(submit.pipeline(), renderType, transform, submit.gpuMesh(), 0));
             }
             if (!strictlyOrdered) {
@@ -181,8 +190,12 @@ public final class WeaponVboFeatureRenderer implements FeatureRenderer<WeaponVbo
                 renderPass.setVertexBuffer(0, draw.mesh.buffer().slice());
                 if (draw.indexCount > 0) {
                     VboDiagnostics.shaderPackDraws++;
-                    VboDiagnostics.once("pack-compiled", "shader-pack draws use the compiled pipeline {} for {}",
-                            compiledName(draw.pipeline), draw.pipeline.getLocation());
+                    if (VboDiagnostics.wouldReport("pack-compiled")) {
+                        // Resolved only while the line still has to be written: it walks the pipeline cache, and this is
+                        // the per-draw path.
+                        VboDiagnostics.once("pack-compiled", "shader-pack draws use the compiled pipeline {} for {}",
+                                compiledName(draw.pipeline), draw.pipeline.getLocation());
+                    }
                     // [shader pack] Quads, with vanilla's shared sequential index buffer, as PreparedRenderType#draw does.
                     RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
                     renderPass.setIndexBuffer(indices.getBuffer(draw.indexCount), indices.type());

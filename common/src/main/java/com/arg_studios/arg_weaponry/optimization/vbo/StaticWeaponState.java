@@ -18,6 +18,60 @@ final class StaticWeaponState {
     }
 
     /**
+     * Writes one part's transform relative to the weapon, {@code rootInverse * partPose}, in double precision.
+     *
+     * <p>The product cancels the weapon's position out of the part's pose: two large translations meet and leave a value
+     * near one, and a {@code float} multiply keeps only 24 bits through that cancellation. Multiplying in
+     * {@code double} and rounding once removes the arithmetic's own error, so the state key is exactly as accurate as the
+     * poses it is given. The poses themselves come from a {@code PoseStack} in {@code float}, so this narrows the error
+     * without extending the range they can describe - which is a render distance, where the key already holds.</p>
+     *
+     * @param rootInverse the weapon's inverse root transform, column-major (as {@code Matrix4f#get(float[])})
+     * @param partPose    the part's absolute pose, column-major
+     * @param out         where the result goes, 16 values starting at {@code offset}
+     * @param offset      the first index of this part in {@code out}
+     */
+    static void relative(float[] rootInverse, float[] partPose, float[] out, int offset) {
+        for (int column = 0; column < 4; column++) {
+            for (int row = 0; row < 4; row++) {
+                double sum = 0.0;
+                for (int k = 0; k < 4; k++) {
+                    sum += (double) rootInverse[k * 4 + row] * (double) partPose[column * 4 + k];
+                }
+                out[offset + column * 4 + row] = (float) sum;
+            }
+        }
+    }
+
+    /**
+     * Chooses which entry of a full list of bakes may be dropped to make room for a new one.
+     *
+     * <p>Only a bake nobody has drawn for {@code replaceableAfterNanos} may go: a bake drawn earlier in this frame (or
+     * a moment ago) can still be referenced by a submit of this frame, so closing it would drop that weapon from the
+     * frame. Replacing nothing is always safe - the caller then either reuses the closest bake it has or draws that one
+     * weapon the normal way.</p>
+     *
+     * @param lastUsed            when each bake was last used, one value per bake
+     * @param now                 now, in the same clock
+     * @param replaceableAfterNanos how long a bake must have been idle before it may be replaced
+     * @return the index of the oldest bake that is idle enough, or {@code -1} when every bake is still in use
+     */
+    static int leastRecentReplaceable(long[] lastUsed, long now, long replaceableAfterNanos) {
+        int oldest = -1;
+        long oldestUsed = Long.MAX_VALUE;
+        for (int index = 0; index < lastUsed.length; index++) {
+            if (now - lastUsed[index] <= replaceableAfterNanos) {
+                continue;
+            }
+            if (lastUsed[index] < oldestUsed) {
+                oldestUsed = lastUsed[index];
+                oldest = index;
+            }
+        }
+        return oldest;
+    }
+
+    /**
      * @param known    the relative transforms a bake was made from, 16 values per part
      * @param recorded the relative transforms just recorded, 16 values per part
      * @return whether they describe the same state

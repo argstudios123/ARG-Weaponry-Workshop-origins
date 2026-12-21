@@ -131,6 +131,19 @@ version gains the new keys automatically, keeping its values).
 
 The JVM property `-Darg_weaponry.render_optimization=false` turns the whole feature off without touching the file.
 
+**Trying the Sodium and Iris paths in the dev client.** Neither mod is a dependency; the Fabric build already pins the pair
+for MC 26.3 (`sodium_fabric_version` / `iris_fabric_version` in `gradle.properties`, resolved from Modrinth's Maven) and
+puts them on the dev runtime only behind one switch:
+
+```bash
+./gradlew :fabric:runClient -PargRenderers=true
+```
+
+That switch does two things: it adds Sodium and Iris as `runtimeOnly` dependencies, and it drops the `--graphicsBackend
+vulkan` argument the default client run passes. They are OpenGL-only, so they only start on a machine where Minecraft's
+OpenGL backend comes up; the default Vulkan run aborts inside Iris' GL initialiser if they are loaded. Confirm what the
+feature found in the client log with the `[ARG] Render optimization: ...` lines written at start-up.
+
 ## Building the distributions
 
 Three root-level Gradle commands build one distribution each. They reuse the modules' normal `jar` tasks, so the archives

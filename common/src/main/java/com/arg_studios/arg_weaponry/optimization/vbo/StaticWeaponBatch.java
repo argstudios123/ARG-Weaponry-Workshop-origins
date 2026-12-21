@@ -77,6 +77,17 @@ public final class StaticWeaponBatch {
     /** [shader pack] The most bakes kept for one weapon state (orientations and light values together). */
     static final int MAX_SHADER_PACK_VARIANTS = 32;
 
+    /**
+     * The most bakes kept for one weapon state when its parts' transforms never change (the own-shader case). One bake
+     * is the normal case, and a second only exists when two copies of the same weapon disagree by more than
+     * {@link StaticWeaponState#TOLERANCE}; the cap keeps a state that somehow keeps drifting from piling up bakes and
+     * their GPU buffers - the weapon is then drawn the normal way for the frames that would have added one.
+     */
+    static final int MAX_OWN_SHADER_VARIANTS = 4;
+
+    /** Render types whose "no GPU pipeline for this part" line has already been logged, bit per mode. */
+    private static final Map<RenderPipeline, Integer> REPORTED_REJECTS = new java.util.IdentityHashMap<>();
+
     /** [shader pack] A bake not drawn for this long may be replaced when a state has its maximum of bakes. */
     private static final long REPLACEABLE_AFTER_NANOS = 1_000_000_000L;
 
@@ -143,9 +154,17 @@ public final class StaticWeaponBatch {
                 ? (VboPipelines.drawsWithShaderPack(renderType.pipeline()) ? renderType.pipeline() : null)
                 : VboPipelines.twinOf(renderType.pipeline());
         if (pipeline == null) {
-            VboDiagnostics.once("reject:" + capture.shaderPack + ":" + renderType.pipeline().getLocation(),
-                    "a part of a static weapon is drawn the normal way ({} path): its render type {} uses the pipeline {}",
-                    capture.shaderPack ? "shader-pack" : "own-shader", renderType, renderType.pipeline().getLocation());
+            // Reported once per render type and mode. The guard is an identity lookup, so a part that keeps being
+            // rejected (a glowing part, a flash, a render type another mod swapped in) costs no string building per frame.
+            int mode = capture.shaderPack ? 2 : 1;
+            Integer reported = REPORTED_REJECTS.get(renderType.pipeline());
+            if (reported == null || (reported & mode) == 0) {
+                REPORTED_REJECTS.put(renderType.pipeline(), (reported == null ? 0 : reported) | mode);
+                VboDiagnostics.once("reject:" + capture.shaderPack + ":" + renderType.pipeline().getLocation(),
+                        "a part of a static weapon is drawn the normal way ({} path): its render type {} uses the pipeline {}",
+                        capture.shaderPack ? "shader-pack" : "own-shader", renderType,
+                        renderType.pipeline().getLocation());
+            }
             return false;
         }
         if (capture.records.isEmpty()) {
@@ -199,12 +218,14 @@ public final class StaticWeaponBatch {
         }
         int count = capture.records.size();
         Object[] identities = new Object[count * 2];
-        Matrix4f[] relative = new Matrix4f[count];
         float[] relativeValues = new float[count * 16];
+        // The state key is worked out in double precision and the per-part matrices are only built when a bake really is
+        // written, so the frames that reuse a bake allocate no matrix at all (see StaticWeaponState#relative).
+        float[] rootInverseValues = rootInverse.get(new float[16]);
+        float[] partPose = new float[16];
         for (int i = 0; i < count; i++) {
             Record record = capture.records.get(i);
-            relative[i] = new Matrix4f(rootInverse).mul(record.pose.pose());
-            relative[i].get(relativeValues, i * 16);
+            StaticWeaponState.relative(rootInverseValues, record.pose.pose().get(partPose), relativeValues, i * 16);
             identities[i * 2] = record.mesh;
             identities[i * 2 + 1] = record.renderType;
         }
@@ -233,7 +254,6 @@ public final class StaticWeaponBatch {
         List<Bake> variants = BAKES.computeIfAbsent(key, ignored -> new ArrayList<>(1));
         Bake bake = null;
         Bake nearest = null;
-        Bake leastRecent = null;
         float nearestCos = -2.0F;
         int packVariants = 0;
         for (Bake variant : variants) {
@@ -245,9 +265,6 @@ public final class StaticWeaponBatch {
                 break;
             }
             packVariants++;
-            if (leastRecent == null || variant.lastUsed < leastRecent.lastUsed) {
-                leastRecent = variant;
-            }
             if (variant.light != capture.lightCoords || !variant.format.equals(format)) {
                 continue;
             }
@@ -261,16 +278,20 @@ public final class StaticWeaponBatch {
             if (nearest != null && StaticWeaponState.closeOrientation(nearest.orientation, orientation)) {
                 bake = nearest;
             } else if (packVariants >= MAX_SHADER_PACK_VARIANTS) {
-                long now = System.nanoTime();
-                if (leastRecent != null && now - leastRecent.lastUsed > REPLACEABLE_AFTER_NANOS) {
-                    variants.remove(leastRecent);
-                    leastRecent.close();
-                } else if (nearest != null && nearestCos > 0.0F) {
-                    // Every slot is in use right now: the closest orientation, slightly off, rather than no batching.
-                    bake = nearest;
-                } else {
-                    return null;
+                if (!replaceOldest(variants, System.nanoTime())) {
+                    if (nearest != null && nearestCos > 0.0F) {
+                        // Every slot is in use right now: the closest orientation, slightly off, rather than no batching.
+                        bake = nearest;
+                    } else {
+                        return null;
+                    }
                 }
+            }
+        } else if (bake == null && variants.size() >= MAX_OWN_SHADER_VARIANTS) {
+            // An own-shader state whose parts keep disagreeing with every bake it already has: release the oldest idle
+            // one, or draw this weapon the normal way this frame rather than keeping another GPU buffer alive.
+            if (!replaceOldest(variants, System.nanoTime())) {
+                return null;
             }
         }
         if (bake == null) {
@@ -278,9 +299,9 @@ public final class StaticWeaponBatch {
             // the inventory then shades exactly as before. Only once the orientation has moved on (a weapon spinning on the
             // ground, one in another player's hand) are new bakes snapped to the heading grid, which bounds their number.
             bake = capture.shaderPack
-                    ? buildForShaderPack(capture, relative, relativeValues,
+                    ? buildForShaderPack(capture, relativeValues,
                     nearest == null ? orientation : StaticWeaponState.snapHeading(orientation), format)
-                    : build(capture, relative, relativeValues);
+                    : build(capture, relativeValues);
             if (bake == null) {
                 return null;
             }
@@ -290,8 +311,28 @@ public final class StaticWeaponBatch {
         return bake;
     }
 
+    /**
+     * Releases the oldest bake of one state that has been idle long enough to be replaced.
+     *
+     * @param variants the bakes of that state, at its cap
+     * @param now      the current time
+     * @return whether one was released, so a new bake may take its place
+     */
+    private static boolean replaceOldest(List<Bake> variants, long now) {
+        long[] lastUsed = new long[variants.size()];
+        for (int i = 0; i < lastUsed.length; i++) {
+            lastUsed[i] = variants.get(i).lastUsed;
+        }
+        int index = StaticWeaponState.leastRecentReplaceable(lastUsed, now, REPLACEABLE_AFTER_NANOS);
+        if (index < 0) {
+            return false;
+        }
+        variants.remove(index).close();
+        return true;
+    }
+
     /** Writes the recorded meshes, transformed into the weapon's space, into one buffer per render type. */
-    private static Bake build(Capture capture, Matrix4f[] relative, float[] relativeValues) {
+    private static Bake build(Capture capture, float[] relativeValues) {
         List<Part> parts = new ArrayList<>();
         List<RenderType> order = new ArrayList<>();
         for (Record record : capture.records) {
@@ -299,6 +340,7 @@ public final class StaticWeaponBatch {
                 order.add(record.renderType);
             }
         }
+        Matrix4f relative = new Matrix4f();
         for (RenderType renderType : order) {
             int vertices = 0;
             RenderPipeline pipeline = null;
@@ -315,8 +357,9 @@ public final class StaticWeaponBatch {
             for (int i = 0; i < capture.records.size(); i++) {
                 Record record = capture.records.get(i);
                 if (record.renderType == renderType) {
-                    Matrix3f normal = new Matrix3f().set(relative[i]).invert().transpose();
-                    VboVertexData.packTransformed(record.mesh, capture.cornerOrder, relative[i], normal, data);
+                    relative.set(relativeValues, i * 16);
+                    Matrix3f normal = new Matrix3f().set(relative).invert().transpose();
+                    VboVertexData.packTransformed(record.mesh, capture.cornerOrder, relative, normal, data);
                 }
             }
             data.flip();
@@ -331,7 +374,7 @@ public final class StaticWeaponBatch {
      * vertices {@code MeshVertexWriter} writes, only relative to the weapon. Vanilla's vertex writer is used, so Iris fills
      * in the values its extended layout adds (tangents, texture-coordinate centres, ids), exactly as for the normal path.
      */
-    private static Bake buildForShaderPack(Capture capture, Matrix4f[] relative, float[] relativeValues,
+    private static Bake buildForShaderPack(Capture capture, float[] relativeValues,
                                            float[] orientation, VertexFormat format) {
         Matrix3f rotation = new Matrix3f().set(orientation);
         List<Part> parts = new ArrayList<>();
@@ -347,7 +390,7 @@ public final class StaticWeaponBatch {
             if (vertices == 0) {
                 continue;
             }
-            VboMesh mesh = writeForShaderPack(capture, renderType, relative, rotation, format, vertices);
+            VboMesh mesh = writeForShaderPack(capture, renderType, relativeValues, rotation, format, vertices);
             if (mesh == null) {
                 for (Part part : parts) {
                     part.mesh.close();
@@ -359,15 +402,16 @@ public final class StaticWeaponBatch {
         return new Bake(parts, relativeValues, true, capture.lightCoords, orientation, format);
     }
 
-    private static VboMesh writeForShaderPack(Capture capture, RenderType renderType, Matrix4f[] relative,
+    private static VboMesh writeForShaderPack(Capture capture, RenderType renderType, float[] relativeValues,
                                               Matrix3f rotation, VertexFormat format, int vertices) {
         try (ByteBufferBuilder bytes = new ByteBufferBuilder(vertices * format.getVertexSize())) {
             BufferBuilder builder = new BufferBuilder(bytes, PrimitiveTopology.QUADS, format);
+            Matrix4f relative = new Matrix4f();
             for (int i = 0; i < capture.records.size(); i++) {
                 Record record = capture.records.get(i);
                 if (record.renderType == renderType) {
-                    writeShaderPackVertices(record.mesh, relative[i], rotation, record.lightCoords, capture.cornerOrder,
-                            builder);
+                    writeShaderPackVertices(record.mesh, relative.set(relativeValues, i * 16), rotation,
+                            record.lightCoords, capture.cornerOrder, builder);
                 }
             }
             try (MeshData data = builder.build()) {
@@ -480,6 +524,7 @@ public final class StaticWeaponBatch {
             }
         }
         BAKES.clear();
+        REPORTED_REJECTS.clear();
         active = null;
     }
 
@@ -613,12 +658,18 @@ public final class StaticWeaponBatch {
         }
     }
 
-    /** Identity of every mesh and render type, in recording order. */
-    private static final class Key {
+    /**
+     * Identity of every mesh and render type, in recording order.
+     *
+     * <p>Package-private so a unit test can pin the reuse contract of the bake cache: a key rebuilt from the same
+     * meshes and render types in the same order finds the state's bakes again, while a different order - or a part
+     * appearing or disappearing - is a different state.</p>
+     */
+    static final class Key {
         private final Object[] identities;
         private final int hash;
 
-        private Key(Object[] identities) {
+        Key(Object[] identities) {
             this.identities = identities;
             int h = identities.length;
             for (Object identity : identities) {

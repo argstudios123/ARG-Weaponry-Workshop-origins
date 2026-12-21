@@ -97,8 +97,13 @@ final class VboMeshCache {
         return MESHES.size();
     }
 
-    /** A weak, identity-based key: two keys are equal when they refer to the same mesh object. */
-    private static final class Key extends WeakReference<BoneMesh> {
+    /**
+     * A weak, identity-based key: two keys are equal when they refer to the same mesh object.
+     *
+     * <p>Package-private so the cache's reuse contract - one GPU copy per mesh, found again by a key rebuilt from the
+     * same mesh, and released by the key the reference queue hands back - can be pinned by a unit test.</p>
+     */
+    static final class Key extends WeakReference<BoneMesh> {
         private final int hash;
 
         Key(BoneMesh mesh, ReferenceQueue<BoneMesh> queue) {

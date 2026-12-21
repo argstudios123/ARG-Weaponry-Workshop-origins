@@ -16,8 +16,13 @@ import java.util.WeakHashMap;
  */
 public final class MeshExtent {
 
-    /** Weak keys: an entry lives exactly as long as the mesh it describes. Guarded by itself. */
-    private static final Map<BoneMesh, Float> DIAGONALS = new WeakHashMap<>();
+    /**
+     * Weak keys: an entry lives exactly as long as the mesh it describes. Guarded by itself.
+     *
+     * <p>The value is a one-element array rather than a {@code Float} so a lookup — which happens for every mesh of
+     * every weapon in Iris' shadow pass, every frame — allocates nothing.</p>
+     */
+    private static final Map<BoneMesh, float[]> DIAGONALS = new WeakHashMap<>();
 
     private MeshExtent() {
     }
@@ -31,12 +36,12 @@ public final class MeshExtent {
             return 0.0F;
         }
         synchronized (DIAGONALS) {
-            Float known = DIAGONALS.get(mesh);
+            float[] known = DIAGONALS.get(mesh);
             if (known != null) {
-                return known;
+                return known[0];
             }
             float diagonal = diagonal(mesh.positionsUnsafe());
-            DIAGONALS.put(mesh, diagonal);
+            DIAGONALS.put(mesh, new float[]{diagonal});
             return diagonal;
         }
     }
