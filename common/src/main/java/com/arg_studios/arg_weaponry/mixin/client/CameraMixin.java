@@ -7,6 +7,7 @@ import com.arg_studios.arg_weaponry.client.diagnostics.TransformDiagnostics;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.Level;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -62,6 +63,10 @@ public abstract class CameraMixin {
     @Shadow
     protected abstract void setPosition(double x, double y, double z);
 
+    /** The level the camera is in; {@code null} while the game disconnects from a world. */
+    @Shadow
+    private Level level;
+
     /**
      * Applies the camera-bone animation on top of vanilla's live orientation.
      *
@@ -73,10 +78,15 @@ public abstract class CameraMixin {
         Camera camera = (Camera) (Object) this;
         Minecraft minecraft = Minecraft.getInstance();
         TransformDiagnostics.beginFrame();
+        // Leaving a world renders frames after the camera's level is cleared, and getCameraEntityPartialTicks reads that
+        // level. Vanilla's own update skips everything without a level and a player, and so does this hook; without this
+        // check "Save and Quit to Title" throws inside the disconnect and the game freezes.
+        if (this.level == null || minecraft.player == null) {
+            return;
+        }
         boolean firstPerson = minecraft.options.getCameraType().isFirstPerson();
         boolean ownCamera = !camera.isDetached() && camera.entity() != null && camera.entity() == minecraft.player;
-        float partialTick = minecraft.player == null ? 0.0F
-                : camera.getCameraEntityPartialTicks(deltaTracker);
+        float partialTick = camera.getCameraEntityPartialTicks(deltaTracker);
 
         // Layer 1: the authored camera-bone animation, composed onto the live base orientation.
         CameraTransform transform = FirstPersonCamera.transformForCamera(firstPerson, camera.isDetached(), ownCamera,

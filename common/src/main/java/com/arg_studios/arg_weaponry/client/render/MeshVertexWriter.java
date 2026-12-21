@@ -44,8 +44,25 @@ final class MeshVertexWriter {
      */
     static void submit(BoneMesh mesh, PoseStack poseStack, OrderedSubmitNodeCollector collector, RenderType renderType,
                        int lightCoords) {
-        collector.submitCustomGeometry(poseStack, renderType,
-                (pose, buffer) -> writeQuads(mesh, pose, buffer, lightCoords));
+        // [render_optimization] Only answers yes while Iris draws its shadow map, for parts too small to show in it. The
+        // whole feature lives in the 'optimization' package; with it off or absent this is always false.
+        if (com.arg_studios.arg_weaponry.optimization.RenderOptimization.skips(mesh, poseStack)) {
+            return;
+        }
+        // [render_optimization] Experimental and off by default: a large opaque mesh is drawn from a copy kept on the GPU.
+        // Answers no (and nothing is submitted) whenever any of its conditions does not hold, e.g. with an Iris shader pack.
+        if (com.arg_studios.arg_weaponry.optimization.RenderOptimization.submitToGpu(mesh, poseStack, collector, renderType,
+                lightCoords, MIRRORED_QUAD_ORDER)) {
+            return;
+        }
+        collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
+            // [render_optimization] Sodium's bulk writer when it is installed and the buffer supports it; it writes the same
+            // corners in the same order (this class's own table is passed in). Otherwise the unchanged vanilla path below.
+            if (!com.arg_studios.arg_weaponry.optimization.RenderOptimization.writeFast(mesh, pose, buffer, renderType,
+                    lightCoords, MIRRORED_QUAD_ORDER)) {
+                writeQuads(mesh, pose, buffer, lightCoords);
+            }
+        });
     }
 
     /**

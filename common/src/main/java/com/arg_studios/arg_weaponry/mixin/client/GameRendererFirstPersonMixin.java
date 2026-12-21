@@ -86,7 +86,11 @@ public abstract class GameRendererFirstPersonMixin {
                     shift = At.Shift.BEFORE))
     private void argWeaponry$submitFirstPersonWeapon(CameraRenderState cameraState, PlayerRenderState playerState,
                                                      GpuTextureView depthView, CallbackInfo callback) {
-        FirstPersonWeaponPass.submit(playerState, cameraState, handAndScreenSubmitNodeStorage);
+        // [render_optimization] Marks the first-person pass, so the optimization can tell the held weapon from weapons in
+        // the world (see com.arg_studios.arg_weaponry.optimization.RenderOptimization#firstPersonPass).
+        try (var firstPerson = com.arg_studios.arg_weaponry.optimization.RenderOptimization.firstPersonPass()) {
+            FirstPersonWeaponPass.submit(playerState, cameraState, handAndScreenSubmitNodeStorage);
+        }
     }
 
     /**

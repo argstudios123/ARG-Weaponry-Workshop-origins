@@ -66,6 +66,71 @@ the player.
 - Press **H** to hide the panel for an unobstructed view and **Space** to toggle the simulated burst. The compact layout
   automatically condenses the controls and footer on small GUI resolutions while keeping every control inside the window.
 
+## Render optimization
+
+An optional, self-contained speed-up for weapon and attachment rendering. All of it lives in its own folders -
+`common/.../optimization` (with its `vbo` sub-folder), `fabric/.../fabric/optimization`, `neoforge/.../neoforge/optimization`
+and the shader `assets/arg_weaponry/shaders/core/weapon_vbo.vsh` - and the rest of the mod reaches it through call sites
+marked `[render_optimization]` (three calls in `MeshVertexWriter#submit`, one try-with-resources block in
+`WeaponRenderer#submitStatic` and one `register()` line in each loader's client setup). Deleting those folders, the shader and those lines restores the previous renderer exactly.
+
+What it does:
+
+- **Sodium installed:** weapon vertices are written through Sodium's public bulk-vertex API (`VertexBufferWriter`), the same
+  path Sodium uses for vanilla's entity models. The bytes written are identical to the vanilla path; only the per-vertex
+  overhead goes away. Without Sodium, or for any buffer Sodium cannot write in bulk, the vanilla path is used unchanged.
+  Both the method names of Sodium 0.9.4 (`sodium$tryOf`, `sodium$push`) and those of earlier versions are accepted.
+- **Iris installed:** while Iris draws its *shadow map*, weapon parts smaller than `min_part_size_blocks` (default 0.06
+  blocks, below one shadow texel) are left out of it. The visible pass is never changed.
+
+- **GPU weapon meshes (experimental, off by default):** with `vbo_rendering.enabled`, every opaque weapon mesh of at least
+  `min_triangles` triangles is uploaded to the GPU once and drawn from there each frame; the bone's pose is applied by the
+  vertex shader instead of the CPU. It uses only official APIs (Fabric API's `FeatureRendererRegistry`, NeoForge's
+  `RegisterFeatureRenderersEvent`, vanilla's opaque submit phase and per-draw uniforms) and vanilla's own entity fragment
+  shader; it steps aside automatically while an Iris shader pack is in use, and anything it does not cover (glowing and
+  translucent parts, small meshes) keeps the normal path.
+  `vbo_rendering.allow_with_shader_packs` (test setting, off by default) keeps it on with a shader pack. Iris only replaces
+  vanilla's own pipelines with the pack's programs (anything else, during the world pass, ends up under the pack's final
+  image), so: the held weapon keeps the GPU twin (the first-person pass is drawn after that image); static weapons are
+  baked for vanilla's entity pipeline instead, in the vertex layout Iris reports (its own writer fills in the extra values),
+  with light in the vertices (a bake per light value). Iris 1.12 and later turn the normals by each draw's model-view
+  matrix, so the normals stay in the weapon's space, one bake serves every orientation, and the shadow map is baked too;
+  with Iris 1.11 the weapon's orientation is written into the normals (reused within 8 degrees, headings snapped to a
+  15-degree grid for a spinning weapon, at most 32 per weapon state) and the shadow map keeps the normal path. Animated
+  weapons in the world keep the normal path. For the first minute after the first static weapon is seen, the client log
+  counts every ten seconds what was batched and what was not (`[ARG] Render optimization (static weapons, ...)`).
+  A weapon that is not animated - dropped, in an item frame, on a shelf, in another player's hand - is **baked**: the first
+  time a weapon in a given state (model, attachments, visible parts) is drawn, all its opaque parts are written into one GPU
+  buffer per render type in the weapon's own space, and every identical copy in the world reuses it. Each copy is then one
+  draw (per render type) instead of one per part; unused bakes are released after 30 seconds.
+
+With the default settings it creates no vertex buffer, shader, render pipeline or mixin, and it does not compile against Sodium or Iris (Sodium's API is
+bound by name once Sodium is confirmed present), so it cannot conflict with them and needs no build change. Any failure
+switches the failing part off for the session, is logged once, and rendering continues the vanilla way. The client log
+states what is active at start-up (`[ARG] Render optimization: ...`).
+
+Settings: `config/arg_weaponry_render_optimization.json`, written with the defaults on first start (a file from an earlier
+version gains the new keys automatically, keeping its values).
+
+```json
+{
+  "enabled": true,
+  "sodium_fast_vertex_writing": true,
+  "iris_shadow_pass": {
+    "skip_small_parts": true,
+    "min_part_size_blocks": 0.06,
+    "skip_weapons_entirely": false
+  },
+  "vbo_rendering": {
+    "enabled": false,
+    "min_triangles": 64,
+    "allow_with_shader_packs": false
+  }
+}
+```
+
+The JVM property `-Darg_weaponry.render_optimization=false` turns the whole feature off without touching the file.
+
 ## Building the distributions
 
 Three root-level Gradle commands build one distribution each. They reuse the modules' normal `jar` tasks, so the archives
