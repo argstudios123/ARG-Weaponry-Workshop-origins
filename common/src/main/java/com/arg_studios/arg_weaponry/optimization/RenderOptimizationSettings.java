@@ -1,23 +1,6 @@
 package com.arg_studios.arg_weaponry.optimization;
 
-/**
- * The switches of the render optimization feature.
- *
- * <p>Plain values, no Minecraft type, so the settings and their file format are testable without a game.</p>
- *
- * @param enabled                 master switch; {@code false} makes the feature do nothing at all
- * @param fastVertexWriting       write weapon vertices through Sodium's bulk writer when Sodium is installed
- * @param shadowSkipSmallParts    leave parts smaller than {@code shadowMinPartSize} out of Iris' shadow pass
- * @param shadowMinPartSize       the size, in blocks (bounding-box diagonal as drawn), below which a part casts no shadow
- * @param shadowSkipWeapons       leave weapons out of Iris' shadow pass entirely (they then cast no shadow)
- * @param vboEnabled              keep large weapon meshes on the GPU and draw them from there (experimental, off by
- *                                default; switched off automatically while an Iris shader pack is in use)
- * @param vboMinTriangles         the smallest mesh, in triangles, drawn from the GPU; smaller meshes are cheaper to write
- *                                each frame than to draw separately
- * @param vboWithShaderPacks      test switch: keep the GPU path on while an Iris shader pack is in use (off by default): the
- *                                held weapon with the own shader, static weapons with vanilla's entity pipelines, which Iris
- *                                replaces with the pack's programs
- */
+
 public record RenderOptimizationSettings(boolean enabled, boolean fastVertexWriting, boolean shadowSkipSmallParts,
                                          double shadowMinPartSize, boolean shadowSkipWeapons, boolean vboEnabled,
                                          int vboMinTriangles, boolean vboWithShaderPacks) {
