@@ -62,7 +62,7 @@
     "ads_constraint": {
       "enabled": true,
       "camera": true,
-      "all_ads_offset_modifier" : 0.7,
+      "all_ads_offset_modifier" : 0.2,
       "camera_constraint_modifier": 0.2
     },
     "ads_reload_zoom_control": {
@@ -278,7 +278,7 @@
       "model_parts": [
         {
           "part_name" : "sights",
-          "visible" : true,
+          "visible" : false,
           "when" : {
             "supports_attachment_tag_groups" : [
                "arg_sights_default"
@@ -287,7 +287,7 @@
         },
         {
           "part_name" : "iron_sights",
-          "visible" : false,
+          "visible" : true,
           "when" : {
             "supports_attachment_tag_groups" : [
                "arg_sights_default"
