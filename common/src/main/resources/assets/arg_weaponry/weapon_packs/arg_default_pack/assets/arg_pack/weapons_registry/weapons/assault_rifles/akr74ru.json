@@ -277,10 +277,13 @@
       "feature_type": "model_part_visibility",
       "model_parts": [
         {
-          "part_name" : "sights",
-          "visible" : true,
+          // Ok so this very weird but works
+          // If i want to make my shitty scope rail appear set this to false if it doesnot fucking supports
+          // any ataachmenr or attachment groups it will not be visible by default
+          "part_name" : "ak_shitty_fucktard_scope_rail",
+          "visible" : false,
           "when" : {
-            "supports_attachment_tag_groups" : [
+            "does_not_supports_attachment_tag_groups" : [
                "arg_sights_default"
             ]
           }
@@ -289,12 +292,35 @@
           "part_name" : "iron_sights",
           "visible" : false,
           "when" : {
-            "does_not_supports_attachment_tag_groups" : [
+            "supports_attachment_tag_groups" : [
                "arg_sights_default"
             ]
           }
         },
 
+        // Same shit with tactical ass and normal handguard
+        {
+          "part_name" : "tactical_hand_guard",
+          "visible" : false,
+          "when" : {
+            "does_not_supports_attachment_tag_groups" : [
+              "arg_grips_default"
+            ]
+          }
+        },
+        // Default handguard hide when the attachment is installed
+        {
+          "part_name" : "default_hand_guard",
+          "visible" : false,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+              "arg_grips_default"
+            ]
+          }
+        },
+
+
+        // Self explainary  hide when the muzzle if being putted on
         {
           "part_name" : "default_muzzle",
           "visible" : false,
@@ -305,7 +331,7 @@
           }
         },
 
-
+        // Self explainary  hide when the stock if being putted on
         {
           "part_name" : "default_stock",
           "visible" : false,
@@ -316,32 +342,13 @@
           }
         },
 
+        // Hide the ar stock adapter model part if stock attachment is NOT  putted on
         {
           "part_name" : "ar_stock_adapter",
-          "visible" : true,
-          "when" : {
-            "supports_attachment_tag_groups" : [
-              "arg_stocks_default"
-            ]
-          }
-        },
-
-        {
-          "part_name" : "default_hand_guard",
           "visible" : false,
           "when" : {
             "does_not_supports_attachment_tag_groups" : [
-              "arg_grips_default"
-            ]
-          }
-        },
-
-        {
-          "part_name" : "tactical_hand_guard",
-          "visible" : true,
-          "when" : {
-            "supports_attachment_tag_groups" : [
-              "arg_grips_default"
+              "arg_stocks_default"
             ]
           }
         }
@@ -357,7 +364,7 @@
       "enabled" : true,
       "crosshair_type" : "dynamic" , //  "static_image"
       "dynamic_crosshair_texture" : "arg_pack:textures/gui/crosshairs/dynamic_crosshair.png", // Use this when using dynamic crosshair
-      "dynamic_crosshair_inertia" : 3, // this is COMPLETELY OPTIONAL
+      "dynamic_crosshair_inertia" : 5, // this is COMPLETELY OPTIONAL
       "camera_inertia": 3,
       "default_expansion" : 8.0
 

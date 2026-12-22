@@ -100,7 +100,7 @@ class ModelPartVisibilityConditionTest {
     // --- shipped pack patterns and unified polarity ------------------------------------------------
 
     @Test
-    void akrStyleVisibleTrueRuleShowsTheBoneOnlyWhileTheSightGroupIsFitted() {
+    void akrStyleVisibleTrueRuleSpeaksOnlyWhileTheSightGroupIsFitted() {
         ModelPartVisibilityResolver resolver = resolver("""
                 {"model_parts": [
                   {"part_name": "sights", "visible": true,
@@ -110,9 +110,22 @@ class ModelPartVisibilityConditionTest {
 
         assertTrue(resolver.isBoneVisible(SIGHTS,
                         gun(Set.of("arg_pack:reflex_sight"), Set.of("arg_sights_default"), 30)),
-                "with a sight attachment fitted the socket bone is shown");
-        assertFalse(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 30)),
-                "without a sight attachment the socket bone is hidden by unified polarity");
+                "with a sight attachment fitted the rule holds and the bone is shown");
+        assertTrue(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 30)),
+                "without a sight the condition is false, so the rule is silent and the bone keeps its ordinary"
+                        + " (visible) state - a false condition never flips or hides geometry");
+
+        ModelPartVisibilityResolver hiding = resolver("""
+                {"model_parts": [
+                  {"part_name": "sights", "visible": false,
+                   "when": {"supports_attachment_tag_groups": ["arg_sights_default"]}}
+                ]}
+                """);
+        assertFalse(hiding.isBoneVisible(SIGHTS,
+                        gun(Set.of("arg_pack:reflex_sight"), Set.of("arg_sights_default"), 30)),
+                "the same condition with visible:false hides the bone while it holds");
+        assertTrue(hiding.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 30)),
+                "and leaves the bone alone once the condition no longer holds");
     }
 
     @Test
@@ -166,9 +179,23 @@ class ModelPartVisibilityConditionTest {
                 """);
 
         assertFalse(hidden.isBoneVisible(SIGHTS, RenderState.STANDALONE));
-        assertTrue(hidden.isBoneVisible(SIGHTS, RenderState.ON_WEAPON));
-        assertTrue(shown.isBoneVisible(SIGHTS, RenderState.STANDALONE));
-        assertFalse(shown.isBoneVisible(SIGHTS, RenderState.ON_WEAPON));
+        assertTrue(hidden.isBoneVisible(SIGHTS, RenderState.ON_WEAPON),
+                "on the weapon the condition is false, so the visible:false rule is silent");
+        assertTrue(shown.isBoneVisible(SIGHTS, RenderState.STANDALONE),
+                "as a standalone item the visible:true rule holds and shows the bone");
+        assertTrue(shown.isBoneVisible(SIGHTS, RenderState.ON_WEAPON),
+                "on the weapon the condition is false, so the visible:true rule is silent and the bone keeps its"
+                        + " ordinary visibility");
+
+        ModelPartVisibilityResolver onWeaponOnly = resolver("""
+                {"model_parts": [
+                  {"part_name": "sights", "visible": false,
+                   "when": {"is_attached_to_the_weapon": true}}
+                ]}
+                """);
+        assertTrue(onWeaponOnly.isBoneVisible(SIGHTS, RenderState.STANDALONE));
+        assertFalse(onWeaponOnly.isBoneVisible(SIGHTS, RenderState.ON_WEAPON),
+                "the mirrored condition hides the bone only while it is mounted on a gun");
     }
 
     @Test
@@ -269,15 +296,17 @@ class ModelPartVisibilityConditionTest {
     @Test
     void topLevelWhenShorthandStringIsAnAmmoCountExpression() {
         ModelPartVisibilityResolver snake = resolver("""
-                {"model_parts": [{"part_name": "sights", "visible": true, "when": "ammo_count == 0"}]}
+                {"model_parts": [{"part_name": "sights", "visible": false, "when": "ammo_count == 0"}]}
                 """);
         ModelPartVisibilityResolver shippedSpelling = resolver("""
-                {"model_parts": [{"part_name": "sights", "visible": true, "when": "ammoCount == 0"}]}
+                {"model_parts": [{"part_name": "sights", "visible": false, "when": "ammoCount == 0"}]}
                 """);
 
         for (ModelPartVisibilityResolver resolver : List.of(snake, shippedSpelling)) {
-            assertTrue(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 0)));
-            assertFalse(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 1)));
+            assertFalse(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 0)),
+                    "the shorthand string holds while the magazine is empty, so visible:false hides the bone");
+            assertTrue(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 1)),
+                    "with ammunition left the shorthand no longer holds and the rule stays silent");
         }
     }
 
@@ -596,8 +625,19 @@ class ModelPartVisibilityConditionTest {
 
         assertTrue(resolver.isBoneVisible(SIGHTS, gun(Set.of(SCOPE_ID), Set.of(SCOPE_GROUP), 30)),
                 "both rules speak; the later visible:true rule replaces the earlier one");
-        assertFalse(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 30)),
-                "without the group the later visible:true rule still speaks and hides the bone");
+        assertTrue(resolver.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 30)),
+                "without the group neither rule speaks, so the bone keeps its ordinary (visible) state");
+
+        ModelPartVisibilityResolver reversed = resolver("""
+                {"model_parts": [
+                  {"part_name": "sights", "visible": true,
+                   "when": {"has_attachment_group": "arg_scope_default"}},
+                  {"part_name": "sights", "visible": false,
+                   "when": {"has_attachment_group": "arg_scope_default"}}
+                ]}
+                """);
+        assertFalse(reversed.isBoneVisible(SIGHTS, gun(Set.of(SCOPE_ID), Set.of(SCOPE_GROUP), 30)),
+                "the last rule that speaks is the hiding one, so the bone is hidden");
     }
 
     @Test

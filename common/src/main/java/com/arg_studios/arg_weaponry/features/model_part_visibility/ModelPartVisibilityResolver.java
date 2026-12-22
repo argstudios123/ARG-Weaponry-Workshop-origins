@@ -41,11 +41,11 @@ import java.util.regex.Pattern;
  *
  * <h2>What "hidden" means</h2>
  * <p>Hidden is a property of this feature only: a bone that is normally drawn stays drawn unless a rule declares it
- * hidden. Every rule with a known condition result declares a visibility - {@code visible: true} shows the bone while
- * its {@code when} holds and hides it otherwise, {@code visible: false} hides it while {@code when} holds and shows it
- * otherwise - and the last rule that speaks for one bone wins. A rule whose condition is {@code UNKNOWN} for the draw
- * does not speak at all. Hiding a bone hides its cubes and every descendant, because {@link HiddenBones} is expanded
- * along the hierarchy.</p>
+ * hidden. A rule speaks only while its {@code when} condition holds: it then declares the authored {@code visible}
+ * value - {@code visible: true} shows the bone, {@code visible: false} hides it - and the last rule that speaks for
+ * one bone wins. A rule whose condition is {@code FALSE} or {@code UNKNOWN} for the draw does not speak at all, so the
+ * bone keeps its ordinary visibility and a false condition never flips or hides geometry. Hiding a bone hides its
+ * cubes and every descendant, because {@link HiddenBones} is expanded along the hierarchy.</p>
  */
 public final class ModelPartVisibilityResolver {
 

@@ -1,9 +1,9 @@
 {
-  "scale": 0.62,
-  "element_scale": 1.05,
-  "texture_opacity": 0.8,
-  "background_opacity": 0.56,
-  "sound_volume": 1.0,
+  "scale": 0.6666666865348816,
+  "element_scale": 0.8999999761581421,
+  "texture_opacity": 0.800000011920929,
+  "background_opacity": 0.5399999618530273,
+  "sound_volume": 0.800000011920929,
   "element_opacity": 1.0,
   "font": "minecraft"
 }

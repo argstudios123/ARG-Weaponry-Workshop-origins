@@ -43,10 +43,13 @@ import java.util.Set;
  * <h2>How {@code visible} and {@code when} work together</h2>
  * <ul>
  *   <li>No {@code when} (or an empty object / {@code "*"}): the bone always takes the declared {@code visible} value.</li>
- *   <li>{@code visible: true} + {@code when}: shown while the condition holds, hidden otherwise.</li>
- *   <li>{@code visible: false} + {@code when}: hidden while the condition holds, shown otherwise.</li>
+ *   <li>{@code when} holds: the rule speaks and the bone takes the declared {@code visible} value - {@code true}
+ *       shows it, {@code false} hides it. A later rule that speaks for the same bone replaces an earlier one.</li>
+ *   <li>{@code when} does not hold: the rule stays silent and the bone keeps its ordinary visibility, exactly as if
+ *       the rule had not been written. A false condition never flips or hides geometry; the feature only hides through
+ *       a rule that speaks with {@code visible: false}.</li>
  *   <li>When the condition asks about a value the current draw does not know (a preview's ammunition count, a static
- *       item's reload or aiming state), the condition is {@code UNKNOWN} and the rule does not speak, so missing
+ *       item's reload or aiming state), the condition is {@code UNKNOWN} and the rule does not speak either, so missing
  *       context never hides geometry.</li>
  * </ul>
  *
@@ -230,15 +233,17 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
         /**
          * The visibility this rule declares in one draw, or {@code null} when the rule does not speak.
          *
+         * <p>A rule speaks only while its {@code when} condition holds: when the condition is
+         * {@link PartCondition.Truth#TRUE} the rule declares the authored {@code visible} value. When the condition is
+         * {@code FALSE} - or {@code UNKNOWN} because this draw cannot answer it - the rule is silent and the bone
+         * keeps its ordinary visibility, exactly as if the rule had not been written; a false condition never flips or
+         * hides geometry.</p>
+         *
          * @param state the draw context, may be {@code null}
-         * @return the declared visibility, or {@code null} when the condition is unknown for this draw
+         * @return the declared visibility, or {@code null} when the condition does not hold or is unknown for this draw
          */
         public Boolean declaredVisible(RenderState state) {
-            PartCondition.Truth truth = when.evaluate(state);
-            if (truth == PartCondition.Truth.UNKNOWN) {
-                return null;
-            }
-            return visible == (truth == PartCondition.Truth.TRUE);
+            return when.evaluate(state) == PartCondition.Truth.TRUE ? visible : null;
         }
 
         /** @return every attachment id this rule names, for the one-shot typo explanation. */
