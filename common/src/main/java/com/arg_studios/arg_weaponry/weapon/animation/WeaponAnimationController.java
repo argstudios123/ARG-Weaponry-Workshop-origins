@@ -53,6 +53,14 @@ public final class WeaponAnimationController {
     private double elapsedSeconds;
     private boolean playing;
     private boolean finished;
+
+    /**
+     * The clip time the effect keyframes were last reported up to: {@link AnimationKeyframes#BEFORE_START} on the tick a
+     * clip starts, the clip's time otherwise. Kept apart from {@code elapsedSeconds} so that starting, stopping or
+     * seeking cannot replay the keyframes of the span that was skipped, and so that the first tick of any clip - at any
+     * time, for any animation - reaches a keyframe authored at {@code 0.0}.
+     */
+    private double keyframeCursor = AnimationKeyframes.BEFORE_START;
     private WeaponPose cachedPose;
     private double cachedPoseTime = Double.NaN;
     private boolean paused;
@@ -106,6 +114,7 @@ public final class WeaponAnimationController {
         this.paused = false;
         this.cachedPose = null;
         this.cachedPoseTime = Double.NaN;
+        this.keyframeCursor = AnimationKeyframes.BEFORE_START;
         return true;
     }
 
@@ -212,6 +221,7 @@ public final class WeaponAnimationController {
         if (effectiveLoopMode() == LoopMode.LOOP) {
             if (!(length > 0.0)) {
                 elapsedSeconds = 0.0;
+                keyframeCursor = 0.0;
                 return;
             }
             double wrapped = (elapsedSeconds + step) % length;
@@ -219,6 +229,7 @@ public final class WeaponAnimationController {
                 wrapped = 0.0;
             }
             elapsedSeconds = wrapped;
+            reportKeyframes(animation, step, length, true);
             invalidatePose();
             return;
         }
@@ -229,7 +240,31 @@ public final class WeaponAnimationController {
             playing = false;
             finished = true;
         }
+        reportKeyframes(animation, step, length, false);
         invalidatePose();
+    }
+
+    /**
+     * Reports the effect keyframes the clip has just reached - the same call for every animation, whatever its name and
+     * whoever is playing it.
+     *
+     * @param clip   the clip that advanced
+     * @param step   how far the clip's clock moved this tick, in seconds
+     * @param length the clip's length
+     * @param looped whether the clip loops
+     */
+    private void reportKeyframes(BedrockAnimation clip, double step, double length, boolean looped) {
+        double from = keyframeCursor;
+        keyframeCursor = elapsedSeconds;
+        if (!clip.hasKeyframes()) {
+            return;
+        }
+        if (looped && step >= length) {
+            // One advance covering a whole loop or more: every keyframe is reached once, never repeated.
+            AnimationKeyframes.advance(clip, AnimationKeyframes.BEFORE_START, length, false);
+            return;
+        }
+        AnimationKeyframes.advance(clip, from, elapsedSeconds, looped);
     }
 
     /**
@@ -309,6 +344,8 @@ public final class WeaponAnimationController {
         playing = false;
         finished = false;
         paused = false;
+        // A stopped clip fires nothing more: its remaining keyframes are simply never reached.
+        keyframeCursor = AnimationKeyframes.BEFORE_START;
         // A rate belongs to the clip that played at it; the next clip starts at its authored speed until its owner asks
         // for something else.
         playbackRate = 1.0;
@@ -325,6 +362,8 @@ public final class WeaponAnimationController {
     public synchronized void pause() {
         if (playing) {
             paused = true;
+            // Nothing advances while paused, so resuming continues from the keyframe cursor already reached.
+            keyframeCursor = elapsedSeconds;
         }
     }
 
@@ -359,6 +398,8 @@ public final class WeaponAnimationController {
         } else {
             elapsedSeconds = Math.max(0.0, Math.min(seconds, length));
         }
+        // Seeking jumps the clock: the keyframes of the skipped span are not reached, so none of them fires.
+        keyframeCursor = elapsedSeconds;
         invalidatePose();
     }
 

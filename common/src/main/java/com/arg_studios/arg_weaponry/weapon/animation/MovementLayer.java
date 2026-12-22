@@ -1480,6 +1480,11 @@ public final class MovementLayer {
      * @param delta the clamped tick time
      */
     private void advanceClocks(LocomotionState state, double delta) {
+        double walkBefore = walkPhase;
+        double prepareBefore = prepareTime;
+        double runBefore = runTime;
+        double completeBefore = completeTime;
+        double airBefore = airTime;
         // Every clock advances at the rate it plays at, and the renderer scales its partial-tick offset by the same rate (see
         // pose), which is what keeps one timeline across a tick boundary for each of them.
         advanceClock(state, delta * clockRate(state));
@@ -1488,6 +1493,104 @@ public final class MovementLayer {
             // contributes is a live sample and not a snapshot of the instant the state changed.
             advanceClock(outgoingState, delta * clockRate(outgoingState));
         }
+        reportKeyframes(state, walkBefore, prepareBefore, runBefore, completeBefore, airBefore);
+    }
+
+    /**
+     * Reports the effect keyframes the clips of the current state have just reached.
+     *
+     * <p>The same rule as everywhere else in the engine: a keyframe belongs to the clip that carries it, so
+     * {@code walk_forward}'s keyframes fire while the walk that plays {@code walk_forward} is advancing, an animation
+     * nobody plays fires nothing, and the clips of the state being faded <em>out</em> are not reported - an outgoing
+     * clip is no longer the animation being played. A layer that contributes nothing fires nothing either.</p>
+     *
+     * @param state          the state this tick is in
+     * @param walkBefore     the walking phase before this tick
+     * @param prepareBefore  the run-start time before this tick
+     * @param runBefore      the run cycle time before this tick
+     * @param completeBefore the run-end time before this tick
+     * @param airBefore      the airborne time before this tick
+     */
+    private void reportKeyframes(LocomotionState state, double walkBefore, double prepareBefore, double runBefore,
+                                 double completeBefore, double airBefore) {
+        switch (state) {
+            case WALKING, WALKING_BACKWARD, WALKING_LEFT, WALKING_RIGHT, WALKING_AIMING -> {
+                reportDirectionalKeyframes(walkBefore, walkPhase);
+                if (state == LocomotionState.WALKING_AIMING) {
+                    reportClipKeyframes(WALK_AIMING, walkBefore, walkPhase, isLooping(WALK_AIMING));
+                }
+            }
+            case PREPARE_RUNNING -> reportClipKeyframes(RUN_START, prepareBefore, prepareTime, isLooping(RUN_START));
+            case RUNNING -> {
+                if (inspectGroundedWalk) {
+                    reportDirectionalKeyframes(runBefore, walkPhase);
+                } else {
+                    reportClipKeyframes(RUN, runBefore, runTime, isLooping(RUN));
+                }
+            }
+            case COMPLETE_RUNNING -> reportClipKeyframes(RUN_END, completeBefore, completeTime, isLooping(RUN_END));
+            case OFF_GROUND -> reportAirborneKeyframes(airBefore, airTime, false);
+            case OFF_GROUND_SPRINTING -> reportAirborneKeyframes(airBefore, airTime, true);
+            case NONE, STANDING -> {
+                // No locomotion clip is playing: the base clip owns the pose and reports its own keyframes.
+            }
+        }
+    }
+
+    /** Reports the keyframes of the walking blend: only the directional clips the player is actually moving in. */
+    private void reportDirectionalKeyframes(double before, double after) {
+        boolean forward = smoothedForward > DIRECTION_EPSILON;
+        boolean backward = smoothedForward < -DIRECTION_EPSILON;
+        boolean leftward = smoothedRight < -DIRECTION_EPSILON;
+        boolean rightward = smoothedRight > DIRECTION_EPSILON;
+        if (!forward && !backward && !leftward && !rightward) {
+            reportClipKeyframes(WALKING, before, after, isLooping(WALKING));
+            return;
+        }
+        if (forward) {
+            reportClipKeyframes(WALK_FORWARD, before, after, isLooping(WALK_FORWARD));
+        }
+        if (backward) {
+            reportClipKeyframes(WALK_BACKWARD, before, after, isLooping(WALK_BACKWARD));
+        }
+        if (leftward) {
+            reportClipKeyframes(WALK_LEFT, before, after, isLooping(WALK_LEFT));
+        }
+        if (rightward) {
+            reportClipKeyframes(WALK_RIGHT, before, after, isLooping(WALK_RIGHT));
+        }
+    }
+
+    /** Reports the keyframes of the airborne ladder the state plays. */
+    private void reportAirborneKeyframes(double before, double after, boolean sprinting) {
+        String start = sprinting ? SPRINT_JUMP_START : JUMP_START;
+        String loop = sprinting ? SPRINT_JUMP_LOOP : JUMP_LOOP;
+        String legacy = sprinting ? OFF_GROUND_SPRINTING : OFF_GROUND;
+        reportClipKeyframes(start, before, after, isLooping(start));
+        reportClipKeyframes(loop, before, after, isLooping(loop));
+        reportClipKeyframes(legacy, before, after, isLooping(legacy));
+    }
+
+    /**
+     * Reports the keyframes of one clip over the span its clock covered this tick.
+     *
+     * @param name   the clip's name in the loaded set
+     * @param from   the clock before the tick
+     * @param to     the clock after the tick
+     * @param looped whether the clip loops, in which case the clocks are reduced to its length so that a wrap is
+     *               reported as a wrap
+     */
+    private void reportClipKeyframes(String name, double from, double to, boolean looped) {
+        BedrockAnimation clip = clips.get(name);
+        if (clip == null || !clip.hasKeyframes() || weight <= 0.0) {
+            return;
+        }
+        double length = clip.lengthSeconds();
+        if (looped && length > 0.0) {
+            from = from - length * Math.floor(from / length);
+            to = to - length * Math.floor(to / length);
+        }
+        AnimationKeyframes.advance(clip, from, to, looped);
     }
 
     /**
@@ -1613,7 +1716,13 @@ public final class MovementLayer {
         if (landClip == null) {
             return;
         }
+        double landBefore = landTime;
         landTime += Math.max(0.0, delta);
+        // The landing reaction is a one-shot overlay: its own keyframes fire over the span it played, last frame included.
+        BedrockAnimation landing = clips.get(landClip);
+        if (landing != null && landing.hasKeyframes() && weight > 0.0) {
+            AnimationKeyframes.advance(landing, landBefore, Math.min(landTime, length(landClip)), false);
+        }
         if (landTime >= length(landClip)) {
             landClip = null;
             landTime = 0.0;

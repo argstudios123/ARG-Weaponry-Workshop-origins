@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -51,10 +52,17 @@ import java.util.TreeMap;
  *
  * <p>Reported rather than applied: {@code hold_on_last_frame} looping (preserved as {@link
  * LoopMode#HOLD_ON_LAST_FRAME} but not implemented), unknown interpolation modes (preserved verbatim on
- * the keyframe, never reinterpreted as linear), and any construct outside the supported format
- * ({@code sound_effects}, {@code particles}, {@code timeline}, animation controllers, unknown keys).
- * No Molang expression, animation controller, sound event, particle event or timeline event is
- * implemented at this stage.</p>
+ * the keyframe, never reinterpreted as linear), and any construct outside the supported format (animation
+ * controllers, unknown keys). No Molang expression is evaluated and no animation controller is implemented.</p>
+ *
+ * <h2>Effect keyframes</h2>
+ * <p>Besides the bone channels an animation may declare Blockbench effect keyframes, all of them optional and all of
+ * them working in any animation: {@code sound_effects} ({@link BedrockAnimation#soundCues()}), {@code particle_effects}
+ * ({@link BedrockAnimation#particleCues()}) and {@code timeline} ({@link BedrockAnimation#instructionCues()}). They are
+ * parsed into immutable, time-ordered cues; nothing is played here. The timeline text is kept verbatim and only read
+ * by {@link AnimationInstructions}, which runs a small documented instruction set and nothing else. A malformed
+ * keyframe is reported and skipped while the rest of the animation stays usable, and an animation that declares none of
+ * them is exactly what it was before they existed.</p>
  *
  * <p>The parser accepts an already-parsed JSON document: resolving a content-pack resource and reading
  * its text stays the caller's job, exactly as for {@code BedrockGeometryParser}.</p>
@@ -64,7 +72,26 @@ public final class BedrockAnimationParser {
     /** The animation-map key used by the format. */
     public static final String ANIMATIONS_KEY = "animations";
 
-    private static final Set<String> KNOWN_ANIMATION_KEYS = Set.of("animation_length", "loop", "bones");
+    /** The animation-length property. */
+    public static final String LENGTH_KEY = "animation_length";
+
+    /** The looping property. */
+    public static final String LOOP_KEY = "loop";
+
+    /** The bone-channel object. */
+    public static final String BONES_KEY = "bones";
+
+    /** The sound keyframe object. */
+    public static final String SOUND_EFFECTS_KEY = "sound_effects";
+
+    /** The particle keyframe object. */
+    public static final String PARTICLE_EFFECTS_KEY = "particle_effects";
+
+    /** The instruction keyframe object. */
+    public static final String TIMELINE_KEY = "timeline";
+
+    private static final Set<String> KNOWN_ANIMATION_KEYS = Set.of("animation_length", "loop", "bones",
+            "sound_effects", "particle_effects", "timeline");
     private static final Set<String> KNOWN_KEYFRAME_KEYS = Set.of("pre", "post", "lerp_mode");
 
     private final String packId;
@@ -212,14 +239,21 @@ public final class BedrockAnimationParser {
 
         for (String key : definition.keySet()) {
             if (!KNOWN_ANIMATION_KEYS.contains(key)) {
-                reportUnsupported(pointer + "." + key, "Animation property '" + key + "' is not interpreted; sound "
-                        + "events, particle events, timelines and animation controllers are not implemented by this "
-                        + "engine");
+                reportUnsupported(pointer + "." + key, "Animation property '" + key + "' is not interpreted; "
+                        + "the supported properties are animation_length, loop, bones, sound_effects, "
+                        + "particle_effects and timeline - animation controllers are not implemented by this engine");
             }
         }
 
-        return new BedrockAnimation(name, length, loopMode, bones);
+        List<AnimationKeyframe.Sound> soundCues = readSoundEffects(definition, pointer);
+        List<AnimationKeyframe.Particle> particleCues = readParticleEffects(definition, pointer);
+        List<AnimationKeyframe.Instruction> instructionCues = readTimeline(definition, pointer);
+
+        return new BedrockAnimation(name, length, loopMode, bones, soundCues, particleCues, instructionCues);
     }
+
+    // --- effect keyframes ---
+
 
     /**
      * Reads {@code loop} without inventing a value: {@code true}/{@code false} map to {@link LoopMode#LOOP}
@@ -573,6 +607,244 @@ public final class BedrockAnimationParser {
     }
 
     /** Reports a finding at most once per JSON pointer, so repeated structures do not flood the log. */
+    /**
+     * Reads {@code sound_effects}: {@code { "0.5": { "effect": "namespace:path", "volume": 1.0, "pitch": 1.0 } }}.
+     *
+     * <p>Sound keyframes are additive and optional: {@code effect} is the only required field, {@code volume} and
+     * {@code pitch} default to 1.0 and are clamped to the range a sound can play at, and a malformed entry is reported
+     * and skipped while the animation itself stays usable.</p>
+     *
+     * @param definition the animation object
+     * @param pointer    the animation's JSON pointer, for diagnostics
+     * @return the sound keyframes, ordered by time
+     */
+    private List<AnimationKeyframe.Sound> readSoundEffects(JsonObject definition, String pointer) {
+        JsonObject keyframes = readEffectKeyframes(definition, pointer, SOUND_EFFECTS_KEY);
+        if (keyframes == null) {
+            return List.of();
+        }
+        List<AnimationKeyframe.Sound> cues = new ArrayList<>();
+        for (Map.Entry<Double, JsonElement> entry : orderedEffectKeyframes(keyframes, pointer, SOUND_EFFECTS_KEY)) {
+            double time = entry.getKey();
+            String keyPointer = pointer + "." + SOUND_EFFECTS_KEY + "[" + time + "]";
+            JsonElement value = entry.getValue();
+            if (JsonValues.isString(value)) {
+                report.warning(packId, sourceName, keyPointer, "The sound keyframe is a plain string; expected an "
+                        + "object with an 'effect' property, so it was skipped");
+                continue;
+            }
+            if (!(value instanceof JsonObject object)) {
+                report.error(packId, sourceName, keyPointer, "Expected a sound keyframe object but found "
+                        + JsonValues.describeType(value) + "; the keyframe was skipped");
+                continue;
+            }
+            ResourceId effect = readEffectId(object, keyPointer, "sound");
+            if (effect == null) {
+                continue;
+            }
+            double volume = readScalar(object, "volume", 1.0, keyPointer);
+            double pitch = readScalar(object, "pitch", 1.0, keyPointer);
+            cues.add(new AnimationKeyframe.Sound(time, effect, (float) volume, (float) pitch));
+            for (String key : object.keySet()) {
+                if (!key.equals("effect") && !key.equals("volume") && !key.equals("pitch")) {
+                    reportUnsupported(keyPointer + "." + key, "Sound keyframe property '" + key + "' is not "
+                            + "interpreted by this engine");
+                }
+            }
+        }
+        return cues;
+    }
+
+    /**
+     * Reads {@code particle_effects}: {@code { "0.5": { "effect": "namespace:path", "locator": "bone",
+     * "pre_effect_script": "..." } }}.
+     *
+     * <p>As with sounds, only {@code effect} is required. {@code locator} and the Molang {@code pre_effect_script}
+     * (also written {@code script}) are kept as written and never evaluated; any other property is reported as
+     * unsupported rather than guessed at.</p>
+     *
+     * @param definition the animation object
+     * @param pointer    the animation's JSON pointer, for diagnostics
+     * @return the particle keyframes, ordered by time
+     */
+    private List<AnimationKeyframe.Particle> readParticleEffects(JsonObject definition, String pointer) {
+        JsonObject keyframes = readEffectKeyframes(definition, pointer, PARTICLE_EFFECTS_KEY);
+        if (keyframes == null) {
+            return List.of();
+        }
+        List<AnimationKeyframe.Particle> cues = new ArrayList<>();
+        for (Map.Entry<Double, JsonElement> entry : orderedEffectKeyframes(keyframes, pointer, PARTICLE_EFFECTS_KEY)) {
+            double time = entry.getKey();
+            String keyPointer = pointer + "." + PARTICLE_EFFECTS_KEY + "[" + time + "]";
+            JsonElement value = entry.getValue();
+            if (!(value instanceof JsonObject object)) {
+                report.error(packId, sourceName, keyPointer, "Expected a particle keyframe object but found "
+                        + JsonValues.describeType(value) + "; the keyframe was skipped");
+                continue;
+            }
+            ResourceId effect = readEffectId(object, keyPointer, "particle");
+            if (effect == null) {
+                continue;
+            }
+            String locator = readText(object, "locator");
+            String script = readText(object, "pre_effect_script");
+            if (script.isEmpty()) {
+                script = readText(object, "script");
+            }
+            cues.add(new AnimationKeyframe.Particle(time, effect, locator, script));
+            for (String key : object.keySet()) {
+                if (!key.equals("effect") && !key.equals("locator") && !key.equals("pre_effect_script")
+                        && !key.equals("script")) {
+                    reportUnsupported(keyPointer + "." + key, "Particle keyframe property '" + key + "' is not "
+                            + "interpreted by this engine");
+                }
+            }
+        }
+        return cues;
+    }
+
+    /**
+     * Reads {@code timeline}: {@code { "0.5": "sound namespace:path" }} - the instruction keyframes.
+     *
+     * <p>The text of each keyframe is stored verbatim and read later by {@link AnimationInstructions}, which accepts
+     * the small documented instruction set and never executes anything else.</p>
+     *
+     * @param definition the animation object
+     * @param pointer    the animation's JSON pointer, for diagnostics
+     * @return the instruction keyframes, ordered by time
+     */
+    private List<AnimationKeyframe.Instruction> readTimeline(JsonObject definition, String pointer) {
+        JsonObject keyframes = readEffectKeyframes(definition, pointer, TIMELINE_KEY);
+        if (keyframes == null) {
+            return List.of();
+        }
+        List<AnimationKeyframe.Instruction> cues = new ArrayList<>();
+        for (Map.Entry<Double, JsonElement> entry : orderedEffectKeyframes(keyframes, pointer, TIMELINE_KEY)) {
+            double time = entry.getKey();
+            String keyPointer = pointer + "." + TIMELINE_KEY + "[" + time + "]";
+            JsonElement value = entry.getValue();
+            if (JsonValues.isString(value)) {
+                cues.add(new AnimationKeyframe.Instruction(time, value.getAsString()));
+                continue;
+            }
+            if (value instanceof JsonObject object) {
+                String script = readText(object, "script");
+                if (script.isEmpty()) {
+                    script = readText(object, "command");
+                }
+                if (script.isEmpty()) {
+                    report.error(packId, sourceName, keyPointer, "The timeline keyframe object declares no 'script'; "
+                            + "the keyframe was skipped");
+                    continue;
+                }
+                cues.add(new AnimationKeyframe.Instruction(time, script));
+                for (String key : object.keySet()) {
+                    if (!key.equals("script") && !key.equals("command")) {
+                        reportUnsupported(keyPointer + "." + key, "Timeline keyframe property '" + key + "' is not "
+                                + "interpreted by this engine");
+                    }
+                }
+                continue;
+            }
+            report.error(packId, sourceName, keyPointer, "Expected a timeline keyframe string but found "
+                    + JsonValues.describeType(value) + "; the keyframe was skipped");
+        }
+        return cues;
+    }
+
+    /**
+     * @return the keyframe object of an effect property, or {@code null} when the animation declares none
+     */
+    private JsonObject readEffectKeyframes(JsonObject definition, String pointer, String property) {
+        JsonElement element = definition.get(property);
+        if (element == null) {
+            return null;
+        }
+        if (!(element instanceof JsonObject object)) {
+            report.error(packId, sourceName, pointer + "." + property, "Expected an object of timestamp keyframes "
+                    + "but found " + JsonValues.describeType(element) + "; the keyframes were skipped");
+            return null;
+        }
+        return object;
+    }
+
+    /**
+     * @return the keyframe entries sorted by time, with unusable timestamps already reported and dropped
+     */
+    private List<Map.Entry<Double, JsonElement>> orderedEffectKeyframes(JsonObject keyframes, String pointer,
+                                                                       String property) {
+        TreeMap<Double, JsonElement> ordered = new TreeMap<>();
+        for (String rawTime : keyframes.keySet()) {
+            String keyPointer = pointer + "." + property + "[\"" + rawTime + "\"]";
+            double time;
+            try {
+                time = Double.parseDouble(rawTime.trim());
+            } catch (NumberFormatException exception) {
+                report.error(packId, sourceName, keyPointer, "The " + property + " keyframe time '" + rawTime
+                        + "' is not a number; the keyframe was skipped");
+                continue;
+            }
+            if (!Double.isFinite(time) || time < 0.0) {
+                report.error(packId, sourceName, keyPointer, "The " + property + " keyframe time '" + rawTime
+                        + "' is not a finite, non-negative number of seconds; the keyframe was skipped");
+                continue;
+            }
+            if (ordered.containsKey(time)) {
+                report.error(packId, sourceName, keyPointer, "The " + property + " keyframe time '" + rawTime
+                        + "' resolves to " + time + "s, which another keyframe already uses; the duplicate was "
+                        + "skipped");
+                continue;
+            }
+            ordered.put(time, keyframes.get(rawTime));
+        }
+        return new ArrayList<>(ordered.entrySet());
+    }
+
+    /**
+     * @return the {@code effect} identifier of a keyframe, or {@code null} when it is missing or malformed
+     */
+    private ResourceId readEffectId(JsonObject keyframe, String pointer, String kind) {
+        JsonElement element = keyframe.get("effect");
+        if (element == null) {
+            report.error(packId, sourceName, pointer + ".effect", "The " + kind + " keyframe declares no 'effect'; "
+                    + "the keyframe was skipped");
+            return null;
+        }
+        if (!JsonValues.isString(element)) {
+            report.error(packId, sourceName, pointer + ".effect", "Expected a " + kind + " identifier string but "
+                    + "found " + JsonValues.describeType(element) + "; the keyframe was skipped");
+            return null;
+        }
+        ResourceId.Result result = ResourceId.tryParse(element.getAsString());
+        if (!result.isValid()) {
+            report.error(packId, sourceName, pointer + ".effect", "The " + kind + " identifier '"
+                    + element.getAsString() + "' is not usable: " + result.error() + "; the keyframe was skipped");
+            return null;
+        }
+        return result.id();
+    }
+
+    /** @return the numeric property, or {@code fallback} when it is absent; a non-numeric value is reported */
+    private double readScalar(JsonObject object, String property, double fallback, String pointer) {
+        JsonElement element = object.get(property);
+        if (element == null) {
+            return fallback;
+        }
+        Double value = JsonValues.asDouble(element);
+        if (value == null) {
+            report.warning(packId, sourceName, pointer + "." + property, "Expected a number but found "
+                    + JsonValues.describeType(element) + "; the default " + fallback + " is used");
+            return fallback;
+        }
+        return value;
+    }
+
+    /** @return the string property as written, or an empty string when it is absent or not a string */
+    private String readText(JsonObject object, String property) {
+        JsonElement element = object.get(property);
+        return JsonValues.isString(element) ? element.getAsString().trim() : "";
+    }
+
     private void reportUnsupported(String pointer, String message) {
         if (reportedPointers.add(pointer)) {
             report.warning(packId, sourceName, pointer, message);

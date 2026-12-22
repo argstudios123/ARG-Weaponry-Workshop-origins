@@ -263,3 +263,144 @@ do not. The `sound` feature never removes this fallback; it only adds conditiona
 - A weapon that declares `fire_suppressed` but no `fire` is silenced by declaration (every shot is suppressed).
 - Rules are read from the stack's fitted tree on every play, so installing or removing an attachment is heard on the
   next sound with nothing to reload.
+
+---
+
+## 11. Animation keyframes — sounds, particles and instructions
+
+The `sound` feature decides **which** sound a weapon plays. **Animation keyframes** are the other half: a Blockbench
+animation can carry its own sound, particle and instruction keyframes, and each one fires at the moment the animation
+reaches it.
+
+### They work in any animation
+
+A keyframe belongs to the animation that carries it, **whatever that animation is called**. Idle, fire, reload,
+inspect, draw, holster, walk, run, jump, land, aim, the attachment-screen clips, magazine overrides, reusable default
+animations, attachment animations, and any animation you add later — the engine never looks at the animation's name, so
+a new animation with keyframes works the moment the weapon plays it. Nothing has to be registered or listed anywhere.
+
+### They are optional, and they are additive
+
+- **Optional**: an animation without keyframes is parsed, played and posed exactly as it was before keyframes existed.
+- **Additive**: keyframes never replace the classic `sounds` object, the `sound` feature, or the mod's own fire,
+  draw, holster, reload and inspect sounds. A weapon keeps every sound it already has, plus whatever its animations
+  ask for. Nothing in the existing `sound` feature changes.
+
+### Where they go
+
+Inside any animation of any animation JSON (the file a weapon's `display.animation` points at, or a reusable library
+animation, or an attachment's animation):
+
+```jsonc
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "anim.model.any_name_you_like": {
+      "animation_length": 1.0,
+      "loop": true,
+      "bones": { /* ... your normal bone channels ... */ },
+
+      "sound_effects": {
+        "0.0": { "effect": "arg_pack:item.weapon.bolt_back" },
+        "0.5": { "effect": "arg_pack:item.weapon.bolt_forward", "volume": 0.8, "pitch": 1.15 }
+      },
+      "particle_effects": {
+        "0.25": { "effect": "arg_pack:muzzle_wisp", "locator": "muzzle", "pre_effect_script": "variable.x = 1;" }
+      },
+      "timeline": {
+        "0.75": "sound arg_pack:item.weapon.click 0.7 1.1",
+        "0.9": "noop"
+      }
+    }
+  }
+}
+```
+
+### Sound keyframes — `sound_effects`
+
+| field | required | what it does |
+|---|---|---|
+| `effect` | yes | the sound id, `namespace:path`, resolved through the pack's `sounds.json` exactly like every other weapon sound id |
+| `volume` | no | `0 .. 2`, default `1.0` (out-of-range values are clamped) |
+| `pitch` | no | `0.5 .. 2`, default `1.0` (out-of-range values are clamped) |
+
+Register the id in your pack's `sounds.json` like any other sound — the same file the weapon's `sounds` object uses:
+
+```jsonc
+{
+  "item.weapon.bolt_back": {
+    "sounds": [ { "name": "arg_pack:item/weapon/bolt_back", "stream": false } ],
+    "subtitle": "subtitles.arg_pack.bolt_back"
+  }
+}
+```
+
+The keyframe plays as a first-person (`UI`) sound for the player whose animation reached it, and is then relayed to
+the players around them, who hear it positionally — the same arrangement the gunshot uses, with the sender excluded so
+it is never heard twice.
+
+### Particle keyframes — `particle_effects`
+
+| field | required | what it does |
+|---|---|---|
+| `effect` | yes | the particle id, `namespace:path` |
+| `locator` | no | the bone name Blockbench wrote; kept with the keyframe (see the note below) |
+| `pre_effect_script` (or `script`) | no | the Molang text Blockbench wrote; kept with the keyframe, **never evaluated** |
+
+Particles are registered the way a resource pack registers them: the pack's `assets/<namespace>/particles/*.json` is
+what makes the id exist. If the id is not registered by any loaded resource pack, the keyframe logs a warning and does
+nothing — it never crashes and never stops the animation.
+
+> **Note on `locator` and `pre_effect_script`:** both are parsed and kept on the keyframe, so the JSON stays faithful.
+> This engine has no Molang interpreter and spawns the particle at the player, not at a named bone, so neither field
+> changes where the particle appears. A particle keyframe is spawned for the player whose animation reached it.
+
+### Instruction keyframes — `timeline`
+
+A Blockbench timeline keyframe may hold any text. The mod **runs nothing it was not written to run**: the text is read
+as a plain instruction line and only these three instructions do anything.
+
+| instruction | what it does |
+|---|---|
+| `noop` | a marker: reached and nothing else (an empty keyframe is treated the same way) |
+| `sound <namespace:path> [volume] [pitch]` | plays a sound, exactly like a `sound_effects` keyframe (defaults `1.0`, `1.0`) |
+| `particle <namespace:path> [locator]` | spawns a particle, exactly like a `particle_effects` keyframe |
+
+Anything else — a Molang expression such as `variable.x = 1;`, a Bedrock command such as `/kill @e`, a `summon ...`
+line — is reported once in the log as **unsupported** and skipped. Text after a `#` is a comment. No timeline text is
+ever evaluated, dispatched or executed, so a pack file can never run anything.
+
+### When a keyframe fires
+
+The same rules apply to all three kinds:
+
+| situation | what happens |
+|---|---|
+| a keyframe at `0.0` | fires on the clip's first tick |
+| a keyframe at `t` | fires on the tick the clip's clock crosses `t` (`from < t <= to`) |
+| a looping clip | every keyframe fires once per loop; a keyframe at exactly `animation_length` fires on the wrap |
+| a one-shot clip | a keyframe on the last frame fires once, and never again after the clip finishes |
+| the clip is stopped, paused, replaced, interrupted or faded out | its remaining keyframes never fire |
+| one tick covering a whole loop or more | every keyframe fires exactly once, never twice |
+| an outgoing clip during a cross-fade | not reported: the clip being faded out is no longer the animation being played |
+
+### Multiplayer
+
+Sound keyframes are relayed to the other players around you (at most 40 per second per player, volume and pitch
+clamped to the same `0 .. 2` / `0.5 .. 2` bounds). Particle and instruction keyframes are spawned and run only for the
+player whose animation reached them: they are view-model effects, and instructions are deliberately kept local.
+
+### Numbers, limits and defaults
+
+| thing | value |
+|---|---|
+| sound `volume` | clamped `0 .. 2`, default `1.0` |
+| sound `pitch` | clamped `0.5 .. 2`, default `1.0` |
+| keyframe time | seconds, finite, `>= 0`; a duplicate time in the same object is reported and skipped |
+| missing `effect` | the keyframe is reported and skipped; the rest of the animation still plays |
+| unknown sound / particle id | one warning in the log, then silent |
+| unsupported timeline text | one warning in the log, never run |
+| relayed sound keyframes | at most 40 per second per player |
+| supported instructions | `noop`, `sound`, `particle` |
+
+

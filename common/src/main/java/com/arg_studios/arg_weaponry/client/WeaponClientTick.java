@@ -26,6 +26,8 @@ public final class WeaponClientTick {
     public static void tick(Minecraft minecraft) {
         // One movement projection per tick: the gameplay controllers and the attachment screen both consume it.
         com.arg_studios.arg_weaponry.client.animation.PlayerLocomotion.beginTick();
+        // Effect keyframes: one listener for every animation the mod plays, installed before any clip can reach a cue.
+        com.arg_studios.arg_weaponry.client.audio.AnimationKeyframePlayer.install();
         double delta = elapsed();
         LocalPlayer player = minecraft == null ? null : minecraft.player;
         if (player == null) {

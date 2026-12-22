@@ -54,6 +54,8 @@ public final class AimAnimationLayer {
 
     private Phase phase = Phase.NONE;
     private double clipTime;
+    /** The clip time the effect keyframes were last reported up to; {@link AnimationKeyframes#BEFORE_START} on entry. */
+    private double keyframeCursor = AnimationKeyframes.BEFORE_START;
     private double weight;
     private double overlayWeight = 1.0;
 
@@ -98,7 +100,9 @@ public final class AimAnimationLayer {
         if (clip == null || clip.loopMode() == LoopMode.ONCE) {
             return clip;
         }
-        return new BedrockAnimation(clip.name(), clip.lengthSeconds(), LoopMode.ONCE, clip.bones());
+        // The one-shot copy keeps the authored effect keyframes: making the clip a one-shot must not silence them.
+        return new BedrockAnimation(clip.name(), clip.lengthSeconds(), LoopMode.ONCE, clip.bones(), clip.soundCues(),
+                clip.particleCues(), clip.instructionCues());
     }
 
     /**
@@ -160,6 +164,7 @@ public final class AimAnimationLayer {
     private void resetTimeline() {
         phase = Phase.NONE;
         clipTime = 0.0;
+        keyframeCursor = AnimationKeyframes.BEFORE_START;
         weight = 0.0;
         overlayWeight = 1.0;
         heldPose = null;
@@ -278,7 +283,28 @@ public final class AimAnimationLayer {
             overlayWeight = AnimationBlending.moveTowards(overlayWeight, overlayTarget, delta, OVERLAY_SECONDS);
         }
 
+        reportKeyframes();
         advanceCrossfade(delta);
+    }
+
+    /**
+     * Reports the effect keyframes of the clip the current phase is playing, once per tick that advanced it.
+     *
+     * <p>The aiming clips are one-shots by construction, so a keyframe on the last frame fires once and a layer that
+     * contributes nothing - faded out, or pushed out of the pose by an action - fires none.</p>
+     */
+    private void reportKeyframes() {
+        BedrockAnimation active = switch (phase) {
+            case IN -> aimIn;
+            case OUT -> aimOut;
+            default -> null;
+        };
+        double from = keyframeCursor;
+        keyframeCursor = clipTime;
+        if (active == null || weight() <= 0.0F) {
+            return;
+        }
+        AnimationKeyframes.advance(active, from, clipTime, false);
     }
 
     /**
@@ -290,6 +316,7 @@ public final class AimAnimationLayer {
         WeaponPose from = pose(0.0);
         phase = next;
         clipTime = 0.0;
+        keyframeCursor = AnimationKeyframes.BEFORE_START;
         if (from == null || from.isEmpty()) {
             crossfadeFrom = null;
             crossfadeElapsed = 0.0;

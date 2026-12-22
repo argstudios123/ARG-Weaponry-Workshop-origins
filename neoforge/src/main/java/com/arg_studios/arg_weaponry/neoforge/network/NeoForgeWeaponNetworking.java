@@ -95,6 +95,9 @@ public final class NeoForgeWeaponNetworking {
             com.arg_studios.arg_weaponry.network.EnvironmentalEffectsProtocol.declarePayloads(Services.NETWORK, true);
             // [DrawHolster hook] The equip request payload (serverbound only; the client needs nothing back).
             com.arg_studios.arg_weaponry.weapon.equip.EquipProtocol.declarePayloads(Services.NETWORK);
+            // Animation sound keyframes: the client reports a keyframe it reached, the server broadcasts it to the
+            // players around it (serverbound only; the broadcast is vanilla's own sound packet).
+            com.arg_studios.arg_weaponry.network.AnimationSoundKeyframeProtocol.declarePayloads(Services.NETWORK, true);
         } finally {
             NeoForgeNetworkService.endRegistration();
         }
