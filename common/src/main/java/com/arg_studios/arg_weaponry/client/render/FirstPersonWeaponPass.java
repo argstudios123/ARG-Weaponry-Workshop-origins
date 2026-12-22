@@ -382,13 +382,14 @@ public final class FirstPersonWeaponPass {
             }
             // [Hand placement] The screen's clips author the hands too, and the composition above owns the arm channels:
             // while the grip is not applied - which is what the screen asks for, so the support arm stops sticking to the
-            // locator - its only fallback for an arm channel is the weapon's REST pose, so the support hand sat at the
-            // default position beside the magazine and the screen's own hand keyframes never reached the drawn arm. The
-            // authored arm channels are therefore overlaid on the composed pose, weighted by the clip's own coverage (a clip
-            // that keys no hands contributes nothing) and by the screen's hand ramp, which rises over the opening fade and
-            // falls over the closing hand-off so the hands ease in and out instead of jumping.
+            // locator - the composition has no base to give the arm and its fallback for an arm channel is the weapon's
+            // REST pose, so the support hand sat at the default position beside the magazine and the screen's own hand
+            // keyframes never reached the drawn arm. The authored arm channels of the screen's pose are therefore
+            // overlaid on the composed pose, weighted by the screen's hand ramp, which rises over the opening fade and
+            // falls over the closing hand-off so the hands ease in and out instead of jumping. A clip that keys no hands
+            // has no arm channel in its pose, so nothing is overlaid and the previous behaviour is kept.
             pose = com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenHands.apply(pose,
-                    attachmentScreenPose, screenInfluence,
+                    attachmentScreenPose,
                     com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals
                             .handsWeight(cameraState.cameraEntityPartialTicks));
         } else {

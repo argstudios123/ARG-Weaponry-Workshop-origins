@@ -1,6 +1,5 @@
 package com.arg_studios.arg_weaponry.attachment.client.animation;
 
-import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
 import com.arg_studios.arg_weaponry.weapon.animation.ChannelKind;
 import com.arg_studios.arg_weaponry.weapon.animation.SampledBone;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
@@ -25,7 +24,7 @@ import java.util.Map;
  *
  * <h2>What this does</h2>
  * <p>It overlays the authored arm channels of the screen's own pose onto the composed pose, channel by channel, for the
- * arm bones only, weighted by the clip's coverage and by the screen's hand weight.</p>
+ * arm bones only, weighted by the screen's hand weight.</p>
  * <ul>
  *     <li>weight {@code 0} returns the composed pose untouched, so the hand still on the grip (or the gameplay pose) is
  *     drawn exactly as before - that is the state before the screen's clips start and after they have handed the arm
@@ -50,19 +49,22 @@ public final class AttachmentScreenHands {
     /**
      * Overlays the screen's authored hand keyframes on a pose that has already been composed for the screen.
      *
+     * <p>A channel the screen clips did not author is <em>absent</em> from {@code authored} - that is the pose contract,
+     * "missing channels are not zeros" - so the channel's presence is exactly what asks for the overlay: a clip that keys
+     * the arms is drawn as authored, a clip that keys only the weapon leaves every hand where the composition put it.</p>
+     *
      * @param composed the pose the grip composition produced this frame, may be {@code null}
      * @param authored the pose the screen timeline produced this frame - the pose whose arm channels are the authored
      *                 placement, including the locomotion and jump layer composed over it - may be {@code null}
-     * @param coverage how much of every arm channel the screen clips move this frame, may be {@code null}
      * @param weight   how much of the screen's hand placement to draw, {@code 0..1}
      * @return the pose to draw; {@code composed} itself when nothing is overlaid
      */
-    public static WeaponPose apply(WeaponPose composed, WeaponPose authored, BoneInfluence coverage, float weight) {
+    public static WeaponPose apply(WeaponPose composed, WeaponPose authored, float weight) {
         float amount = clamp(weight);
         if (composed == null) {
             return null;
         }
-        if (authored == null || authored.isEmpty() || coverage == null || coverage.isEmpty() || amount <= 0.0F) {
+        if (authored == null || authored.isEmpty() || amount <= 0.0F) {
             return composed;
         }
         Map<String, SampledBone> bones = new LinkedHashMap<>(composed.bones());
@@ -74,21 +76,17 @@ public final class AttachmentScreenHands {
                 // clips' own business and the composition already drew them.
                 continue;
             }
-            float positionWeight = amount * coverage.weight(bone, ChannelKind.POSITION);
-            float rotationWeight = amount * coverage.weight(bone, ChannelKind.ROTATION);
-            float scaleWeight = amount * coverage.weight(bone, ChannelKind.SCALE);
-            if (positionWeight <= 0.0F && rotationWeight <= 0.0F && scaleWeight <= 0.0F) {
+            SampledBone target = entry.getValue();
+            if (target.position() == null && target.rotation() == null && target.scale() == null) {
                 continue;
             }
-            SampledBone target = entry.getValue();
             SampledBone drawn = composed.bone(bone);
             Vec3 position = target.position() == null ? channel(drawn, ChannelKind.POSITION)
-                    : lerp(channel(drawn, ChannelKind.POSITION), target.position(), positionWeight);
+                    : lerp(channel(drawn, ChannelKind.POSITION), target.position(), amount);
             Vec3 rotation = target.rotation() == null ? channel(drawn, ChannelKind.ROTATION)
-                    : WeaponPoseBlend.blendRotation(channel(drawn, ChannelKind.ROTATION), target.rotation(),
-                    rotationWeight);
+                    : WeaponPoseBlend.blendRotation(channel(drawn, ChannelKind.ROTATION), target.rotation(), amount);
             Vec3 scale = target.scale() == null ? channel(drawn, ChannelKind.SCALE)
-                    : lerp(channel(drawn, ChannelKind.SCALE), target.scale(), scaleWeight);
+                    : lerp(channel(drawn, ChannelKind.SCALE), target.scale(), amount);
             bones.put(bone, new SampledBone(bone, rotation, position, scale == null ? UNIT_SCALE : scale));
             overlaid = true;
         }

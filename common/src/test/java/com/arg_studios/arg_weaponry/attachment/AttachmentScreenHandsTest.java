@@ -70,8 +70,7 @@ class AttachmentScreenHandsTest {
             assertTrue(distance(authored.bone(LEFT).position(), reference) > 4.0F,
                     "the authored frame at " + time + "s carries the hand away from the rest pose");
 
-            WeaponPose drawn = AttachmentScreenHands.apply(composed, authored,
-                    fixture.screenInfluence(LOOP, time, false), 1.0F);
+            WeaponPose drawn = AttachmentScreenHands.apply(composed, authored, 1.0F);
             assertNear(authored.bone(LEFT).position(), drawn.bone(LEFT).position(), 1.0E-4,
                     "the authored hand position is drawn at " + time + "s");
             ArmCompositionFixture.assertSameRotation(
@@ -88,8 +87,7 @@ class AttachmentScreenHandsTest {
     void theStartAnimationDrivesTheHandsFromItsFirstKeyframe(@TempDir Path root) throws Exception {
         ArmCompositionFixture fixture = new ArmCompositionFixture(root);
         WeaponPose first = fixture.sample(START, 0.0);
-        WeaponPose drawn = AttachmentScreenHands.apply(composedWithoutTheGrip(fixture, first), first,
-                fixture.screenInfluence(START, 0.0, true), 1.0F);
+        WeaponPose drawn = AttachmentScreenHands.apply(composedWithoutTheGrip(fixture, first), first, 1.0F);
         assertNear(first.bone(LEFT).position(), drawn.bone(LEFT).position(), 1.0E-4,
                 "the start clip's first keyframe is the drawn hand position");
         ArmCompositionFixture.assertSameRotation(
@@ -98,8 +96,7 @@ class AttachmentScreenHandsTest {
                 "the start clip's first keyframe is the drawn hand orientation");
 
         WeaponPose held = fixture.sample(START, 0.35);
-        WeaponPose drawnHeld = AttachmentScreenHands.apply(composedWithoutTheGrip(fixture, held), held,
-                fixture.screenInfluence(START, 0.35, true), 1.0F);
+        WeaponPose drawnHeld = AttachmentScreenHands.apply(composedWithoutTheGrip(fixture, held), held, 1.0F);
         assertNear(held.bone(LEFT).position(), drawnHeld.bone(LEFT).position(), 1.0E-4,
                 "the start clip's authored hold is drawn as authored");
     }
@@ -112,8 +109,7 @@ class AttachmentScreenHandsTest {
         WeaponPose onTheGrip = fixture.compose(authored, fixture.screenInfluence(LOOP, 0.5, false),
                 fixture.base(authored), null, 0.0F, 1.0F);
 
-        WeaponPose drawn = AttachmentScreenHands.apply(onTheGrip, authored,
-                fixture.screenInfluence(LOOP, 0.5, false), 1.0F);
+        WeaponPose drawn = AttachmentScreenHands.apply(onTheGrip, authored, 1.0F);
         assertNear(authored.bone(LEFT).position(), drawn.bone(LEFT).position(), 1.0E-4,
                 "the authored screen frame wins over the grip base");
         assertTrue(fixture.palm(drawn).distance(fixture.posedLocator(drawn)) > 1.0F,
@@ -129,9 +125,9 @@ class AttachmentScreenHandsTest {
                 fixture.base(), null, 0.0F, 1.0F);
         BoneInfluence coverage = fixture.screenInfluence(LOOP, 0.5, false);
 
-        assertSame(composed, AttachmentScreenHands.apply(composed, authored, coverage, 0.0F),
+        assertSame(composed, AttachmentScreenHands.apply(composed, authored, 0.0F),
                 "at weight zero the composed pose is handed back untouched");
-        WeaponPose halfway = AttachmentScreenHands.apply(composed, authored, coverage, 0.5F);
+        WeaponPose halfway = AttachmentScreenHands.apply(composed, authored, 0.5F);
         Vec3 from = composed.bone(LEFT).position();
         Vec3 to = authored.bone(LEFT).position();
         assertNear(new Vec3((from.x() + to.x()) * 0.5F, (from.y() + to.y()) * 0.5F, (from.z() + to.z()) * 0.5F),
@@ -156,7 +152,7 @@ class AttachmentScreenHandsTest {
         BoneInfluence coverage = ArmCompositionFixture.influence(rootOnly, 0.2);
         assertTrue(coverage.isEmpty(), "a clip that keys no arm has no arm coverage at all");
 
-        assertSame(composed, AttachmentScreenHands.apply(composed, authored, coverage, 1.0F),
+        assertSame(composed, AttachmentScreenHands.apply(composed, authored, 1.0F),
                 "nothing is overlaid, so the pose is the one the composition produced");
     }
 
@@ -198,7 +194,7 @@ class AttachmentScreenHandsTest {
 
         WeaponPose gameplay = fixture.compose(IDLE, 0.0);
         WeaponPose drawn = AttachmentScreenHands.apply(gameplay, fixture.sample(IDLE, 0.0),
-                fixture.influence(IDLE, 0.0), timeline.handsWeight(0.0));
+                timeline.handsWeight(0.0));
         assertSame(gameplay, drawn, "with the screen closed the composed gameplay pose is drawn unchanged");
         fixture.assertPalmOnPosedLocator(drawn, "the support hand holds the grip again");
 
@@ -221,7 +217,7 @@ class AttachmentScreenHandsTest {
                 "nothing of the screen's hand placement survives a stop");
         WeaponPose gameplay = fixture.compose(IDLE, 0.0);
         assertSame(gameplay, AttachmentScreenHands.apply(gameplay, fixture.sample(LOOP, 0.0),
-                        fixture.screenInfluence(LOOP, 0.0, false), timeline.handsWeight(0.0)),
+                        timeline.handsWeight(0.0)),
                 "so the next frame draws the gameplay grip pose, not a frame of a clip that is gone");
     }
 
@@ -240,8 +236,7 @@ class AttachmentScreenHandsTest {
         // over the screen pose, so the pose the overlay takes as its source already carries the jump's hand movement on
         // top of the screen clip's authored frame - the hands stay exactly where the screen clip puts them.
         WeaponPose loop = fixture.sample(LOOP, 0.5);
-        WeaponPose drawn = AttachmentScreenHands.apply(composedWithoutTheGrip(fixture, loop), loop,
-                fixture.screenInfluence(LOOP, 0.5, false), 1.0F);
+        WeaponPose drawn = AttachmentScreenHands.apply(composedWithoutTheGrip(fixture, loop), loop, 1.0F);
         assertNear(loop.bone(LEFT).position(), drawn.bone(LEFT).position(), 1.0E-4,
                 "the hands stay on the screen's authored placement while the jump layer is bound");
 
