@@ -187,6 +187,24 @@ public final class AttachmentScreenVisuals {
         return TIMELINE.influence(offset).union(LOCOMOTION.influence(offset)).armsOnly();
     }
 
+    /**
+     * How much of the screen's authored hand placement the drawn pose must carry this frame.
+     *
+     * <p>One while the screen's own clips own the pose, zero once the arm has been handed back to the gameplay pose, and
+     * a ramp between the two. The first-person pass overlays the authored arm channels over the composed pose with this
+     * weight, which is what lets the hand keyframes the creator authored reach the drawn hands instead of the composition
+     * falling back to the weapon's rest pose.</p>
+     *
+     * @param partialTick the frame's partial tick
+     * @return the weight in {@code [0, 1]}, {@code 0} when the screen is not driving the hand
+     */
+    public static synchronized float handsWeight(float partialTick) {
+        if (!TIMELINE.isActive()) {
+            return 0.0F;
+        }
+        return TIMELINE.handsWeight(partialTick * SECONDS_PER_TICK);
+    }
+
     /** @return whether the screen currently owns the main-hand pose. */
     public static synchronized boolean isActive() {
         return weapon != null && TIMELINE.isActive();

@@ -373,12 +373,24 @@ public final class FirstPersonWeaponPass {
             // locator base, with the *screen* clip's tracks, not the gameplay clip's. Drawing it raw (the old behaviour) put
             // the hand on the weapon's modelled grip instead of the attachment grip and made opening/closing the screen jump
             // between the two absolute poses.
-            pose = FirstPersonVisualWeapons.composeScreenPose(hand, attachmentScreenPose,
+            com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence screenInfluence =
                     com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals
-                            .influence(cameraState.cameraEntityPartialTicks));
+                            .influence(cameraState.cameraEntityPartialTicks);
+            pose = FirstPersonVisualWeapons.composeScreenPose(hand, attachmentScreenPose, screenInfluence);
             if (pose == null) {
                 pose = attachmentScreenPose;
             }
+            // [Hand placement] The screen's clips author the hands too, and the composition above owns the arm channels:
+            // while the grip is not applied - which is what the screen asks for, so the support arm stops sticking to the
+            // locator - its only fallback for an arm channel is the weapon's REST pose, so the support hand sat at the
+            // default position beside the magazine and the screen's own hand keyframes never reached the drawn arm. The
+            // authored arm channels are therefore overlaid on the composed pose, weighted by the clip's own coverage (a clip
+            // that keys no hands contributes nothing) and by the screen's hand ramp, which rises over the opening fade and
+            // falls over the closing hand-off so the hands ease in and out instead of jumping.
+            pose = com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenHands.apply(pose,
+                    attachmentScreenPose, screenInfluence,
+                    com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals
+                            .handsWeight(cameraState.cameraEntityPartialTicks));
         } else {
             pose = DevelopmentAnimationPlayback.currentPose();
             if (pose == null) {
