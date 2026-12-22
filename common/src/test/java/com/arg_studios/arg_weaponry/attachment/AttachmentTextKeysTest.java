@@ -58,6 +58,24 @@ class AttachmentTextKeysTest {
     }
 
     @Test
+    void aCategoryKeyTheLanguageLacksNeverReachesThePlayerAsARawKey() {
+        assertEquals("Stocks",
+                AttachmentTextKeys.categoryLabel("stocks", "arg_pack.category.stocks.name", null),
+                "the pack lang has no entry for the declared key, so the readable category name is shown instead");
+        assertEquals("Magazines",
+                AttachmentTextKeys.categoryLabel("magazines", "arg_pack.category.magazines.name",
+                        "arg_pack.category.magazines.name"),
+                "a language that echoes the key back counts as a missing translation");
+        assertEquals("Muzzles",
+                AttachmentTextKeys.categoryLabel("muzzle", "arg_pack.category.muzzle.name", "Muzzles"),
+                "a translated key is shown as the language wrote it");
+        assertEquals("thermal", AttachmentTextKeys.categoryLabel("thermal", null, null),
+                "a category that declared no key keeps its identifier, exactly as before");
+        assertEquals("", AttachmentTextKeys.categoryLabel(null, "arg_pack.category.stocks.name", null));
+        assertEquals("", AttachmentTextKeys.categoryLabel("  ", "arg_pack.category.stocks.name", null));
+    }
+
+    @Test
     void theFallbackNamePrefersTheAuthoredNameAndFallsBackToTheId() {
         AttachmentDefinition authored = definition("arg_pack:arg_suppressor", "ARG Suppressor", "muzzle");
         assertEquals("ARG Suppressor", AttachmentTextKeys.fallbackName(authored));

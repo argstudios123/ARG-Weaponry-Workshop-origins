@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategoryCatalog;
+import com.arg_studios.arg_weaponry.attachment.client.gui.AttachmentTextKeys;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinitionParser;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentLoadResult;
@@ -50,6 +51,19 @@ class AttachmentCategoryCatalogTest {
 
         assertEquals("arg_pack.category.stock.name", catalog.label("stock", key -> null));
         assertEquals("arg_pack.category.stock.name", catalog.label("stock", null));
+    }
+
+    @Test
+    void theScreenLabelOfAnUntranslatedDeclaredKeyIsTheReadableCategoryName() {
+        AttachmentCategoryCatalog catalog = catalog(new ValidationReport(),
+                definition("stock", "stocks", "arg_pack.category.stocks.name", null));
+        String declaredKey = catalog.nameKey("stocks");
+
+        assertEquals("arg_pack.category.stocks.name", declaredKey);
+        assertEquals("arg_pack.category.stocks.name", catalog.label("stocks", key -> null),
+                "the catalog keeps the declaration exactly as the pack wrote it");
+        assertEquals("Stocks", AttachmentTextKeys.categoryLabel("stocks", declaredKey, null),
+                "the screen resolves the same declaration to a readable name instead of showing the raw key");
     }
 
     @Test

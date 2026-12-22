@@ -50,10 +50,12 @@ public final class AttachmentDisplayNames {
      * The label of an attachment's category, from what its pack declared about that category.
      *
      * <p>There is no built-in category name and no {@code attachment_category.*} key: the pack's
-     * {@code attachment_category_name} is translated when the language has it, shown exactly as written when it does not,
-     * and the raw {@code attachment_category} identifier is used when no definition of the category declared a name at
-     * all. The rule lives in {@link AttachmentCategoryCatalog#label(String, java.util.function.Function)}, so this panel,
-     * the slot list and the option cards can never disagree.</p>
+     * {@code attachment_category_name} is translated when the language has it, the readable form of the category id is
+     * shown when the language has no entry for it (a declared key is never shown raw to the player - that is
+     * {@link AttachmentTextKeys#categoryLabel(String, String, String)}), and the raw {@code attachment_category}
+     * identifier is used when no definition of the category declared a name at all. This panel, the slot list and the
+     * option cards all read the same declaration through {@link AttachmentCategoryCatalog}, so they can never
+     * disagree.</p>
      *
      * @param definition an attachment, may be {@code null}
      * @param catalog    what the loaded packs declared about their categories, may be {@code null}
@@ -64,7 +66,12 @@ public final class AttachmentDisplayNames {
             return "";
         }
         String id = definition.category().id();
-        return catalog == null ? id : catalog.label(id, AttachmentDisplayNames::translated);
+        if (catalog == null) {
+            return id;
+        }
+        String declaredKey = catalog.nameKey(id);
+        String translated = declaredKey == null ? null : translated(declaredKey);
+        return AttachmentTextKeys.categoryLabel(id, declaredKey, translated);
     }
 
     /**

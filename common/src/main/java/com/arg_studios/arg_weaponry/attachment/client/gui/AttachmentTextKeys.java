@@ -54,6 +54,35 @@ public final class AttachmentTextKeys {
     }
 
     /**
+     * The label of one attachment category, never a raw language key.
+     *
+     * <p>A pack names a category through {@code attachment_category_name}, which is a language key. The label is the
+     * active language's entry for that key when it has one; when it does not - or when the lookup echoes the key back,
+     * which is what the game's language manager does for a missing key - the readable form of the category identifier
+     * is shown instead, exactly as for a category that declared no key at all. A raw key such as
+     * {@code arg_pack.category.stocks.name} must never reach the player: the screen's other labels already fall back
+     * this way (see {@link #fallbackName(AttachmentDefinition)} and the weapon selector), and this is the one path that
+     * used to show the declared key as written.</p>
+     *
+     * @param categoryId  the category identifier, may be {@code null}
+     * @param declaredKey the language key the pack declared, or {@code null} when it declared none
+     * @param translated  the value the language returned for {@code declaredKey}, or {@code null} when it has no entry
+     * @return the label, or an empty string when there is no category
+     */
+    public static String categoryLabel(String categoryId, String declaredKey, String translated) {
+        if (categoryId == null || categoryId.isBlank()) {
+            return "";
+        }
+        if (declaredKey == null || declaredKey.isBlank()) {
+            return categoryId;
+        }
+        if (translated == null || translated.isBlank() || translated.equals(declaredKey)) {
+            return pretty(categoryId);
+        }
+        return translated;
+    }
+
+    /**
      * Turns any identifier into something a player can read: separators become spaces and each word is capitalised.
      *
      * <p>This is the fallback, not the preferred path. It is deliberately predictable rather than clever - no word is

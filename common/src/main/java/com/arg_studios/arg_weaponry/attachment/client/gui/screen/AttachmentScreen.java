@@ -1019,10 +1019,10 @@ public final class AttachmentScreen extends Screen {
     /**
      * The name of a slot row.
      *
-     * <p>When the packs describe the slot's category, its declared name is used - translated, or exactly as written when
-     * the language has no entry, or the raw category id when no definition declared one. A connector no category
-     * describes (an accessory rail a pack never named, for example) keeps its own humanised label rather than showing an
-     * identifier the pack never wrote.</p>
+     * <p>When the packs describe the slot's category, its declared name is used - translated, or the readable form of
+     * the category id when the language has no entry for the declared key (a raw key is never shown), or the raw
+     * category id when no definition declared one. A connector no category describes (an accessory rail a pack never
+     * named, for example) keeps its own humanised label rather than showing an identifier the pack never wrote.</p>
      *
      * @param entry   a slot
      * @param catalog what the packs declared about their categories, may be {@code null}
@@ -1031,7 +1031,9 @@ public final class AttachmentScreen extends Screen {
     private String slotLabel(AttachmentSlotEntry entry, AttachmentCategoryCatalog catalog) {
         String category = categoryOf(entry);
         if (catalog != null && catalog.find(category) != null) {
-            return catalog.label(category, key -> translated(key, null));
+            String declaredKey = catalog.nameKey(category);
+            String resolved = declaredKey == null ? null : translated(declaredKey, null);
+            return AttachmentTextKeys.categoryLabel(category, declaredKey, resolved);
         }
         return entry.label();
     }
