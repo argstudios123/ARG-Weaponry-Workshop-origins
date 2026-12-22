@@ -143,11 +143,18 @@ public final class AttachmentAuthority {
         // has no model information and the check is skipped - the production callers always pass a real list, and an
         // empty one means "no connector".
         //
-        // A virtual slot is the one exception, and it is not a hole in the rule: nothing is mounted geometrically there.
-        // Two conditions replace the connector requirement - the attachment must belong to the slot's category, and it
-        // must declare that it needs no connector - so an optic can never take the magazine mount just because the gun
-        // supports its group, and an attachment that does need a connector cannot be aligned onto a mount with no bone.
-        if (VirtualSlots.offers(virtualSlots, install.slot())) {
+        // A connector-less attachment is the one exception, and it is not a hole in the rule: nothing is mounted
+        // geometrically for it, so it has no connector to align. Two conditions replace the connector requirement - the
+        // attachment must belong to the slot's category, and it must declare that it needs no connector - so an optic
+        // can never take the magazine mount just because the gun supports its group, and an attachment that does need a
+        // connector cannot be aligned onto a mount with no bone. The waiver is the same whether the slot is a virtual
+        // one or a real connector bone named after the category: a gun that carries a stock connector ('am_stocks') can
+        // still take a stock with no geometry of its own ('needs_connectors: false'), while its connector-needing stock
+        // mounts on that bone exactly as it always did - the two are alternatives in the one slot, never two entries.
+        boolean virtualSlot = VirtualSlots.offers(virtualSlots, install.slot());
+        boolean connectorlessInItsCategory = !candidate.needsConnectors() && candidate.category() != null
+                && install.slot().equalsIgnoreCase(candidate.category().id());
+        if (virtualSlot || connectorlessInItsCategory) {
             if (candidate.category() == null || !install.slot().equalsIgnoreCase(candidate.category().id())) {
                 return AttachmentVerdict.SLOT_MISMATCH;
             }

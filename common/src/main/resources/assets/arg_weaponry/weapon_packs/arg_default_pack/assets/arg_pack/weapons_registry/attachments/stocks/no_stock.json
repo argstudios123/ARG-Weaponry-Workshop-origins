@@ -7,7 +7,8 @@
   "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/stocks_category.png",
   "tooltip": "arg_pack:attachments/no_stock_tooltip",
   "attachment_tag_groups": [
-    "arg_stocks_default"
+    "arg_stocks_default",
+    "stockless"
   ],
   // If we wanna simply  put the attachment and have the fucking adacity to to use the model part feature
   // for the attachment , go ahead we can use that

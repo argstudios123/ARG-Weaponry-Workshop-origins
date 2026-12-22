@@ -39,42 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Draws the installed attachment tree of a weapon, at the connectors the host model declares.
- *
- * <h2>One walk, no second renderer</h2>
- * <p>This is not a weapon renderer. It is called <em>from</em> the existing hierarchy walk, at the exact moment the walk
- * stands on a connector bone, and it reuses everything that walk already set up: the pose stack (placement, recoil, sway,
- * aiming blend and the animated weapon pose), the submit collector, the light, {@link AnimatedBoneTransform} for the
- * attachment's own authored bone transforms, and the cube/poly submission helpers. An attachment therefore inherits the
- * whole weapon animation for free, and there is no second skeleton, no second cache and no second pipeline.</p>
- *
- * <h2>Nesting</h2>
- * <p>Inside an attachment's model, a connector bone recurses into this same method with that attachment's path as the new
- * host path. Three levels deep is therefore the same code as one level deep: {@code weapon → scope → red dot →
- * killflash} needs no special case. The recursion is bounded by {@link AttachmentLimits#maxDepth()}, and the authority
- * already refuses deeper installations.</p>
- *
- * <h2>What is drawn for one attachment</h2>
- * <ol>
- *   <li>the alignment matrix that puts its own connector frame on the host connector frame
- *   ({@link ConnectorTransform});</li>
- *   <li>its model, bone by bone, with authored transforms only - an attachment model carries no animation document in
- *   this milestone, so the host's animation is the only animation it follows;</li>
- *   <li>every bone overlay it declares ({@code scope_view}, {@code reticle}, …), in the configured overlay bone's
- *   frame, through the generic {@code BoneOverlayRenderer}. A reticle that asks to glow is drawn emissive and submitted at
- *   {@link ReticleGlow#ORDER}, so it lands after the glass and the lens artwork;</li>
- *   <li>its nested attachments, at its own connectors.</li>
- * </ol>
- *
- * <h2>What is deliberately <em>not</em> drawn</h2>
- * <p>A bone that carries a declared overlay is a reference plate: its cube positions and sizes the overlay quad and is
- * itself skipped ({@link OverlayReferenceBones}). That is what makes an optic see-through - the world the main camera
- * already rendered shows through the hole where the lens plate would have been - and it needs no second camera, render
- * target or world pass. The overlay's strength comes from {@code ScopeRenderer}: the lens mask and any reticle that declares
- * {@code "reticle_visibility": "aiming_only"} - the default - follow the aim transition, so they are absent at the hip and
- * fade in with the ADS animation; a reticle that declares {@code "always"} is drawn at full strength at every progress.</p>
- */
+
 public final class AttachmentRenderer {
 
     /** Diagnostics already reported, keyed by attachment and slot, so a broken save cannot flood the log per frame. */
@@ -177,6 +142,13 @@ public final class AttachmentRenderer {
             return;
         }
         ContentPack pack = registry.packOf(definition.id());
+        if (!definition.needsConnectors()) {
+            // [needs_connectors] A connector-less attachment has no geometry of its own - it lives only as a tree entry
+            // the other features react to (model_part_visibility, weapon_modifiers) - so there is no model to resolve
+            // or draw. Returning here keeps the model cache from reporting the geometry the content deliberately omits,
+            // and leaves the visible change to the host's own bones.
+            return;
+        }
         WeaponModel model = ConnectorCatalog.instance().model(pack, definition.model());
         Identifier texture = AttachmentTextures.model(registry, definition.id());
         if (model == null || texture == null) {

@@ -356,11 +356,20 @@
           }
         },
         {
-          "part_name" : "no_stock",
-          "visible" : true,
+          "part_name" : "ar_stock_adapter",
+          "visible" : false,
           "when" : {
             "supports_attachment_tag_groups" : [
-              "arg_stocks_default"
+              "stockless"
+            ]
+          }
+        },
+        {
+          "part_name" : "no_stock",
+          "visible" : false,
+          "when" : {
+            "does_not_supports_attachment_tag_groups" : [
+              "stockless"
             ]
           }
         }
