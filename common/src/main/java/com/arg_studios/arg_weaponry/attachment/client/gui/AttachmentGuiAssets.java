@@ -133,11 +133,22 @@ public final class AttachmentGuiAssets {
      */
     public static final Slice ROW_SLICE = Slice.of(4, 4, 16, 16, 256, 128);
 
-    /** The frame of the "equipped" tag. */
-    public static final Slice BADGE_SLICE = Slice.of(2, 2, 8, 8, 128, 64);
+    /**
+     * The frame of the "equipped" tag: a four-pixel corner drawn from the sheet's sixteen.
+     *
+     * <p>Four pixels is the radius the artwork is authored with (sixteen texels at the same four-to-one ratio every
+     * other frame uses), so the whole rounded corner lives inside the cap and is drawn as authored. The previous
+     * two-pixel cap cut the corner in half and stretched the rest of the arc across the edge bands.</p>
+     */
+    public static final Slice BADGE_SLICE = Slice.of(4, 4, 16, 16, 128, 64);
 
-    /** The frame of a keycap. */
-    public static final Slice KEY_CHIP_SLICE = Slice.of(2, 2, 8, 8, 128, 64);
+    /**
+     * The frame of a keycap: a three-pixel corner drawn from the sheet's twelve.
+     *
+     * <p>Twelve texels at the same four-to-one ratio as every other frame: the rim stays one drawn pixel and the
+     * rounded corner is not cut by the cap boundary.</p>
+     */
+    public static final Slice KEY_CHIP_SLICE = Slice.of(3, 3, 12, 12, 128, 64);
 
     /** The edge length of {@link #BACKDROP}, in texels; the screen repeats it at exactly this size. */
     public static final int BACKDROP_TILE = 256;
