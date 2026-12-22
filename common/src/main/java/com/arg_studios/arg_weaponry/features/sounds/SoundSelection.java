@@ -89,19 +89,35 @@ public final class SoundSelection {
      */
     public static Selection selectFire(WeaponDefinition definition, MuzzleProfile profile, Set<String> groups,
                                        SoundOverrides overrides) {
+        return selectFire(definition, profile, groups, Set.of(), overrides);
+    }
+
+    /**
+     * Resolves the firing sound of one shot, with the fitted attachments' ids as well as their tag groups - which is
+     * what a rule written with {@code when.supports_attachments} needs.
+     *
+     * @param definition the weapon that fired, may be {@code null}
+     * @param profile    the effective muzzle profile of the weapon, may be {@code null}
+     * @param groups     the tag groups of the installed attachments, may be {@code null}
+     * @param ids        the ids of the installed attachments, may be {@code null}
+     * @param overrides  the sound rules of the weapon and its fitted attachments, may be {@code null}
+     * @return the sound to play, or {@code null} when the weapon declares none at all
+     */
+    public static Selection selectFire(WeaponDefinition definition, MuzzleProfile profile, Set<String> groups,
+                                       Set<String> ids, SoundOverrides overrides) {
         if (definition == null) {
             return null;
         }
         MuzzleProfile muzzle = profile == null ? MuzzleProfile.NONE : profile;
         SoundOverrides rules = overrides == null ? SoundOverrides.of(definition) : overrides;
-        WeaponSoundSet conditional = rules.select(WeaponSoundKey.FIRE, groups);
+        WeaponSoundSet conditional = rules.select(WeaponSoundKey.FIRE, groups, ids);
         if (conditional != null) {
             boolean suppressed = muzzle.prefersSuppressedSound();
             return new Selection(suppressed ? WeaponSoundKey.FIRE_SUPPRESSED : WeaponSoundKey.FIRE, conditional,
                     suppressed);
         }
         if (muzzle.prefersSuppressedSound()) {
-            WeaponSoundSet rule = rules.select(WeaponSoundKey.FIRE_SUPPRESSED, groups);
+            WeaponSoundSet rule = rules.select(WeaponSoundKey.FIRE_SUPPRESSED, groups, ids);
             if (rule != null) {
                 return new Selection(WeaponSoundKey.FIRE_SUPPRESSED, rule, true);
             }
@@ -128,11 +144,26 @@ public final class SoundSelection {
      */
     public static Selection select(WeaponDefinition definition, SoundOverrides overrides, WeaponSoundKey key,
                                    Set<String> groups) {
+        return select(definition, overrides, key, groups, Set.of());
+    }
+
+    /**
+     * Resolves one sound of the weapon, with the fitted attachments' ids as well as their tag groups.
+     *
+     * @param definition the weapon, may be {@code null}
+     * @param overrides  the sound rules of the weapon and its fitted attachments, may be {@code null}
+     * @param key        the sound being played, may be {@code null}
+     * @param groups     the tag groups of the installed attachments, may be {@code null}
+     * @param ids        the ids of the installed attachments, may be {@code null}
+     * @return the sound to play, or {@code null} when neither a rule nor the classic key declares one
+     */
+    public static Selection select(WeaponDefinition definition, SoundOverrides overrides, WeaponSoundKey key,
+                                   Set<String> groups, Set<String> ids) {
         if (definition == null || key == null) {
             return null;
         }
         SoundOverrides rules = overrides == null ? SoundOverrides.of(definition) : overrides;
-        WeaponSoundSet rule = rules.select(key, groups);
+        WeaponSoundSet rule = rules.select(key, groups, ids);
         if (rule != null) {
             return new Selection(key, rule, false);
         }
@@ -156,12 +187,25 @@ public final class SoundSelection {
      */
     public static List<Selection> chain(WeaponDefinition definition, SoundOverrides overrides, Set<String> groups,
                                         List<WeaponSoundKey> candidates) {
+        return chain(definition, overrides, groups, Set.of(), candidates);
+    }
+
+    /**
+     * @param definition the weapon, may be {@code null}
+     * @param overrides  the sound rules of the weapon and its fitted attachments, may be {@code null}
+     * @param groups     the tag groups of the installed attachments, may be {@code null}
+     * @param ids        the ids of the installed attachments, may be {@code null}
+     * @param candidates the keys of the action in priority order
+     * @return the playable selections, best first; empty when the action is silent
+     */
+    public static List<Selection> chain(WeaponDefinition definition, SoundOverrides overrides, Set<String> groups,
+                                        Set<String> ids, List<WeaponSoundKey> candidates) {
         if (definition == null || candidates == null || candidates.isEmpty()) {
             return List.of();
         }
         List<Selection> selections = new ArrayList<>(candidates.size());
         for (WeaponSoundKey key : candidates) {
-            Selection selection = select(definition, overrides, key, groups);
+            Selection selection = select(definition, overrides, key, groups, ids);
             if (selection != null) {
                 selections.add(selection);
             }
@@ -228,6 +272,22 @@ public final class SoundSelection {
      */
     public static Selection hit(WeaponDefinition definition, SoundOverrides overrides, Set<String> groups,
                                 boolean headshot, boolean killed) {
-        return select(definition, overrides, hitCandidate(headshot, killed), groups);
+        return hit(definition, overrides, groups, Set.of(), headshot, killed);
+    }
+
+    /**
+     * Resolves the hit feedback of one shot, with the fitted attachments' ids as well as their tag groups.
+     *
+     * @param definition the weapon, may be {@code null}
+     * @param overrides  the sound rules of the weapon and its fitted attachments, may be {@code null}
+     * @param groups     the tag groups of the installed attachments, may be {@code null}
+     * @param ids        the ids of the installed attachments, may be {@code null}
+     * @param headshot   whether the hit landed in the entity's head region
+     * @param killed     whether the hit killed the entity
+     * @return the sound to play, or {@code null} when the applicable key is neither ruled nor declared
+     */
+    public static Selection hit(WeaponDefinition definition, SoundOverrides overrides, Set<String> groups,
+                                Set<String> ids, boolean headshot, boolean killed) {
+        return select(definition, overrides, hitCandidate(headshot, killed), groups, ids);
     }
 }

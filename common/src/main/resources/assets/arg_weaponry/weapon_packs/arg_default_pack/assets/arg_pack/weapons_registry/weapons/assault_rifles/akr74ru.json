@@ -250,7 +250,7 @@
                       "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_suppressed_3"
                     ],
           "randomized_pitch" : 2.0,
-          "volume": 0.6,
+          "volume": 1.6,
           "when": {
             // Only an actual suppressor declares this group: 'arg_muzzle_default' is declared by every muzzle device, so
             // gating a suppressed sample on it would make a plain muzzle brake play the silenced shot.
@@ -278,18 +278,80 @@
         // Now the Reload animation sounds
         {
           "sounds": [
-            "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_suppressed"
+            "arg_pack:weapons/assault_rifles/akr74ru/reload_short_mag"
           ],
-          "randomized_pitch" : 2.0,
-          "volume": 0.6,
+          "volume": 1.6,
           "when": {
-            // Only an actual suppressor declares this group: 'arg_muzzle_default' is declared by every muzzle device, so
-            // gating a suppressed sample on it would make a plain muzzle brake play the silenced shot.
-            "supports_attachment_tag_groups" : "arg_suppressors_default"
+            "supports_attachment" : "short_mags"
+          }
+        },
+        {
+          "sounds": [
+            "arg_pack:weapons/assault_rifles/akr74ru/reload_ext"
+          ],
+          "volume": 1.6,
+          "when": {
+            "supports_attachment" : "extended_mag_1"
+          }
+        },
+        {
+          "sounds": [
+            "arg_pack:weapons/assault_rifles/akr74ru/reload_ext"
+          ],
+          "volume": 1.6,
+          "when": {
+            "supports_attachment" : "extended_mag_2"
+          }
+        }
+      ],
+
+      "reload_empty_sounds" :[
+        {
+          "sounds": [
+            "arg_pack:weapons/assault_rifles/akr74ru/reload_empty_short_mag"
+          ],
+          "volume": 1.6,
+          "when": {
+            "supports_attachment" : "short_mags"
+          }
+        },
+        {
+          "sounds": [
+            "arg_pack:weapons/assault_rifles/akr74ru/reload_empty_short_mag"
+          ],
+          "volume": 1.6,
+          "when": {
+            "supports_attachment" : "short_mags"
+          }
+        },
+        {
+          "sounds": [
+            "arg_pack:weapons/assault_rifles/akr74ru/reload_empty_ext"
+          ],
+          "volume": 1.6,
+          "when": {
+            "supports_attachment" : "extended_mag_1"
           }
         }
       ]
 
+      //available array  keys only be used here in the sound feature
+      // but dont worry you can also use Animation sound keyframes aswell  register the sounds in the sounds.json
+      // "reload_empty_sounds" : []
+      // "fire_sounds" : [],
+      // "fire_suppressed_sounds" :[]
+      // "reload_sounds" :[]
+      //"reload_empty_sounds" :[]
+      //"inspect_sounds" :[],
+      //"inspect_empty_sounds":[]
+      // "draw_sounds" :[]
+      // "draw_first_sounds" :[]
+      // "draw_empty_sounds" :[]
+      // "holster_empty_sounds:[]"
+      // "holster_sounds" :[]
+      // "headshot_sounds" :[]
+      // "entity_hit_sounds" :[]
+      // "entity_wasted_sounds" :[]
 
     },
 

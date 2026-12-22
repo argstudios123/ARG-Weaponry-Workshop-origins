@@ -55,18 +55,23 @@ public final class WeaponActionSounds {
         // suppressed sound while a silencer is fitted and asks for one, or the normal shot. One selection, one playback.
         ItemStack stack = player.getItemInHand(hand);
         Set<String> groups = MuzzleProfiles.groupsOf(stack);
+        // The fitted attachments' ids as well as their groups: a rule written with `when.supports_attachments` names
+        // attachments, a rule written with `supports_attachment_tag_groups` names groups, and both are compared with what
+        // is actually fitted.
+        Set<String> fittedIds = MuzzleProfiles.attachmentIdsOf(stack);
         MuzzleProfile profile = MuzzleProfiles.of(stack);
         // [sound feature] The rules of the fitted attachments and of the weapon itself, read from the stack's own tree,
         // so a magazine or a barrel can replace any of the weapon's sounds - the shot included.
         SoundOverrides overrides = EquippedSoundRules.of(stack, definition);
-        SoundSelection.Selection firing = SoundSelection.selectFire(definition, profile, groups, overrides);
+        SoundSelection.Selection firing = SoundSelection.selectFire(definition, profile, groups, fittedIds, overrides);
         if (firing != null) {
             WeaponAudio.playWorld(definition, firing.key(), firing.set());
         }
         if (hit) {
             // Hit feedback follows the same precedence as every other sound: an attachment or weapon rule first, then the
             // declared classic key; with no rule anywhere this is exactly WeaponSounds.hitKey.
-            SoundSelection.Selection feedback = SoundSelection.hit(definition, overrides, groups, headshot, killed);
+            SoundSelection.Selection feedback = SoundSelection.hit(definition, overrides, groups, fittedIds, headshot,
+                    killed);
             if (feedback != null) {
                 WeaponAudio.playFirstPerson(definition, feedback.key(), feedback.set());
             }
@@ -119,7 +124,7 @@ public final class WeaponActionSounds {
         LocalPlayer player = Minecraft.getInstance().player;
         ItemStack stack = player == null ? ItemStack.EMPTY : player.getItemInHand(hand);
         SoundSelection.Selection selection = SoundSelection.select(definition, EquippedSoundRules.of(stack, definition),
-                key, MuzzleProfiles.groupsOf(stack));
+                key, MuzzleProfiles.groupsOf(stack), MuzzleProfiles.attachmentIdsOf(stack));
         return selection == null ? null
                 : WeaponAudio.playFirstPersonTracked(definition, selection.key(), selection.set());
     }
@@ -175,7 +180,7 @@ public final class WeaponActionSounds {
         ItemStack source = stack == null ? ItemStack.EMPTY : stack;
         Set<String> groups = MuzzleProfiles.groupsOf(source);
         playFirstPlayable(definition, SoundSelection.chain(definition, EquippedSoundRules.of(source, definition), groups,
-                SoundSelection.drawCandidates(firstDraw, emptyMagazine)));
+                MuzzleProfiles.attachmentIdsOf(source), SoundSelection.drawCandidates(firstDraw, emptyMagazine)));
     }
 
     /**
@@ -203,7 +208,7 @@ public final class WeaponActionSounds {
         ItemStack source = stack == null ? ItemStack.EMPTY : stack;
         Set<String> groups = MuzzleProfiles.groupsOf(source);
         playFirstPlayable(definition, SoundSelection.chain(definition, EquippedSoundRules.of(source, definition), groups,
-                SoundSelection.holsterCandidates(emptyMagazine)));
+                MuzzleProfiles.attachmentIdsOf(source), SoundSelection.holsterCandidates(emptyMagazine)));
     }
 
     /**

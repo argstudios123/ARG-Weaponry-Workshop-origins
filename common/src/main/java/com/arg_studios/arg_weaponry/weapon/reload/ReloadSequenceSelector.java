@@ -110,6 +110,21 @@ public final class ReloadSequenceSelector {
      * @return the selection; never {@code null}
      */
     public static Selection select(List<WeaponDefinition.ReloadStep> steps, int magazineAmmo) {
+        return select(steps, magazineAmmo, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * Selects the reload entry with the weapon's fitted attachments: a step whose {@code when} is an object naming
+     * attachments applies only while they are fitted - the same vocabulary {@code model_part_visibility} and the
+     * {@code sound} feature use.
+     *
+     * @param steps        the declared {@code reload_sequences}, in file order; may be {@code null}
+     * @param magazineAmmo the magazine count at reload start, the value of {@code reload_count}
+     * @param fitted       the attachments fitted right now, never {@code null}
+     * @return the selection; never {@code null}
+     */
+    public static Selection select(List<WeaponDefinition.ReloadStep> steps, int magazineAmmo,
+                                   com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (steps == null || steps.isEmpty()) {
             return new Selection(Optional.empty(), List.of(), false);
         }
@@ -126,6 +141,16 @@ public final class ReloadSequenceSelector {
                 continue;
             }
             if (!matches) {
+                continue;
+            }
+            // The attachment half of the condition (the object spelling of `when`): an attachment condition this call
+            // cannot answer is reported as unsupported, never guessed.
+            Boolean attachments = step.attachmentCondition().evaluate(fitted);
+            if (attachments == null) {
+                unsupported.add(step.when() == null ? "<attachment condition>" : step.when());
+                continue;
+            }
+            if (!attachments) {
                 continue;
             }
             if (ReloadConditions.declaresRandom(step.when())) {

@@ -2,6 +2,10 @@
 
 The `model_part_visibility` feature lets you show or hide specific bones/parts on your **weapon**, **attachment**, or **ammunition** models dynamically based on fitted attachments, ammo count, fire mode, reloading, aiming, or whether the gun is held in hand.
 
+> **Related guides:** `conditions_guide.md` (the master reference of every condition key in the mod, and the `when` object
+> the animation lists and the reload steps accept), `sound_feature_guide.md` (per-sound rules and animation keyframes,
+> which use the same attachment vocabulary).
+
 ---
 
 ## 1. Where to Put It
@@ -88,8 +92,8 @@ All attachment list keys accept either a **single string** or an **array of stri
 
 | Shipped key | Same as |
 |---|---|
-| `supports_attachment` | `has_attachment` |
-| `does_not_support_attachment`, `does_not_supports_attachment` | `missing_attachment` |
+| `supports_attachment`, `supports_attachments`, `has_attachments` | `has_attachment` |
+| `does_not_support_attachment`, `does_not_supports_attachment`, `does_not_support_attachments`, `does_not_supports_attachments`, `missing_attachments` | `missing_attachment` |
 | `supports_attachment_tag_groups` | `has_attachment_group` |
 | `does_not_support_attachment_tag_groups`, `does_not_supports_attachment_tag_groups` | `missing_attachment_group` |
 
@@ -118,6 +122,11 @@ Anywhere a condition is expected (directly as `when`, or inside `all`, `any`, an
 - Format: `ammo_count <operator> <integer>` separated by spaces (`==`, `!=`, `>`, `>=`, `<`, `<=`).
 - The shipped spelling `ammoCount <operator> <integer>` is also accepted so existing packs keep working.
 - `"*"` or a blank string means “always true”.
+
+> **The same attachment keys work in three more places.** `has_attachment` / `supports_attachments` (and the group keys)
+> are also read by the **`sound` feature**, by the **animation lists** (`idle_anims`, `fire_anims`, `inspect_anims`,
+> `draw_anims`, `holster_anims`) and by the **reload steps** as their `when` **object** — one vocabulary, one meaning.
+> See `conditions_guide.md` §3 (sound), §4.1 (animation lists) and §5 (reload steps).
 
 ---
 

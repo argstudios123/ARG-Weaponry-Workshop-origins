@@ -97,7 +97,8 @@ public final class WeaponInspectService {
         }
 
         int ammo = state.ammo();
-        InspectionSelection.Result selection = InspectionSelection.select(definition, ammo);
+        InspectionSelection.Result selection = InspectionSelection.select(definition, ammo,
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.fittedOf(stack));
         if (!selection.isPresent()) {
             if (!selection.unsupportedConditions().isEmpty()) {
                 Constants.LOG.debug("[ARG] Weapon '{}' declares inspection conditions this build cannot evaluate: {}",

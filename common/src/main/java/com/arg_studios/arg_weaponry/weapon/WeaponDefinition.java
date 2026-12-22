@@ -1048,7 +1048,26 @@ public record WeaponDefinition(
      *                 marks the entry as a random candidate for the selectors (see
      *                 {@link com.arg_studios.arg_weaponry.features.conditions.WhenConditions})
      */
-    public record AnimationSelection(String name, double duration, String when) {
+    public record AnimationSelection(String name, double duration, String when,
+                                     com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition
+                                             attachmentCondition) {
+
+        public AnimationSelection {
+            attachmentCondition = attachmentCondition == null
+                    ? com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition.NONE
+                    : attachmentCondition;
+        }
+
+        /**
+         * Backwards-compatible construction of an entry with no attachment condition.
+         *
+         * @param name     the animation name inside the weapon's animation resource
+         * @param duration the duration in seconds
+         * @param when     the condition expression, or {@code null}
+         */
+        public AnimationSelection(String name, double duration, String when) {
+            this(name, duration, when, com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition.NONE);
+        }
     }
 
     /**
@@ -1076,7 +1095,30 @@ public record WeaponDefinition(
      *                                 it
      */
     public record DrawSelection(String name, double duration, String when, boolean declaredWithDrawFirstKey,
-                                boolean firstDraw) {
+                                boolean firstDraw,
+                                com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition
+                                        attachmentCondition) {
+
+        public DrawSelection {
+            attachmentCondition = attachmentCondition == null
+                    ? com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition.NONE
+                    : attachmentCondition;
+        }
+
+        /**
+         * Backwards-compatible construction of a draw entry with no attachment condition.
+         *
+         * @param name                     the animation clip name
+         * @param duration                 the duration in seconds
+         * @param when                     the condition expression, or {@code null}
+         * @param declaredWithDrawFirstKey whether the legacy {@code draw_first} key supplied the name
+         * @param firstDraw                whether this is the first-draw clip
+         */
+        public DrawSelection(String name, double duration, String when, boolean declaredWithDrawFirstKey,
+                             boolean firstDraw) {
+            this(name, duration, when, declaredWithDrawFirstKey, firstDraw,
+                    com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition.NONE);
+        }
     }
 
     /**
@@ -1118,7 +1160,33 @@ public record WeaponDefinition(
      *                  still accepted, and {@code using_attachment} wins when an entry declares both
      */
     public record ReloadStep(String phase, String animation, double duration, String when, Boolean repeat,
-                             Double insertAt, Double transitionDuration, Boolean usingAttachment) {
+                             Double insertAt, Double transitionDuration, Boolean usingAttachment,
+                             com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition
+                                     attachmentCondition) {
+
+        public ReloadStep {
+            attachmentCondition = attachmentCondition == null
+                    ? com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition.NONE
+                    : attachmentCondition;
+        }
+
+        /**
+         * Backwards-compatible construction of an entry with no attachment condition.
+         *
+         * @param phase              the authored stage name
+         * @param animation          the animation clip name
+         * @param duration           the authored duration in seconds
+         * @param when               the raw condition, or {@code null}
+         * @param repeat             the optional repeat flag, or {@code null}
+         * @param insertAt           the optional insertion point, or {@code null}
+         * @param transitionDuration the optional cross-fade length, or {@code null}
+         * @param usingAttachment    the optional {@code using_attachment} gate, or {@code null}
+         */
+        public ReloadStep(String phase, String animation, double duration, String when, Boolean repeat,
+                          Double insertAt, Double transitionDuration, Boolean usingAttachment) {
+            this(phase, animation, duration, when, repeat, insertAt, transitionDuration, usingAttachment,
+                    com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition.NONE);
+        }
 
         /**
          * Backwards-compatible construction of an entry that declares no {@code using_attachment} flag, so it applies

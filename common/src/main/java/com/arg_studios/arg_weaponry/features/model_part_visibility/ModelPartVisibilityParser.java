@@ -449,7 +449,12 @@ public final class ModelPartVisibilityParser {
                  ModelPartVisibilityFeature.ModelPartRule.MISSING_ATTACHMENT,
                  ModelPartVisibilityFeature.ModelPartRule.SUPPORTS_ATTACHMENT,
                  ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORT_ATTACHMENT,
-                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORTS_ATTACHMENT -> {
+                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORTS_ATTACHMENT,
+                 ModelPartVisibilityFeature.ModelPartRule.HAS_ATTACHMENTS,
+                 ModelPartVisibilityFeature.ModelPartRule.MISSING_ATTACHMENTS,
+                 ModelPartVisibilityFeature.ModelPartRule.SUPPORTS_ATTACHMENTS,
+                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORT_ATTACHMENTS,
+                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORTS_ATTACHMENTS -> {
                 return identifierLeaf(key, value, location, partName, context, report,
                         PartConditions.AttachmentTarget.ID, "attachment id",
                         ModelPartVisibilityParser::canonicalAttachmentId);

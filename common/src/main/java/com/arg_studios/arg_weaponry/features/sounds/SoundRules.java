@@ -3,6 +3,7 @@ package com.arg_studios.arg_weaponry.features.sounds;
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.definition.feature.AttachmentFeature;
+import com.arg_studios.arg_weaponry.features.conditions.AttachmentIdCondition;
 import com.arg_studios.arg_weaponry.features.conditions.AttachmentTagGroupCondition;
 import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 import com.arg_studios.arg_weaponry.json.JsonValues;
@@ -90,6 +91,26 @@ public final class SoundRules {
      * different meanings.</p>
      */
     public static final String EXCLUDES_GROUPS_ALTERNATE = "does_not_support_attachment_tag_groups";
+
+    /**
+     * The keys naming attachment <em>ids</em> (not groups) one of which must be fitted: {@code supports_attachment},
+     * {@code supports_attachments}, {@code has_attachment}, {@code has_attachments}.
+     *
+     * <p>These are the same condition vocabulary {@code model_part_visibility} uses for
+     * {@code has_attachment}/{@code supports_attachment}, so a pack can write "this sound is for these two magazines"
+     * with ids: {@code "when": { "supports_attachments": ["arg_pack:extended_mag_1", "arg_pack:extended_mag_2"] }}.</p>
+     */
+    public static final java.util.List<String> REQUIRES_ATTACHMENTS = java.util.List.of("supports_attachment",
+            "supports_attachments", "has_attachment", "has_attachments");
+
+    /**
+     * The keys naming attachment <em>ids</em> none of which may be fitted: {@code does_not_support_attachment},
+     * {@code does_not_supports_attachment}, {@code does_not_support_attachments},
+     * {@code does_not_supports_attachments}, {@code missing_attachment}, {@code missing_attachments}.
+     */
+    public static final java.util.List<String> EXCLUDES_ATTACHMENTS = java.util.List.of("does_not_support_attachment",
+            "does_not_supports_attachment", "does_not_support_attachments", "does_not_supports_attachments",
+            "missing_attachment", "missing_attachments");
 
     /** Problems already reported, so a broken document is explained once instead of once per sound. */
     private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
@@ -181,12 +202,26 @@ public final class SoundRules {
      *
      * @param key            the weapon sound being played, may be {@code null}
      * @param equippedGroups the groups of the currently installed attachments, may be {@code null}
-     * @return the sound to play, or {@code null} when no rule matches
+     * @return the sound to play, or {@code null} when no rule matches; a rule that names attachment ids never matches
+     *         through this form, because no ids were supplied - use {@link #select(WeaponSoundKey, Set, Set)}
      */
     public WeaponSoundSet select(WeaponSoundKey key, Set<String> equippedGroups) {
+        return select(key, equippedGroups, Set.of());
+    }
+
+    /**
+     * The first rule of one sound whose condition matches the fitted attachments, with their ids as well as their
+     * groups.
+     *
+     * @param key                 the weapon sound being played, may be {@code null}
+     * @param equippedGroups      the tag groups of the currently installed attachments, may be {@code null}
+     * @param equippedAttachments the ids of the currently installed attachments, may be {@code null}
+     * @return the sound to play, or {@code null} when no rule matches
+     */
+    public WeaponSoundSet select(WeaponSoundKey key, Set<String> equippedGroups, Set<String> equippedAttachments) {
         List<SoundRule> randomPool = null;
         for (SoundRule rule : rules(key)) {
-            if (!rule.matches(equippedGroups)) {
+            if (!rule.matches(equippedGroups, equippedAttachments)) {
                 continue;
             }
             if (rule.usesRandom()) {
@@ -357,20 +392,25 @@ public final class SoundRules {
         float pitchVariation = pitchVariation(object);
         WhenCondition condition = readWhen(property, object.get(WHEN), reporter);
         return new SoundRule(new WeaponSoundSet(variants, volume, 1.0F, pitchVariation, 0.0F),
-                condition.required(), condition.excluded(), condition.random());
+                condition.required(), condition.excluded(), condition.requiredAttachments(),
+                condition.excludedAttachments(), condition.random());
     }
 
     /**
-     * The conditions one rule's {@code when} declares: the two tag-group sets and the {@code random} marker.
+     * The conditions one rule's {@code when} declares: the two tag-group sets, the two attachment-id sets and the
+     * {@code random} marker.
      *
-     * @param required the groups one of which must be fitted
-     * @param excluded the groups none of which may be fitted
-     * @param random   whether the entry is a random candidate
+     * @param required            the tag groups one of which must be fitted
+     * @param excluded            the tag groups none of which may be fitted
+     * @param requiredAttachments the attachment ids one of which must be fitted
+     * @param excludedAttachments the attachment ids none of which may be fitted
+     * @param random              whether the entry is a random candidate
      */
-    private record WhenCondition(Set<String> required, Set<String> excluded, boolean random) {
+    private record WhenCondition(Set<String> required, Set<String> excluded, Set<String> requiredAttachments,
+                                 Set<String> excludedAttachments, boolean random) {
 
         /** A {@code when} that restricts nothing. */
-        private static final WhenCondition NONE = new WhenCondition(Set.of(), Set.of(), false);
+        private static final WhenCondition NONE = new WhenCondition(Set.of(), Set.of(), Set.of(), Set.of(), false);
     }
 
     /**
@@ -395,26 +435,68 @@ public final class SoundRules {
             return new WhenCondition(
                     AttachmentTagGroupCondition.read(condition.get(SUPPORTS_GROUPS)),
                     AttachmentTagGroupCondition.read(excluded(condition)),
+                    attachmentIds(property, condition, REQUIRES_ATTACHMENTS, reporter),
+                    attachmentIds(property, condition, EXCLUDES_ATTACHMENTS, reporter),
                     readRandomFlag(property, condition.get(RANDOM), reporter));
         }
         if (JsonValues.isString(when)) {
             return WhenConditions.isRandomToken(when.getAsString())
-                    ? new WhenCondition(Set.of(), Set.of(), true) : WhenCondition.NONE;
+                    ? new WhenCondition(Set.of(), Set.of(), Set.of(), Set.of(), true) : WhenCondition.NONE;
         }
         if (when.isJsonArray()) {
             Set<String> required = null;
             Set<String> excluded = null;
+            Set<String> requiredIds = null;
+            Set<String> excludedIds = null;
             boolean random = false;
             for (JsonElement item : when.getAsJsonArray()) {
                 WhenCondition part = readWhen(property, item, reporter);
                 required = union(required, part.required());
                 excluded = union(excluded, part.excluded());
+                requiredIds = union(requiredIds, part.requiredAttachments());
+                excludedIds = union(excludedIds, part.excludedAttachments());
                 random |= part.random();
             }
             return new WhenCondition(required == null ? Set.of() : required,
-                    excluded == null ? Set.of() : excluded, random);
+                    excluded == null ? Set.of() : excluded,
+                    requiredIds == null ? Set.of() : requiredIds,
+                    excludedIds == null ? Set.of() : excludedIds,
+                    random);
         }
         return WhenCondition.NONE;
+    }
+
+    /**
+     * Reads the attachment ids of one {@code when} object, from whichever of the documented spellings it declares.
+     *
+     * <p>Several spellings of the same condition may be present at once ({@code "supports_attachment": "a:b"} and
+     * {@code "supports_attachments": ["c:d"]}); their ids are combined, so the condition means "any of these" - which is
+     * how a pack says "this sound is for these two magazines". A value that is not a {@code namespace:path} - typically a
+     * tag-group name written under an id key - is reported once with a pointer to the group key, and is kept as written
+     * so it simply never matches a real attachment instead of silently making the condition always true.</p>
+     *
+     * @param property  the audio array being read, for diagnostics
+     * @param condition the {@code when} object
+     * @param keys      the spellings to read
+     * @param reporter  where the problems are reported
+     * @return the declared ids, empty when the object declares none
+     */
+    private static Set<String> attachmentIds(String property, JsonObject condition, java.util.List<String> keys,
+                                             Reporter reporter) {
+        Set<String> ids = null;
+        for (String key : keys) {
+            JsonElement element = condition.get(key);
+            if (element == null || element.isJsonNull()) {
+                continue;
+            }
+            for (String unusable : AttachmentIdCondition.unusable(element)) {
+                warn(reporter, property, "The '" + WHEN + "." + key + "' of an entry of '" + property + "' names '"
+                        + unusable + "', which is not an attachment id; expected 'namespace:path' such as"
+                        + " 'arg_pack:extended_mag_1' (for tag groups use '" + SUPPORTS_GROUPS + "')");
+            }
+            ids = union(ids, AttachmentIdCondition.read(element));
+        }
+        return ids == null ? Set.of() : ids;
     }
 
     /**

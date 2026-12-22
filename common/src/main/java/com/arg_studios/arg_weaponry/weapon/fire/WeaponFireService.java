@@ -221,6 +221,7 @@ public final class WeaponFireService {
         // the same one the shooter's client makes, from the same profile and groups, so exactly one sound is heard.
         WeaponSoundBroadcast.shot(player, definition, muzzle,
                 com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.groupsOf(stack),
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.attachmentIdsOf(stack),
                 com.arg_studios.arg_weaponry.features.sounds.EquippedSoundRules.of(stack, definition));
 
         // A shot outranks an inspection: the authoritative session ends here, and the client drops the clip when it

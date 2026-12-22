@@ -127,10 +127,25 @@ public final class EquipAnimationResolver {
      *         applicable draw clip at all
      */
     public static Selection selectDraw(WeaponDefinition definition, int ammoCount, boolean firstDraw) {
+        return selectDraw(definition, ammoCount, firstDraw, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * The draw selection with the weapon's fitted attachments, so a {@code when} object naming attachments applies here
+     * exactly as it does in {@code model_part_visibility} and the {@code sound} feature.
+     *
+     * @param definition the weapon definition, may be {@code null}
+     * @param ammoCount  the animation ammunition count
+     * @param firstDraw  whether this is the stack's first draw
+     * @param fitted     the attachments fitted right now, never {@code null}
+     * @return the selection, never {@code null}
+     */
+    public static Selection selectDraw(WeaponDefinition definition, int ammoCount, boolean firstDraw,
+                                       com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (definition == null) {
             return Selection.NONE;
         }
-        return selectDraw(definition.drawAnimations(), ammoCount, firstDraw);
+        return selectDraw(definition.drawAnimations(), ammoCount, firstDraw, fitted);
     }
 
     /**
@@ -143,7 +158,19 @@ public final class EquipAnimationResolver {
      */
     public static Selection selectDraw(List<WeaponDefinition.DrawSelection> entries, int ammoCount,
                                        boolean firstDraw) {
-        Candidates candidates = resolveDraw(entries, ammoCount, firstDraw);
+        return selectDraw(entries, ammoCount, firstDraw, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * @param entries   the declared {@code draw_anims}, in file order; may be {@code null} or empty
+     * @param ammoCount the animation ammunition count
+     * @param firstDraw whether this is the stack's first draw
+     * @param fitted    the attachments fitted right now, never {@code null}
+     * @return the selection, never {@code null}
+     */
+    public static Selection selectDraw(List<WeaponDefinition.DrawSelection> entries, int ammoCount,
+                                       boolean firstDraw, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        Candidates candidates = resolveDraw(entries, ammoCount, firstDraw, fitted);
         Selection primary = candidates.primary();
         return primary != null ? primary
                 : new Selection(null, 0.0, firstDraw, ammoCount <= 0, candidates.unsupported(), false);
@@ -163,10 +190,24 @@ public final class EquipAnimationResolver {
      * @return the ordered candidates, possibly empty, never {@code null}
      */
     public static List<Selection> drawCandidates(WeaponDefinition definition, int ammoCount, boolean firstDraw) {
+        return drawCandidates(definition, ammoCount, firstDraw, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * Every draw clip the client may try, with the weapon's fitted attachments.
+     *
+     * @param definition the weapon definition, may be {@code null}
+     * @param ammoCount  the animation ammunition count
+     * @param firstDraw  whether this is the stack's first draw
+     * @param fitted     the attachments fitted right now, never {@code null}
+     * @return the ordered candidates, possibly empty, never {@code null}
+     */
+    public static List<Selection> drawCandidates(WeaponDefinition definition, int ammoCount, boolean firstDraw,
+                                                 com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (definition == null) {
             return List.of();
         }
-        return drawCandidates(definition.drawAnimations(), ammoCount, firstDraw);
+        return drawCandidates(definition.drawAnimations(), ammoCount, firstDraw, fitted);
     }
 
     /**
@@ -179,7 +220,19 @@ public final class EquipAnimationResolver {
      */
     public static List<Selection> drawCandidates(List<WeaponDefinition.DrawSelection> entries, int ammoCount,
                                                 boolean firstDraw) {
-        return resolveDraw(entries, ammoCount, firstDraw).playbackOrder();
+        return drawCandidates(entries, ammoCount, firstDraw, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * @param entries   the declared {@code draw_anims}, in file order; may be {@code null} or empty
+     * @param ammoCount the animation ammunition count
+     * @param firstDraw whether this is the stack's first draw
+     * @param fitted    the attachments fitted right now, never {@code null}
+     * @return the ordered candidates, possibly empty, never {@code null}
+     */
+    public static List<Selection> drawCandidates(List<WeaponDefinition.DrawSelection> entries, int ammoCount,
+                                                boolean firstDraw, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        return resolveDraw(entries, ammoCount, firstDraw, fitted).playbackOrder();
     }
 
     /**
@@ -217,10 +270,22 @@ public final class EquipAnimationResolver {
      * @return the selection, never {@code null}
      */
     public static Selection selectHolster(WeaponDefinition definition, int ammoCount) {
+        return selectHolster(definition, ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * The holster selection with the weapon's fitted attachments.
+     *
+     * @param definition the weapon definition, may be {@code null}
+     * @param ammoCount  the stack's animation ammunition count at the moment the holster starts
+     * @param fitted     the attachments fitted right now, never {@code null}
+     * @return the selection, never {@code null}
+     */
+    public static Selection selectHolster(WeaponDefinition definition, int ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (definition == null) {
             return Selection.NONE;
         }
-        return selectHolster(definition.holsterAnimations(), ammoCount);
+        return selectHolster(definition.holsterAnimations(), ammoCount, fitted);
     }
 
     /**
@@ -231,7 +296,18 @@ public final class EquipAnimationResolver {
      * @return the selection, never {@code null}
      */
     public static Selection selectHolster(List<WeaponDefinition.AnimationSelection> entries, int ammoCount) {
-        Candidates candidates = resolveHolster(entries, ammoCount);
+        return selectHolster(entries, ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * @param entries   the declared {@code holster_anims}, in file order; may be {@code null} or empty
+     * @param ammoCount the animation ammunition count
+     * @param fitted    the attachments fitted right now, never {@code null}
+     * @return the selection, never {@code null}
+     */
+    public static Selection selectHolster(List<WeaponDefinition.AnimationSelection> entries, int ammoCount,
+                                          com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        Candidates candidates = resolveHolster(entries, ammoCount, fitted);
         Selection primary = candidates.primary();
         return primary != null ? primary
                 : new Selection(null, 0.0, false, ammoCount <= 0, candidates.unsupported(), false);
@@ -248,10 +324,22 @@ public final class EquipAnimationResolver {
      * @return the ordered candidates, possibly empty, never {@code null}
      */
     public static List<Selection> holsterCandidates(WeaponDefinition definition, int ammoCount) {
+        return holsterCandidates(definition, ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * Every holster clip the client may try, with the weapon's fitted attachments.
+     *
+     * @param definition the weapon definition, may be {@code null}
+     * @param ammoCount  the animation ammunition count at the moment the holster starts
+     * @param fitted     the attachments fitted right now, never {@code null}
+     * @return the ordered candidates, possibly empty, never {@code null}
+     */
+    public static List<Selection> holsterCandidates(WeaponDefinition definition, int ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (definition == null) {
             return List.of();
         }
-        return holsterCandidates(definition.holsterAnimations(), ammoCount);
+        return holsterCandidates(definition.holsterAnimations(), ammoCount, fitted);
     }
 
     /**
@@ -262,7 +350,18 @@ public final class EquipAnimationResolver {
      * @return the ordered candidates, possibly empty, never {@code null}
      */
     public static List<Selection> holsterCandidates(List<WeaponDefinition.AnimationSelection> entries, int ammoCount) {
-        return resolveHolster(entries, ammoCount).playbackOrder();
+        return holsterCandidates(entries, ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * @param entries   the declared {@code holster_anims}, in file order; may be {@code null} or empty
+     * @param ammoCount the animation ammunition count
+     * @param fitted    the attachments fitted right now, never {@code null}
+     * @return the ordered candidates, possibly empty, never {@code null}
+     */
+    public static List<Selection> holsterCandidates(List<WeaponDefinition.AnimationSelection> entries, int ammoCount,
+                                                    com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        return resolveHolster(entries, ammoCount, fitted).playbackOrder();
     }
 
     // ------------------------------------------------------------------ capability
@@ -304,7 +403,7 @@ public final class EquipAnimationResolver {
      * @return the applicable and fallback selections, never {@code null}
      */
     private static Candidates resolveDraw(List<WeaponDefinition.DrawSelection> entries, int ammoCount,
-                                          boolean firstDraw) {
+                                          boolean firstDraw, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (entries == null || entries.isEmpty()) {
             return new Candidates(List.of(), List.of(), List.of());
         }
@@ -321,7 +420,7 @@ public final class EquipAnimationResolver {
                 if (entry == null || !entry.firstDraw() || !hasClip(entry.name())) {
                     continue;
                 }
-                Boolean applies = IdleAnimationSelector.matches(entry.when(), ammoCount);
+                Boolean applies = IdleAnimationSelector.applies(entry, ammoCount, fitted);
                 if (applies == null) {
                     unsupported.add(describe(entry.when()));
                     continue;
@@ -345,7 +444,7 @@ public final class EquipAnimationResolver {
             if (entry == null || entry.firstDraw() || !hasClip(entry.name())) {
                 continue;
             }
-            Boolean applies = IdleAnimationSelector.matches(entry.when(), ammoCount);
+            Boolean applies = IdleAnimationSelector.applies(entry, ammoCount, fitted);
             if (applies == null) {
                 unsupported.add(describe(entry.when()));
                 continue;
@@ -372,7 +471,8 @@ public final class EquipAnimationResolver {
      * @param ammoCount the animation ammunition count
      * @return the applicable and fallback selections, never {@code null}
      */
-    private static Candidates resolveHolster(List<WeaponDefinition.AnimationSelection> entries, int ammoCount) {
+    private static Candidates resolveHolster(List<WeaponDefinition.AnimationSelection> entries, int ammoCount,
+                                             com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (entries == null || entries.isEmpty()) {
             return new Candidates(List.of(), List.of(), List.of());
         }
@@ -385,7 +485,7 @@ public final class EquipAnimationResolver {
             if (entry == null || !hasClip(entry.name())) {
                 continue;
             }
-            Boolean applies = IdleAnimationSelector.matches(entry.when(), ammoCount);
+            Boolean applies = IdleAnimationSelector.applies(entry, ammoCount, fitted);
             if (applies == null) {
                 unsupported.add(describe(entry.when()));
                 continue;

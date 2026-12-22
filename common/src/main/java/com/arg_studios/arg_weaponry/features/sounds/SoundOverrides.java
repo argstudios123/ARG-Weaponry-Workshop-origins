@@ -79,17 +79,28 @@ public final class SoundOverrides {
 
     /**
      * @param soundKey the weapon sound being played, may be {@code null}
-     * @param groups   the groups of the installed attachments, may be {@code null}
-     * @return the set the first matching rule declares, or {@code null} when no rule applies
+     * @param groups   the tag groups of the installed attachments, may be {@code null}
+     * @return the set the first matching rule declares, or {@code null} when no rule applies; a rule that names
+     *         attachment ids never matches through this form - use {@link #select(WeaponSoundKey, Set, Set)}
      */
     public WeaponSoundSet select(WeaponSoundKey soundKey, Set<String> groups) {
+        return select(soundKey, groups, Set.of());
+    }
+
+    /**
+     * @param soundKey the weapon sound being played, may be {@code null}
+     * @param groups   the tag groups of the installed attachments, may be {@code null}
+     * @param ids      the ids of the installed attachments, may be {@code null}
+     * @return the set the first matching rule declares, or {@code null} when no rule applies
+     */
+    public WeaponSoundSet select(WeaponSoundKey soundKey, Set<String> groups, Set<String> ids) {
         for (SoundRules rules : attachments) {
-            WeaponSoundSet set = rules.select(soundKey, groups);
+            WeaponSoundSet set = rules.select(soundKey, groups, ids);
             if (set != null) {
                 return set;
             }
         }
-        return weapon.select(soundKey, groups);
+        return weapon.select(soundKey, groups, ids);
     }
 
     /** @return whether nothing at all is overridden, so the classic keys alone decide every sound. */

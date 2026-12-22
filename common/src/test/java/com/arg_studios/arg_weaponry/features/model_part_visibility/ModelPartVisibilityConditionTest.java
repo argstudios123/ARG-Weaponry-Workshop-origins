@@ -232,6 +232,41 @@ class ModelPartVisibilityConditionTest {
     // --- combinators and shorthand strings -----------------------------------------------------------
 
     @Test
+    void thePluralAttachmentIdSpellingsAreAcceptedToo() {
+        // The same key the sound feature uses for "any of these attachments": one list, several ids, one rule.
+        ModelPartVisibilityResolver positive = resolver("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"supports_attachments": ["arg_pack:scope", "arg_pack:drum_mag"]}}]}
+                """);
+        assertFalse(positive.isBoneVisible(SIGHTS, gun(Set.of("arg_pack:scope"), Set.of(), 5)),
+                "the returned scope is one of the listed attachments");
+        assertFalse(positive.isBoneVisible(SIGHTS, gun(Set.of("arg_pack:drum_mag"), Set.of(), 5)),
+                "so is the drum magazine");
+        assertTrue(positive.isBoneVisible(SIGHTS, gun(Set.of("arg_pack:other"), Set.of(), 5)),
+                "an attachment that is not on the list does not hide the bone");
+        assertTrue(positive.isBoneVisible(SIGHTS, gun(Set.of(), Set.of(), 5)));
+
+        ModelPartVisibilityResolver negative = resolver("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"does_not_supports_attachments": ["arg_pack:scope", "arg_pack:drum_mag"]}}]}
+                """);
+        assertFalse(negative.isBoneVisible(SIGHTS, gun(Set.of("arg_pack:other"), Set.of(), 5)),
+                "none of the excluded ids is fitted, so the rule holds");
+        assertTrue(negative.isBoneVisible(SIGHTS, gun(Set.of("arg_pack:drum_mag"), Set.of(), 5)),
+                "a fitted excluded id makes the rule false");
+
+        ValidationReport report = new ValidationReport();
+        parse("""
+                {"model_parts": [{"part_name": "sights", "visible": false,
+                                  "when": {"has_attachments": "arg_pack:scope",
+                                           "missing_attachments": "arg_pack:drum_mag",
+                                           "supports_attachments": "arg_pack:scope"}}]}
+                """, report);
+        assertEquals(0, report.diagnostics().size(),
+                () -> "every plural spelling must read silently: " + report.diagnostics());
+    }
+
+    @Test
     void allRequiresEveryChildToHoldAndMultipleKeysAreAnImplicitAnd() {
         ModelPartVisibilityResolver explicit = resolver("""
                 {"model_parts": [{"part_name": "sights", "visible": false,

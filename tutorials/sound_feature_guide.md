@@ -1,9 +1,13 @@
 # Sound Feature — Creator Guide (super simple)
 
 The `sound` feature lets a **weapon** or an **attachment** replace the sounds a gun plays, and lets each replacement
-depend on **what is fitted** to the gun (its attachment tag groups). It is the same feature on both sides: a
-suppressor that changes the shot, a magazine that changes the reload, a weapon that only swaps its fire sound while a
-suppressor is fitted — all of them are `"feature_type": "sound"`.
+depend on **what is fitted** to the gun (its attachment tag groups, or specific attachment ids). It is the same feature
+on both sides: a suppressor that changes the shot, a magazine that changes the reload, a weapon that only swaps its fire
+sound while a suppressor is fitted — all of them are `"feature_type": "sound"`.
+
+> **Related guides:** `conditions_guide.md` (every condition key in the mod, including the attachment keys this guide
+> uses and the ones the animation lists and reload steps accept), `model_part_visibility_guide.md` (show/hide bones with
+> the same vocabulary).
 
 ---
 
@@ -85,20 +89,57 @@ So the arrays are named: `fire_sounds`, `fire_suppressed_sounds`, `reload_sounds
 
 ---
 
-## 4. `when` — the two real conditions
+## 4. `when` — which attachments make the rule apply
 
-Both compare against the **tag groups of the attachments fitted right now** (the `attachment_tag_groups` array of
-each fitted attachment):
+A rule can ask about **tag groups** or about **attachment ids**, and both compare against what is **fitted right now**.
+
+### 4.1 By attachment tag group
+
+The `attachment_tag_groups` array of each fitted attachment:
 
 | condition | true when |
 |---|---|
 | `supports_attachment_tag_groups` | at least one of the named groups is fitted |
 | `does_not_supports_attachment_tag_groups` | none of the named groups is fitted |
 
-- Each accepts one string or an array of strings.
-- `does_not_support_attachment_tag_groups` (without the `s`) is accepted too — same meaning.
+`does_not_support_attachment_tag_groups` (without the `s`) is accepted too — same meaning.
+
+### 4.2 By attachment id — several attachments at once
+
+Name one attachment id, or a list of ids: the rule applies while **at least one** of them is fitted, so one sound can
+serve two magazines, three muzzles, and so on.
+
+| condition | true when |
+|---|---|
+| `supports_attachment` / `supports_attachments` / `has_attachment` / `has_attachments` | at least one of the named attachment ids is fitted |
+| `does_not_supports_attachment` / `does_not_support_attachment` / `does_not_supports_attachments` / `does_not_support_attachments` / `missing_attachment` / `missing_attachments` | none of the named attachment ids is fitted |
+
+```jsonc
+{
+  "feature_type": "sound",
+  "reload_empty_sounds": [
+    {
+      "sounds": ["arg_pack:weapons/assault_rifles/akr74ru/reload_empty_ext"],
+      "volume": 1.6,
+      "when": {
+        "supports_attachments": ["arg_pack:extended_mag_1", "arg_pack:drum_mag"]
+      }
+    }
+  ]
+}
+```
+
+- Each key takes one id (`"arg_pack:extended_mag_1"`) or an array of ids, written `namespace:path` exactly as the
+  attachment's `attachment_id`.
+- Several spellings of the same key in one `when` are combined ("any of these").
+- Ids and groups are **independent**: writing both `supports_attachments` and `supports_attachment_tag_groups` in one
+  `when` means both must hold.
+- A value that is not a `namespace:path` (typically a tag group written under an id key) is reported once in the log and
+  never matches — use `supports_attachment_tag_groups` for groups.
 - No `when`, or an empty `when: {}` → the rule always matches.
 - `"when": "random"` (or `["random"]`, or `"random": true` inside the object) marks a random candidate, see section 5.
+- The same writes work on a weapon, on an attachment and inside a `magazine_override` entry, and the server broadcast of a
+  shot resolves them from the same fitted attachments, so every listener hears the same take.
 
 ---
 
@@ -113,7 +154,7 @@ Put `"random": true` in the `when` object (or write `"when": "random"` / `"when"
 
 - A rule **without** `random` always wins first.
 - Only when no normal rule matches, one of the matching `random` rules is picked at random, once per sound played.
-- `random` can be combined with the group conditions; they still have to hold.
+- `random` can be combined with the attachment conditions (tag groups **or** attachment ids); they still have to hold.
 
 ---
 
@@ -305,7 +346,8 @@ animation, or an attachment's animation):
         "0.5": { "effect": "arg_pack:item.weapon.bolt_forward", "volume": 0.8, "pitch": 1.15 }
       },
       "particle_effects": {
-        "0.25": { "effect": "arg_pack:muzzle_wisp", "locator": "muzzle", "pre_effect_script": "variable.x = 1;" }
+        "0.25": { "effect": "arg_pack:muzzle_wisp", "locator": "muzzle",
+                  "pre_effect_script": "variable.count = 2; variable.oz = -0.2;" }
       },
       "timeline": {
         "0.75": "sound arg_pack:item.weapon.click 0.7 1.1",
@@ -344,16 +386,47 @@ it is never heard twice.
 | field | required | what it does |
 |---|---|---|
 | `effect` | yes | the particle id, `namespace:path` |
-| `locator` | no | the bone name Blockbench wrote; kept with the keyframe (see the note below) |
-| `pre_effect_script` (or `script`) | no | the Molang text Blockbench wrote; kept with the keyframe, **never evaluated** |
+| `locator` | no | the place on the weapon model the particle is spawned at (see **Locator** below) |
+| `pre_effect_script` (or `script`) | no | Molang that runs **before** the particle spawns and decides how it spawns (see **Script** below) |
 
 Particles are registered the way a resource pack registers them: the pack's `assets/<namespace>/particles/*.json` is
 what makes the id exist. If the id is not registered by any loaded resource pack, the keyframe logs a warning and does
 nothing — it never crashes and never stops the animation.
 
-> **Note on `locator` and `pre_effect_script`:** both are parsed and kept on the keyframe, so the JSON stays faithful.
-> This engine has no Molang interpreter and spawns the particle at the player, not at a named bone, so neither field
-> changes where the particle appears. A particle keyframe is spawned for the player whose animation reached it.
+#### Locator — where the particle appears
+
+When the keyframe names a `locator`, the particle is spawned **at that locator on the weapon model**: the bone of that
+name, at the position it occupies on that frame of the animation, with the bone's animated **rotation and scale**
+turning and scaling the script's offset and velocity. It therefore follows the model as the animation plays, in first
+person and in third person, in any animation. A keyframe with no `locator` spawns at the player, exactly as before,
+and so does one whose locator the model does not have — with one warning in the log.
+
+#### Script — what runs before the spawn
+
+The keyframe's `pre_effect_script` is evaluated **first**, the way Bedrock does it: the variables it sets are what the
+spawn then uses. Only Molang arithmetic is evaluated — numbers, `variable.*` / `temp.*`, `+ - * /`, parentheses,
+comparisons, `&& ||`, `a ? b : c`, `query.anim_time` (the keyframe's own time) and `math.random / min / max / clamp /
+abs / floor / ceil / round / sqrt / sin / cos / mod / lerp / pi`. Anything else (a command, a Molang expression this
+engine does not implement) is refused, reported once, and the particle is still spawned with its defaults. No script
+text is ever executed as a command.
+
+| variable the script sets | default | what it does |
+|---|---|---|
+| `variable.count` | `1` | how many particles are spawned (`1 .. 32`) |
+| `variable.ox` / `oy` / `oz` | `0` | offset from the locator, in blocks, along the locator's own axes (rotated and scaled by it) |
+| `variable.vx` / `vy` / `vz` | `0` | the particle's initial velocity, in blocks per tick, in the locator's frame |
+
+```jsonc
+"particle_effects": {
+  "0.25": {
+    "effect": "arg_pack:muzzle_wisp",
+    "locator": "muzzle",
+    "pre_effect_script": "variable.count = 3; variable.oz = -0.2; variable.vz = 0.03;"
+  }
+}
+```
+
+A particle keyframe is spawned for the player whose animation reached it, at their weapon's locator.
 
 ### Instruction keyframes — `timeline`
 
@@ -401,6 +474,12 @@ player whose animation reached them: they are view-model effects, and instructio
 | unknown sound / particle id | one warning in the log, then silent |
 | unsupported timeline text | one warning in the log, never run |
 | relayed sound keyframes | at most 40 per second per player |
+| particle `count` | clamped `1 .. 32`, default `1` |
+| particle `ox/oy/oz` offset | clamped `-8 .. 8` blocks, default `0` |
+| particle `vx/vy/vz` velocity | clamped `-8 .. 8` blocks/tick, default `0` |
+| script length / statements / operations | `2048` characters, `256` statements, `20000` operations |
+| missing `locator` on the model | one warning in the log, the particle is spawned at the player |
+| unsupported script text | one warning in the log, the particle is spawned with its defaults |
 | supported instructions | `noop`, `sound`, `particle` |
 
 

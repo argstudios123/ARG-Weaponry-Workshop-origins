@@ -86,6 +86,24 @@ public final class IdleAnimationSelector {
      */
     public static Selection select(List<WeaponDefinition.AnimationSelection> idleAnimations, int ammoCount,
                                    String preferredRandom) {
+        return select(idleAnimations, ammoCount, preferredRandom,
+                com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * Selects one entry with the weapon's fitted attachments, so a {@code when} object written for specific attachments
+     * applies here exactly as it does in {@code model_part_visibility} and the {@code sound} feature.
+     *
+     * @param idleAnimations  the declared list, in file order; may be {@code null} or empty
+     * @param ammoCount       the current ammunition count, the value of {@value #AMMO_VARIABLE}
+     * @param preferredRandom the random entry currently playing, or {@code null} to pick afresh
+     * @param fitted          the attachments fitted right now, never {@code null} (use
+     *                        {@code FittedAttachments.UNKNOWN} when they are not known)
+     * @return the entry to play, plus any conditions that could not be evaluated
+     */
+    public static Selection select(List<WeaponDefinition.AnimationSelection> idleAnimations, int ammoCount,
+                                   String preferredRandom,
+                                   com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (idleAnimations == null || idleAnimations.isEmpty()) {
             return new Selection(Optional.empty(), List.of());
         }
@@ -97,7 +115,7 @@ public final class IdleAnimationSelector {
             if (selection == null || selection.name() == null || selection.name().isBlank()) {
                 continue;
             }
-            Boolean matches = evaluate(selection.when(), ammoCount);
+            Boolean matches = applies(selection, ammoCount, fitted);
             if (matches == null) {
                 unsupported.add(selection.when() == null ? "<missing condition>" : selection.when());
                 continue;
@@ -145,6 +163,51 @@ public final class IdleAnimationSelector {
      */
     public static Boolean matches(String condition, int ammoCount) {
         return evaluate(condition, ammoCount);
+    }
+
+    /**
+     * Whether one entry applies: its ammo expression (the string grammar) and its attachment condition (the
+     * {@code when} object) must both hold. A condition this build cannot evaluate - an unsupported expression, or an
+     * attachment condition with no fitted attachments supplied - answers {@code null} so the entry is skipped instead of
+     * being guessed.
+     *
+     * @param selection the entry
+     * @param ammoCount the current ammunition count
+     * @param fitted    the attachments fitted right now, may be {@code null}
+     * @return {@code TRUE}/{@code FALSE}, or {@code null} when unsupported
+     */
+    public static Boolean applies(WeaponDefinition.AnimationSelection selection, int ammoCount,
+                                  com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        Boolean text = evaluate(selection.when(), ammoCount);
+        if (text == null) {
+            return null;
+        }
+        Boolean attachments = selection.attachmentCondition().evaluate(fitted);
+        if (attachments == null) {
+            return null;
+        }
+        return text && attachments;
+    }
+
+    /**
+     * The same test for a draw entry.
+     *
+     * @param entry     the entry
+     * @param ammoCount the current ammunition count
+     * @param fitted    the attachments fitted right now, may be {@code null}
+     * @return {@code TRUE}/{@code FALSE}, or {@code null} when unsupported
+     */
+    public static Boolean applies(WeaponDefinition.DrawSelection entry, int ammoCount,
+                                  com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        Boolean text = evaluate(entry.when(), ammoCount);
+        if (text == null) {
+            return null;
+        }
+        Boolean attachments = entry.attachmentCondition().evaluate(fitted);
+        if (attachments == null) {
+            return null;
+        }
+        return text && attachments;
     }
 
     /**

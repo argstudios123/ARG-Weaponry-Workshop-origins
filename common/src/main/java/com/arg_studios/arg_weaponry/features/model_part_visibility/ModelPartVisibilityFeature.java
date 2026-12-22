@@ -155,6 +155,17 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
         /** Shipped alternate spelling of {@link #MISSING_ATTACHMENT}. */
         public static final String DOES_NOT_SUPPORTS_ATTACHMENT = "does_not_supports_attachment";
 
+        /** Plural alias of {@link #HAS_ATTACHMENT} - the spelling the {@code sound} feature uses for a list of ids. */
+        public static final String HAS_ATTACHMENTS = "has_attachments";
+        /** Plural alias of {@link #MISSING_ATTACHMENT}. */
+        public static final String MISSING_ATTACHMENTS = "missing_attachments";
+        /** Plural alias of {@link #SUPPORTS_ATTACHMENT}. */
+        public static final String SUPPORTS_ATTACHMENTS = "supports_attachments";
+        /** Plural alias of {@link #DOES_NOT_SUPPORT_ATTACHMENT}. */
+        public static final String DOES_NOT_SUPPORT_ATTACHMENTS = "does_not_support_attachments";
+        /** Plural alias of {@link #DOES_NOT_SUPPORTS_ATTACHMENT}. */
+        public static final String DOES_NOT_SUPPORTS_ATTACHMENTS = "does_not_supports_attachments";
+
         /** At least one named attachment tag group is declared by a fitted attachment. */
         public static final String HAS_ATTACHMENT_GROUP = "has_attachment_group";
         /** No named attachment tag group is declared by a fitted attachment. */
@@ -201,7 +212,9 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
         /** Every key a {@code when} object accepts, including the shipped aliases. */
         public static final Set<String> SUPPORTED_CONDITIONS = Set.of(ALL, ANY, NOT, IS_ATTACHED_TO_THE_WEAPON,
                 HAS_ATTACHMENT, MISSING_ATTACHMENT, SUPPORTS_ATTACHMENT, DOES_NOT_SUPPORT_ATTACHMENT,
-                DOES_NOT_SUPPORTS_ATTACHMENT, HAS_ATTACHMENT_GROUP, MISSING_ATTACHMENT_GROUP,
+                DOES_NOT_SUPPORTS_ATTACHMENT, HAS_ATTACHMENTS, MISSING_ATTACHMENTS, SUPPORTS_ATTACHMENTS,
+                DOES_NOT_SUPPORT_ATTACHMENTS, DOES_NOT_SUPPORTS_ATTACHMENTS,
+                HAS_ATTACHMENT_GROUP, MISSING_ATTACHMENT_GROUP,
                 SUPPORTS_ATTACHMENT_TAG_GROUPS, DOES_NOT_SUPPORT_ATTACHMENT_TAG_GROUPS,
                 DOES_NOT_SUPPORTS_ATTACHMENT_TAG_GROUPS, HAS_ATTACHMENT_IN_SLOT, MISSING_ATTACHMENT_IN_SLOT,
                 HAS_ATTACHMENT_IN_CATEGORY, MISSING_ATTACHMENT_IN_CATEGORY, HAS_ATTACHMENT_AT_PATH,

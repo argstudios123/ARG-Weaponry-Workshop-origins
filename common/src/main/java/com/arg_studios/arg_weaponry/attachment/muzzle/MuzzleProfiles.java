@@ -86,6 +86,49 @@ public final class MuzzleProfiles {
     }
 
     /**
+     * The ids of the installed attachments, as canonical {@code namespace:path} strings.
+     *
+     * <p>This is what a {@code sound} feature rule written with {@code when.supports_attachments} (or
+     * {@code has_attachment}, {@code does_not_supports_attachments}, ...) is compared against: the exact attachments
+     * fitted to the weapon, at every nesting depth, so a pack can say "this reload sound is for the extended magazine
+     * <em>or</em> the drum magazine" by naming their ids.</p>
+     *
+     * @param tree the installed tree, may be {@code null}
+     * @return the ids of the installed attachments, in installation order; empty when nothing is installed
+     */
+    public static Set<String> attachmentIdsOf(AttachmentTree tree) {
+        return com.arg_studios.arg_weaponry.features.conditions.AttachmentIdCondition.idsOf(tree);
+    }
+
+    /**
+     * @param stack the weapon stack, may be {@code null}
+     * @return the ids of the attachments stored on that stack
+     */
+    public static Set<String> attachmentIdsOf(ItemStack stack) {
+        return attachmentIdsOf(AttachmentStorage.tree(stack));
+    }
+
+    /**
+     * The fitted attachments as a condition context: their ids and their tag groups together, which is what every
+     * {@code when} condition that reads attachments needs.
+     *
+     * @param stack the weapon stack, may be {@code null}
+     * @return the context; {@code FittedAttachments.EMPTY} when nothing is fitted
+     */
+    public static com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fittedOf(ItemStack stack) {
+        return com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.of(attachmentIdsOf(stack), groupsOf(stack));
+    }
+
+    /**
+     * @param tree     the installed tree, may be {@code null}
+     * @param registry the attachment registry, may be {@code null}
+     * @return the fitted attachments as a condition context
+     */
+    public static com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fittedOf(AttachmentTree tree, AttachmentRegistry registry) {
+        return com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.of(attachmentIdsOf(tree), groupsOf(tree, registry));
+    }
+
+    /**
      * @param tree     the installed tree, may be {@code null}
      * @param registry the attachment registry, may be {@code null}
      * @return the {@code muzzles} features of the installed attachments, in installation order

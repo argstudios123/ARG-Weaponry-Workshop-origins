@@ -73,10 +73,28 @@ public final class WeaponSoundBroadcast {
      */
     public static boolean shot(ServerPlayer shooter, WeaponDefinition definition, MuzzleProfile profile,
                                Set<String> groups, SoundOverrides overrides) {
+        return shot(shooter, definition, profile, groups, Set.of(), overrides);
+    }
+
+    /**
+     * Plays the weapon's firing sound to every player except the shooter, with the fitted attachments' ids as well as
+     * their tag groups - which is what a rule written with {@code when.supports_attachments} needs so that every listener
+     * hears the same take the shooter does.
+     *
+     * @param shooter   the player who fired
+     * @param definition the weapon definition of the fired weapon
+     * @param profile   the effective muzzle profile of the fired weapon, may be {@code null}
+     * @param groups    the tag groups of the attachments fitted to the fired weapon, may be {@code null}
+     * @param ids       the ids of the attachments fitted to the fired weapon, may be {@code null}
+     * @param overrides the sound rules of the weapon and its fitted attachments, may be {@code null}
+     * @return {@code true} when a sound was broadcast
+     */
+    public static boolean shot(ServerPlayer shooter, WeaponDefinition definition, MuzzleProfile profile,
+                               Set<String> groups, Set<String> ids, SoundOverrides overrides) {
         if (shooter == null || definition == null) {
             return false;
         }
-        SoundSelection.Selection selection = SoundSelection.selectFire(definition, profile, groups, overrides);
+        SoundSelection.Selection selection = SoundSelection.selectFire(definition, profile, groups, ids, overrides);
         if (selection == null) {
             // Documented: no firing entry means the weapon is silent for everyone, never a substitute.
             return false;

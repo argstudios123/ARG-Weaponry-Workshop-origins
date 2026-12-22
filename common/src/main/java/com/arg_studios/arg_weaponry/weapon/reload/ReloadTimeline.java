@@ -214,20 +214,37 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
      */
     public static ReloadTimeline plan(List<WeaponDefinition.ReloadStep> steps, int magazineAmmo, int capacity,
                                       int reserveAvailable, int shellAmount) {
+        return plan(steps, magazineAmmo, capacity, reserveAvailable, shellAmount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * Plans one reload with the weapon's fitted attachments, so a step whose {@code when} is an object naming
+     * attachments is chosen exactly as its condition asks.
+     *
+     * @param steps            the effective {@code reload_sequences}, in file order; may be {@code null}
+     * @param magazineAmmo     the magazine count at reload start
+     * @param capacity         the finite magazine capacity
+     * @param reserveAvailable the rounds the inventory can supply
+     * @param shellAmount      the definition's {@code shell_amount_reload}
+     * @param fitted           the attachments fitted right now, never {@code null}
+     * @return the timeline; never {@code null}
+     */
+    public static ReloadTimeline plan(List<WeaponDefinition.ReloadStep> steps, int magazineAmmo, int capacity,
+                                      int reserveAvailable, int shellAmount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         List<WeaponDefinition.ReloadStep> entries = steps == null ? List.of() : steps;
         int perCycle = Math.max(1, shellAmount);
 
         boolean staged = entries.stream()
                 .anyMatch(entry -> entry != null && ReloadStage.lookup(entry.phase()) != null);
         if (!staged) {
-            return legacy(entries, magazineAmmo, capacity, reserveAvailable);
+            return legacy(entries, magazineAmmo, capacity, reserveAvailable, fitted);
         }
 
-        ReloadTimeline timeline = staged(entries, magazineAmmo, capacity, reserveAvailable, perCycle);
+        ReloadTimeline timeline = staged(entries, magazineAmmo, capacity, reserveAvailable, perCycle, fitted);
         // A definition that names stages but declares no insertion stage at all still deserves its transfer: fall back
         // to the single-clip form instead of starting a reload that can never load a round.
         if (!timeline.insertsAnything() && !declaresLoadStage(entries)) {
-            return legacy(entries, magazineAmmo, capacity, reserveAvailable);
+            return legacy(entries, magazineAmmo, capacity, reserveAvailable, fitted);
         }
         return timeline;
     }
@@ -239,8 +256,8 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
      * fallback for a definition that only names stages without declaring an insertion stage.</p>
      */
     private static ReloadTimeline legacy(List<WeaponDefinition.ReloadStep> entries, int magazineAmmo, int capacity,
-                                         int reserveAvailable) {
-        ReloadSequenceSelector.Selection selection = ReloadSequenceSelector.select(entries, magazineAmmo);
+                                         int reserveAvailable, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        ReloadSequenceSelector.Selection selection = ReloadSequenceSelector.select(entries, magazineAmmo, fitted);
         String animation = ReloadSequenceSelector.animationName(selection);
         int durationTicks = ReloadRules.ticksFor(ReloadSequenceSelector.durationSeconds(selection));
         int amount = ReloadRules.transfer(capacity, magazineAmmo, reserveAvailable);
@@ -263,7 +280,7 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
     }
 
     private static ReloadTimeline staged(List<WeaponDefinition.ReloadStep> entries, int magazineAmmo, int capacity,
-                                         int reserveAvailable, int shellAmount) {
+                                         int reserveAvailable, int shellAmount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         List<Stage> stages = new ArrayList<>();
         int cursor = 0;
         int inserted = 0;
@@ -275,7 +292,7 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
         // iteration it therefore reports the rounds the magazine held when the iteration began, which is exactly what
         // makes "first shell" (0) and "further shells" (> 0) different clips for a magazine that started empty.
         int prepareIndex = magazineAmmo - 1;
-        WeaponDefinition.ReloadStep prepare = pick(entries, ReloadStage.PREPARE, magazineAmmo, prepareIndex);
+        WeaponDefinition.ReloadStep prepare = pick(entries, ReloadStage.PREPARE, magazineAmmo, prepareIndex, fitted);
         if (prepare != null) {
             cursor = append(stages, ReloadStage.PREPARE, prepare, cursor, 0, prepareIndex);
         }
@@ -288,11 +305,11 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
                 break;
             }
             int iterationIndex = prepareIndex + cycles + 1;
-            WeaponDefinition.ReloadStep entry = pick(entries, ReloadStage.INITIAL_LOAD, magazineAmmo, iterationIndex);
+            WeaponDefinition.ReloadStep entry = pick(entries, ReloadStage.INITIAL_LOAD, magazineAmmo, iterationIndex, fitted);
             ReloadStage kind = ReloadStage.INITIAL_LOAD;
             if (entry == null) {
                 // A pack may declare only the repeating clip; it then also performs the first insertion.
-                entry = pick(entries, ReloadStage.REPEAT_LOAD, magazineAmmo, iterationIndex);
+                entry = pick(entries, ReloadStage.REPEAT_LOAD, magazineAmmo, iterationIndex, fitted);
                 kind = ReloadStage.REPEAT_LOAD;
             }
             if (entry == null) {
@@ -316,13 +333,13 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
 
         // The closing stages are selected the way the reference implementation selects its completion phase: the
         // counter is reset to zero first, so a completion condition never sees the last iteration's value.
-        WeaponDefinition.ReloadStep finish = pick(entries, ReloadStage.FINISH, magazineAmmo, COMPLETION_ITERATION_INDEX);
+        WeaponDefinition.ReloadStep finish = pick(entries, ReloadStage.FINISH, magazineAmmo, COMPLETION_ITERATION_INDEX, fitted);
         if (finish != null) {
             cursor = append(stages, ReloadStage.FINISH, finish, cursor, 0, COMPLETION_ITERATION_INDEX);
         }
 
         WeaponDefinition.ReloadStep chamber =
-                pick(entries, ReloadStage.CHAMBER_LOAD, magazineAmmo, COMPLETION_ITERATION_INDEX);
+                pick(entries, ReloadStage.CHAMBER_LOAD, magazineAmmo, COMPLETION_ITERATION_INDEX, fitted);
         if (chamber != null) {
             // A chambered round sits beyond the magazine: a stored count above the capacity is legal in this project (a
             // pack may lower ammo_capacity under a loaded stack, and this is the same deliberate state). It is still
@@ -373,7 +390,7 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
      * @return the matching entry, or {@code null} when the definition declares none that applies
      */
     private static WeaponDefinition.ReloadStep pick(List<WeaponDefinition.ReloadStep> entries, ReloadStage kind,
-                                                    int magazineAmmo, int iterationIndex) {
+                                                    int magazineAmmo, int iterationIndex, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         WeaponDefinition.ReloadStep chosen = null;
         List<WeaponDefinition.ReloadStep> randomPool = null;
         for (WeaponDefinition.ReloadStep entry : entries) {
@@ -382,6 +399,11 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
             }
             Boolean matches = ReloadConditions.evaluate(entry.when(), magazineAmmo, iterationIndex);
             if (!Boolean.TRUE.equals(matches)) {
+                continue;
+            }
+            // The attachment half of the condition (the object spelling of `when`): only a step whose attachment
+            // condition holds is a candidate, and one that cannot be answered is skipped rather than guessed.
+            if (!Boolean.TRUE.equals(entry.attachmentCondition().evaluate(fitted))) {
                 continue;
             }
             if (ReloadConditions.declaresRandom(entry.when())) {

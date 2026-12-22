@@ -251,8 +251,8 @@ final class ClientEquipController {
         int ammoCount = weapon.animationAmmoCount(stack);
         String itemId = HeldWeapon.itemIdOf(stack);
         boolean firstDraw = FirstDrawFlag.shouldUseFirstDraw(stack, slot, itemId);
-        List<EquipAnimationResolver.Selection> candidates =
-                EquipAnimationResolver.drawCandidates(definition, ammoCount, firstDraw);
+        List<EquipAnimationResolver.Selection> candidates = EquipAnimationResolver.drawCandidates(definition,
+                ammoCount, firstDraw, com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.fittedOf(stack));
         EquipAnimationResolver.Selection played = playFirst(candidates, true);
         EquipAnimationResolver.Selection chosen = played != null ? played
                 : candidates.isEmpty() ? null : candidates.get(0);
@@ -356,7 +356,7 @@ final class ClientEquipController {
 
         int ammoCount = weapon.animationAmmoCount(stack);
         EquipAnimationResolver.Selection played = playFirst(
-                EquipAnimationResolver.holsterCandidates(definition, ammoCount), false);
+                EquipAnimationResolver.holsterCandidates(definition, ammoCount, com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.fittedOf(stack)), false);
         if (played == null) {
             // The animation resource can provide none of the declared holster clips, so delaying the switch would leave the
             // player looking at a static weapon. Vanilla performs the switch instead, and the incoming weapon's draw (and the

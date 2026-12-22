@@ -2463,6 +2463,20 @@ public final class WeaponViewController {
     }
 
     /**
+     * The attachments fitted to the weapon whose clips this controller plays, as a condition context. Supplied by
+     * {@code VisualWeapon} from the stack on every tick, so a {@code when} object naming attachments is evaluated
+     * against what is actually fitted. {@code FittedAttachments.UNKNOWN} until the first tick supplies them.
+     */
+    private com.arg_studios.arg_weaponry.features.conditions.FittedAttachments equippedAttachments = com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN;
+
+    /**
+     * @param fitted the attachments fitted right now, never {@code null}
+     */
+    public synchronized void setEquippedAttachments(com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
+        this.equippedAttachments = fitted == null ? com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN : fitted;
+    }
+
+    /**
      * @param definition      the weapon definition
      * @param ammoCount       the current ammunition count
      * @param preferredRandom the idle clip currently selected, so a random idle entry that is still eligible is kept
@@ -2470,8 +2484,13 @@ public final class WeaponViewController {
      * @return the animation the declaration selects for that count, or {@code null}
      */
     private String selectIdle(WeaponDefinition definition, int ammoCount, String preferredRandom) {
-        IdleAnimationSelector.Selection selection =
-                IdleAnimationSelector.select(definition.idleAnimations(), ammoCount, preferredRandom);
+        return selectIdle(definition, ammoCount, preferredRandom, equippedAttachments);
+    }
+
+    private String selectIdle(WeaponDefinition definition, int ammoCount, String preferredRandom,
+                              com.arg_studios.arg_weaponry.features.conditions.FittedAttachments equipped) {
+        IdleAnimationSelector.Selection selection = IdleAnimationSelector.select(definition.idleAnimations(),
+                ammoCount, preferredRandom, equipped);
         if (selection.hasUnsupportedConditions()) {
             Constants.LOG.debug("[ARG] Idle animation conditions that cannot be evaluated for weapon '{}': {}",
                     definition.name(), selection.unsupportedConditions());
@@ -2493,7 +2512,7 @@ public final class WeaponViewController {
      */
     private String selectFire(WeaponDefinition definition, int ammoCount) {
         IdleAnimationSelector.Selection selection =
-                IdleAnimationSelector.select(definition.fireAnimations(), ammoCount);
+                IdleAnimationSelector.select(definition.fireAnimations(), ammoCount, null, equippedAttachments);
         if (selection.hasUnsupportedConditions()) {
             Constants.LOG.debug("[ARG] Firing animation conditions that cannot be evaluated for weapon '{}': {}",
                     definition.name(), selection.unsupportedConditions());

@@ -106,7 +106,7 @@ public final class EquipSoundBroadcast {
         ItemStack source = stack == null ? ItemStack.EMPTY : stack;
         Set<String> groups = MuzzleProfiles.groupsOf(source);
         List<SoundSelection.Selection> selections = SoundSelection.chain(definition,
-                EquippedSoundRules.of(source, definition), groups, candidates);
+                EquippedSoundRules.of(source, definition), groups, MuzzleProfiles.attachmentIdsOf(source), candidates);
         if (selections.isEmpty()) {
             return false;
         }

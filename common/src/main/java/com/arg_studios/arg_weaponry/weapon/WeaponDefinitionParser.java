@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.weapon;
 
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.conditions.AttachmentCondition;
 import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideFeature;
 import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideParser;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityFeature;
@@ -529,6 +530,11 @@ public final class WeaponDefinitionParser {
         if (JsonValues.isString(element)) {
             return element.getAsString();
         }
+        if (element.isJsonObject()) {
+            // An object `when` is an attachment condition, read by readAttachmentCondition: it carries no text
+            // expression, so this selector's own ammo grammar has no condition to evaluate.
+            return null;
+        }
         if (!element.isJsonArray()) {
             report.warning(packId, sourceName, pointer, "Expected a string or an array of strings but found "
                     + JsonValues.describeType(element) + "; the property is ignored");
@@ -549,6 +555,37 @@ public final class WeaponDefinitionParser {
             }
         }
         return parts.isEmpty() ? null : String.join(" && ", parts);
+    }
+
+    /**
+     * Reads the attachment condition of one animation or reload entry, when its {@code when} is an object.
+     *
+     * <p>This is the same vocabulary {@code model_part_visibility} accepts - {@code supports_attachments},
+     * {@code does_not_supports_attachments}, {@code supports_attachment_tag_groups} and their spellings - so a clip or a
+     * reload step can be written for a set of fitted attachments wherever a {@code when} is accepted. A string or array
+     * {@code when} declares no attachment condition here: it is read by that place's own ammo/reload grammar exactly as
+     * before.</p>
+     *
+     * @param entry   the animation or reload entry
+     * @param pointer the JSON pointer of the {@code when} property, for diagnostics
+     * @return the condition, never {@code null}; {@link AttachmentCondition#NONE} when the entry declares none
+     */
+    private AttachmentCondition readAttachmentCondition(JsonObject entry, String pointer) {
+        JsonElement element = entry.get("when");
+        if (element == null || !element.isJsonObject()) {
+            return AttachmentCondition.NONE;
+        }
+        JsonObject condition = element.getAsJsonObject();
+        for (String key : condition.keySet()) {
+            if (!AttachmentCondition.isAttachmentKey(key)) {
+                report.warning(packId, sourceName, pointer + "." + key, "The condition '" + key + "' is not an"
+                        + " attachment condition; a 'when' object here reads the attachment keys"
+                        + " (supports_attachments, does_not_supports_attachments, supports_attachment_tag_groups, ...)."
+                        + " Write ammo comparisons as a string instead, for example ammoCount == 0 in quotes. The"
+                        + " key is ignored");
+            }
+        }
+        return AttachmentCondition.read(element, message -> report.warning(packId, sourceName, pointer, message));
     }
 
     private static String pointer(String key) {
@@ -2379,7 +2416,8 @@ public final class WeaponDefinitionParser {
             }
 
             selections.add(new WeaponDefinition.AnimationSelection(name, duration,
-                    readWhen(entry, entryPointer + ".when")));
+                    readWhen(entry, entryPointer + ".when"),
+                    readAttachmentCondition(entry, entryPointer + ".when")));
         }
         return selections;
     }
@@ -2468,7 +2506,8 @@ public final class WeaponDefinitionParser {
             }
 
             selections.add(new WeaponDefinition.DrawSelection(name, duration,
-                    readWhen(entry, entryPointer + ".when"), declaredWithDrawFirstKey, firstDraw));
+                    readWhen(entry, entryPointer + ".when"), declaredWithDrawFirstKey, firstDraw,
+                    readAttachmentCondition(entry, entryPointer + ".when")));
         }
         return selections;
     }
@@ -2565,7 +2604,7 @@ public final class WeaponDefinitionParser {
 
             steps.add(new WeaponDefinition.ReloadStep(stage, animation, duration,
                     readWhen(entry, entryPointer + ".when"), repeat, insertAt, transitionDuration,
-                    usingAttachment));
+                    usingAttachment, readAttachmentCondition(entry, entryPointer + ".when")));
         }
         return steps;
     }

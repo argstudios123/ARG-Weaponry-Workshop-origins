@@ -49,6 +49,11 @@ public final class WeaponClientTick {
             WeaponRecoil.reset();
         }
         lastCameraType = cameraType;
+        // Where the weapon's locators are in the world this tick. In first person the render pass supplies the exact
+        // matrix it draws with; outside it (third person), the same model and pose are hung at the player's eye and
+        // turned by their view, so a particle keyframe's locator keeps following the animation and the aim.
+        com.arg_studios.arg_weaponry.client.render.WeaponLocatorPositions.advanceTick();
+        captureThirdPersonLocators(minecraft, player, cameraType);
 
         // Bullet-hole decals expire, follow block removals and are dropped when the global switch is turned off. The same
         // shared tick runs on both loaders.
@@ -79,6 +84,7 @@ public final class WeaponClientTick {
     public static void reset() {
         lastTickNanos = 0L;
         lastCameraType = null;
+        com.arg_studios.arg_weaponry.client.render.WeaponLocatorPositions.clear();
         WeaponViewControllers.instance().reset();
         WeaponAiming.reset();
         WeaponRecoil.reset();
@@ -93,6 +99,48 @@ public final class WeaponClientTick {
         com.arg_studios.arg_weaponry.attachment.client.input.ScopeScrollInput.reset();
     }
 
+
+    /**
+     * Supplies the locator frame outside first person.
+     *
+     * <p>Third person draws the held weapon as an ordinary item, so the first-person pass has no matrix to hand over.
+     * The same model, the same pose the weapon is animating with and the same view placement are used instead, hung at
+     * the player's eye and turned by the player's view - which keeps a locator on the weapon where the player is
+     * looking, following the animation, instead of dropping back to the player's feet.</p>
+     *
+     * @param minecraft  the client
+     * @param player     the local player
+     * @param cameraType the current camera type
+     */
+    private static void captureThirdPersonLocators(Minecraft minecraft, LocalPlayer player,
+                                                   net.minecraft.client.CameraType cameraType) {
+        if (cameraType == null || cameraType.isFirstPerson() || minecraft.level == null) {
+            return;
+        }
+        net.minecraft.world.item.ItemStack held = player.getMainHandItem();
+        if (!(held.getItem() instanceof com.arg_studios.arg_weaponry.item.WeaponItem weaponItem)) {
+            return;
+        }
+        com.arg_studios.arg_weaponry.weapon.model.WeaponModel model =
+                com.arg_studios.arg_weaponry.client.aiming.WeaponAiming.modelFor(weaponItem);
+        if (model == null) {
+            return;
+        }
+        com.arg_studios.arg_weaponry.weapon.animation.WeaponPose pose =
+                com.arg_studios.arg_weaponry.client.animation.FirstPersonVisualWeapons
+                        .poseFor(net.minecraft.world.InteractionHand.MAIN_HAND, 1.0F);
+        org.joml.Matrix4f placement = com.arg_studios.arg_weaponry.client.render.ViewPlacement.placement(model,
+                com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames.DEFAULT_VIEW);
+        net.minecraft.world.phys.Vec3 look = player.getViewVector(1.0F);
+        org.joml.Matrix4f cameraToWorld = new org.joml.Matrix4f()
+                .lookAlong(new org.joml.Vector3f((float) look.x, (float) look.y, (float) look.z),
+                        new org.joml.Vector3f(0.0F, 1.0F, 0.0F))
+                .invert();
+        org.joml.Matrix4f modelToCamera = new org.joml.Matrix4f(cameraToWorld).mul(placement);
+        net.minecraft.world.phys.Vec3 eye = player.getEyePosition();
+        com.arg_studios.arg_weaponry.client.render.WeaponLocatorPositions.captureAtPlayer(model, pose,
+                modelToCamera, new com.arg_studios.arg_weaponry.weapon.model.Vec3((float) eye.x, (float) eye.y, (float) eye.z));
+    }
 
     private static double elapsed() {
         long now = System.nanoTime();

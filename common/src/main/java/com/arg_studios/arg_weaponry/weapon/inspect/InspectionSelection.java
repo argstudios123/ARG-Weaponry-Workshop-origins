@@ -57,8 +57,21 @@ public final class InspectionSelection {
      * @return the matching inspection entry, never {@code null}
      */
     public static Result select(WeaponDefinition definition, int ammoCount) {
+        return select(definition, ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * Selects the inspection entry with the weapon's fitted attachments, so a {@code when} object naming attachments
+     * applies here exactly as it does in {@code model_part_visibility} and the {@code sound} feature.
+     *
+     * @param definition the weapon definition, may be {@code null}
+     * @param ammoCount  the stack's authoritative ammunition count
+     * @param fitted     the attachments fitted right now, never {@code null}
+     * @return the matching inspection entry, never {@code null}
+     */
+    public static Result select(WeaponDefinition definition, int ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         return definition == null ? new Result(Optional.empty(), List.of())
-                : select(definition.inspectAnimations(), ammoCount);
+                : select(definition.inspectAnimations(), ammoCount, fitted);
     }
 
     /**
@@ -69,6 +82,17 @@ public final class InspectionSelection {
      * @return the matching inspection entry, never {@code null}
      */
     public static Result select(List<WeaponDefinition.AnimationSelection> entries, int ammoCount) {
+        return select(entries, ammoCount, com.arg_studios.arg_weaponry.features.conditions.FittedAttachments.UNKNOWN);
+    }
+
+    /**
+     * @param entries   the declared {@code inspect_anims}, in file order; may be {@code null} or empty
+     * @param ammoCount the stack's authoritative ammunition count
+     * @param fitted    the attachments fitted right now, never {@code null}
+     * @return the matching inspection entry, never {@code null}
+     */
+    public static Result select(List<WeaponDefinition.AnimationSelection> entries, int ammoCount,
+                                com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted) {
         if (entries == null || entries.isEmpty()) {
             return new Result(Optional.empty(), List.of());
         }
@@ -78,7 +102,7 @@ public final class InspectionSelection {
             if (entry == null || entry.name() == null || entry.name().isBlank()) {
                 continue;
             }
-            Boolean applies = IdleAnimationSelector.matches(entry.when(), ammoCount);
+            Boolean applies = IdleAnimationSelector.applies(entry, ammoCount, fitted);
             if (applies == null) {
                 unsupported.add(entry.when() == null ? "<missing condition>" : entry.when());
                 continue;

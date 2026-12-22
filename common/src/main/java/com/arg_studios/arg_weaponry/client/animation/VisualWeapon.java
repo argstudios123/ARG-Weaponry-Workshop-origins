@@ -184,6 +184,8 @@ public final class VisualWeapon {
      * @param deltaSeconds the time this tick covered
      */
     public void tick(int ammoCount, double deltaSeconds) {
+        animator.setEquippedAttachments(
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.fittedOf(stack()));
         animator.tick(pack, animationDefinition(), ammoCount, deltaSeconds, MovementState.STILL);
     }
 
@@ -195,6 +197,8 @@ public final class VisualWeapon {
      * @param movement     the local player's movement this tick, never {@code null}
      */
     public void tick(int ammoCount, double deltaSeconds, MovementState movement) {
+        animator.setEquippedAttachments(
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.fittedOf(stack()));
         animator.tick(pack, animationDefinition(), ammoCount, deltaSeconds, movement);
     }
 
@@ -207,6 +211,8 @@ public final class VisualWeapon {
      * @param aiming       whether the player is holding aim right now
      */
     public void tick(int ammoCount, double deltaSeconds, MovementState movement, boolean aiming) {
+        animator.setEquippedAttachments(
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.fittedOf(stack()));
         animator.tick(pack, animationDefinition(), ammoCount, deltaSeconds, movement, aiming);
     }
 

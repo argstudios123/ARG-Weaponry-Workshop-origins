@@ -125,8 +125,11 @@ public final class WeaponReloadService {
             return reject(player, hand, sequence, decision);
         }
 
+        // The fitted attachments travel with the selection: a reload step whose `when` is an object naming attachments
+        // is chosen by what is fitted right now, the same vocabulary model_part_visibility and the sound feature use.
+        com.arg_studios.arg_weaponry.features.conditions.FittedAttachments fitted = com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.fittedOf(stack);
         ReloadSequenceSelector.Selection selection =
-                ReloadSequenceSelector.select(effective.reloadSequences(), state.ammo());
+                ReloadSequenceSelector.select(effective.reloadSequences(), state.ammo(), fitted);
         if (selection.hasUnsupportedConditions()) {
             Constants.LOG.debug("[ARG] Reload conditions that cannot be evaluated for weapon '{}': {}",
                     definition.name(), selection.unsupportedConditions());
@@ -140,7 +143,7 @@ public final class WeaponReloadService {
         // from values this side owns, and the client is only told what to play. The sequence is the effective one for the
         // fitted magazine, so an override's clips carry their own authored durations to both sides.
         ReloadTimeline timeline = ReloadTimeline.plan(effective.reloadSequences(), state.ammo(), magazineRounds,
-                validationReserve, definition.shellAmountReload());
+                validationReserve, definition.shellAmountReload(), fitted);
 
         // A reload and a firing session are mutually exclusive: the reload owns the weapon from here on, so any
         // automatic or burst session of this hand ends now, before a single tick of the reload elapses.

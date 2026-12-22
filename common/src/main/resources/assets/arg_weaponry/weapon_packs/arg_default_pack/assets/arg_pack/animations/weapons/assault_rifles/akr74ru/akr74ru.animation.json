@@ -6538,7 +6538,10 @@
 						}
 					}
 				}
-			}
+			},
+			"sound_effects": {},
+			"particle_effects": {},
+			"timeline": {}
 		},
 		"anim.model.attachments_screen_jump_start": {
 			"animation_length": 0.3167,

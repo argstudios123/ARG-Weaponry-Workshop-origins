@@ -453,6 +453,10 @@ public final class FirstPersonWeaponPass {
                     reloading && ammoCount <= 0, aiming);
             // The muzzle flash of this hand, if a shot was accepted a few milliseconds ago: it is resolved here because
             // this is where the hand is known, so the renderer never has to inspect the player.
+            // Where this frame's locators are in the world: the pose stack the renderer is about to draw with, times the
+            // placement it applies (its own default anchor when the aiming blend returned none). A particle keyframe
+            // that names a locator is spawned with exactly this matrix, so it appears where the locator is drawn.
+            captureLocators(poseStack, weaponItem, pose, placement, cameraState.cameraEntityPartialTicks);
             WeaponRenderer.submitFirstPerson(weaponItem, poseStack, collector, lightCoords, pose, armRig, placement,
                     MuzzleFlash.activeFor(hand, weaponItem), AttachmentStorage.tree(stack), scopeAimProgress,
                     ammoCount, liveState);
@@ -477,6 +481,24 @@ public final class FirstPersonWeaponPass {
      * @param partialTick the fraction of a client tick elapsed
      * @return the placement to apply, or {@code null} for the ordinary anchor
      */
+    private static void captureLocators(PoseStack poseStack, WeaponItem weaponItem,
+                                        com.arg_studios.arg_weaponry.weapon.animation.WeaponPose pose,
+                                        org.joml.Matrix4f placement, float partialTick) {
+        com.arg_studios.arg_weaponry.weapon.model.WeaponModel model = WeaponAiming.modelFor(weaponItem);
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (model == null || player == null) {
+            return;
+        }
+        org.joml.Matrix4f modelToCamera = new org.joml.Matrix4f(poseStack.last().pose());
+        modelToCamera.mul(placement != null ? placement
+                : ViewPlacement.placement(model, com.arg_studios.arg_weaponry.weapon.model.ModelBoneNames.DEFAULT_VIEW));
+        // The first-person camera sits at the player's eye; the pose stack above already carries the camera's own
+        // offset on top of it, so the eye position is the world origin of the matrix.
+        net.minecraft.world.phys.Vec3 eye = player.getEyePosition(partialTick);
+        WeaponLocatorPositions.captureFirstPerson(model, pose, modelToCamera,
+                new com.arg_studios.arg_weaponry.weapon.model.Vec3((float) eye.x, (float) eye.y, (float) eye.z));
+    }
+
     private static org.joml.Matrix4f aimingPlacement(InteractionHand hand, WeaponItem weaponItem, ItemStack stack,
                                                      float partialTick) {
         if (hand != InteractionHand.MAIN_HAND) {
