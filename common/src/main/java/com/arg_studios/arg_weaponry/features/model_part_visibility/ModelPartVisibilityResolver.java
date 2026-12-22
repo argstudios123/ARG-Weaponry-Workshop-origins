@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * The render-time half of {@code model_part_visibility}: answers which bones of one model are drawn right now.
@@ -39,10 +40,12 @@ import java.util.function.Supplier;
  * re-reads the content packs drops them together with every other render cache ({@link #invalidate()}).</p>
  *
  * <h2>What "hidden" means</h2>
- * <p>Hidden is a property of this feature only: a bone that is normally drawn stays drawn unless a matching rule says
- * {@code "visible": false}. A rule that says {@code true} therefore only matters when it overrides an earlier matching
- * rule for the same bone - and when it does, the last matching rule wins, exactly as documented. Hiding a bone hides its
- * cubes and every descendant, because {@link HiddenBones} is expanded along the hierarchy.</p>
+ * <p>Hidden is a property of this feature only: a bone that is normally drawn stays drawn unless a rule declares it
+ * hidden. Every rule with a known condition result declares a visibility - {@code visible: true} shows the bone while
+ * its {@code when} holds and hides it otherwise, {@code visible: false} hides it while {@code when} holds and shows it
+ * otherwise - and the last rule that speaks for one bone wins. A rule whose condition is {@code UNKNOWN} for the draw
+ * does not speak at all. Hiding a bone hides its cubes and every descendant, because {@link HiddenBones} is expanded
+ * along the hierarchy.</p>
  */
 public final class ModelPartVisibilityResolver {
 
@@ -71,8 +74,8 @@ public final class ModelPartVisibilityResolver {
     /** The bones of the model, parents before children, used to expand a hidden bone to its whole subtree. */
     private final List<ModelBone> bonesInOrder;
 
-    /** Whether any rule asks about the ammunition count, i.e. whether a resolved set depends on the frame. */
-    private final boolean hasAmmoConditions;
+    /** Whether any rule reads a value that changes between frames, i.e. whether a resolved set depends on the frame. */
+    private final boolean hasDynamicRules;
 
     /** The attachment-dependent half of the rules, cached per attachment set. */
     private final Map<AttachmentKey, AttachmentLayer> layers = new ConcurrentHashMap<>();
@@ -82,11 +85,11 @@ public final class ModelPartVisibilityResolver {
         this.rules = rules;
         this.referencePlates = referencePlates;
         this.bonesInOrder = bonesInOrder;
-        boolean ammo = false;
+        boolean dynamic = false;
         for (CompiledRule rule : rules) {
-            ammo |= rule.when().hasAmmoCondition();
+            dynamic |= rule.rule().isDynamic();
         }
-        this.hasAmmoConditions = ammo;
+        this.hasDynamicRules = dynamic;
     }
 
     /**
@@ -113,23 +116,24 @@ public final class ModelPartVisibilityResolver {
         }
         RenderState effective = state == null ? RenderState.STANDALONE : state;
         AttachmentLayer layer = layer(effective);
-        if (!hasAmmoConditions) {
+        if (!hasDynamicRules) {
             // Nothing about this feature depends on the frame: the attachment layer is the whole answer.
             return layer.hidden();
         }
-        // The ammunition count changes with every shot, so the final decision is taken here: the cached attachment
-        // answer per rule plus one integer comparison for each rule that asks about ammunition.
+        // A live value (ammunition count, fire mode, held/reload/aiming state) changes between frames, so the final
+        // decision is taken here: cached attachment answers for the static rules plus the compiled condition of each
+        // dynamic rule, evaluated in declaration order. Later rules win: the last rule that speaks for one bone is
+        // what the creator meant.
         Map<String, Boolean> declared = seed(effective);
         for (int index = 0; index < rules.size(); index++) {
-            if (!layer.attachmentMatches()[index]) {
-                continue;
-            }
             CompiledRule rule = rules.get(index);
-            if (!rule.when().ammoMatches(effective)) {
-                continue;
+            Boolean visible = layer.staticVisible()[index];
+            if (visible == null && rule.rule().isDynamic()) {
+                visible = rule.rule().declaredVisible(effective);
             }
-            // Later rules win: the last matching rule for one bone is what the creator meant.
-            declared.put(rule.bone().name(), rule.visible());
+            if (visible != null) {
+                declared.put(rule.boneName(), visible);
+            }
         }
         return hiddenSet(declared);
     }
@@ -157,23 +161,27 @@ public final class ModelPartVisibilityResolver {
      */
     private AttachmentLayer layer(RenderState state) {
         AttachmentKey key = new AttachmentKey(state.isAttachedToWeapon(), state.attachmentIds(),
-                state.attachmentGroups());
+                state.attachmentGroups(), state.attachmentCategories(), state.attachmentSlots(),
+                state.attachmentPaths());
         AttachmentLayer cached = layers.get(key);
         if (cached != null) {
             return cached;
         }
-        boolean[] attachmentMatches = new boolean[rules.size()];
+        Boolean[] staticVisible = new Boolean[rules.size()];
         Map<String, Boolean> declared = seed(state);
         for (int index = 0; index < rules.size(); index++) {
             CompiledRule rule = rules.get(index);
-            attachmentMatches[index] = rule.when().attachmentMatches(state);
-            if (!attachmentMatches[index] || rule.when().hasAmmoCondition()) {
+            if (rule.rule().isDynamic()) {
                 continue;
             }
-            declared.put(rule.bone().name(), rule.visible());
+            Boolean visible = rule.rule().declaredVisible(state);
+            staticVisible[index] = visible;
+            if (visible != null) {
+                declared.put(rule.boneName(), visible);
+            }
         }
-        AttachmentLayer layer = new AttachmentLayer(attachmentMatches,
-                hasAmmoConditions ? HiddenBones.NONE : hiddenSet(declared));
+        AttachmentLayer layer = new AttachmentLayer(staticVisible,
+                hasDynamicRules ? HiddenBones.NONE : hiddenSet(declared));
         if (layers.size() >= MAX_CACHED_ATTACHMENT_SETS) {
             layers.clear();
         }
@@ -217,28 +225,34 @@ public final class ModelPartVisibilityResolver {
         return hidden.isEmpty() ? HiddenBones.NONE : new HiddenBones(hidden);
     }
 
-    /** One rule, already matched against the model: the bone it names and what it decides. */
-    private record CompiledRule(ModelBone bone, boolean visible, ModelPartConditions when) {
+    /** One rule, already matched against a real bone: the bone it targets and what it decides. */
+    private record CompiledRule(String boneName, ModelPartVisibilityFeature.ModelPartRule rule) {
     }
 
     /**
      * The fitted configuration the attachment conditions were answered for.
      *
-     * @param attachedToWeapon whether the draw is of something fitted to a gun
-     * @param attachmentIds    the ids of the fitted attachments
-     * @param attachmentGroups the tag groups those attachments declare
+     * @param attachedToWeapon      whether the draw is of something fitted to a gun
+     * @param attachmentIds         the ids of the fitted attachments
+     * @param attachmentGroups      the tag groups those attachments declare
+     * @param attachmentCategories  the categories those attachments declare
+     * @param attachmentSlots       every slot segment of their slot paths
+     * @param attachmentPaths       their full slot paths
      */
-    private record AttachmentKey(boolean attachedToWeapon, Set<String> attachmentIds, Set<String> attachmentGroups) {
+    private record AttachmentKey(boolean attachedToWeapon, Set<String> attachmentIds, Set<String> attachmentGroups,
+                                 Set<String> attachmentCategories, Set<String> attachmentSlots,
+                                 Set<String> attachmentPaths) {
     }
 
     /**
      * The cached answer for one fitted configuration.
      *
-     * @param attachmentMatches one entry per rule, in declaration order: whether that rule's attachment conditions hold
-     * @param hidden            the whole answer when no rule asks about ammunition, otherwise {@link HiddenBones#NONE}
-     *                          because the ammunition count still has to be compared per draw
+     * @param staticVisible one entry per rule, in declaration order: the visibility the rule declares from the fitted
+     *                      configuration alone, or {@code null} when it does not speak or reads a live value
+     * @param hidden        the whole answer when no rule reads a live value, otherwise {@link HiddenBones#NONE} because
+     *                      the live rules still have to be evaluated per draw
      */
-    private record AttachmentLayer(boolean[] attachmentMatches, HiddenBones hidden) {
+    private record AttachmentLayer(Boolean[] staticVisible, HiddenBones hidden) {
     }
 
 
@@ -341,8 +355,8 @@ public final class ModelPartVisibilityResolver {
         Set<String> ids = new LinkedHashSet<>();
         Set<String> groups = new LinkedHashSet<>();
         for (ModelPartVisibilityFeature.ModelPartRule rule : feature.rules()) {
-            ids.addAll(rule.when().declaredAttachmentIds());
-            groups.addAll(rule.when().declaredGroups());
+            ids.addAll(rule.declaredAttachmentIds());
+            groups.addAll(rule.declaredGroups());
         }
         if (ids.isEmpty() && groups.isEmpty()) {
             return;
@@ -441,20 +455,71 @@ public final class ModelPartVisibilityResolver {
         }
         List<CompiledRule> rules = new ArrayList<>(feature.rules().size());
         for (ModelPartVisibilityFeature.ModelPartRule rule : feature.rules()) {
-            ModelBone bone = bonesByName.get(rule.partName());
-            if (bone == null) {
+            List<ModelBone> matched = matchingBones(rule.partName(), bonesByName, model.bonesInOrder());
+            if (matched.isEmpty()) {
                 if (unknownParts != null) {
                     unknownParts.accept(rule.partName());
                 }
                 continue;
             }
-            rules.add(new CompiledRule(bone, rule.visible(), rule.when()));
+            for (ModelBone bone : matched) {
+                rules.add(new CompiledRule(bone.name(), rule));
+            }
         }
         if (rules.isEmpty() && plates.isEmpty()) {
             return NONE;
         }
         return new ModelPartVisibilityResolver(List.copyOf(rules),
                 plates.isEmpty() ? Set.of() : Set.copyOf(plates), model.bonesInOrder());
+    }
+
+    /**
+     * Matches a rule's part name against the real bones of one model.
+     *
+     * <p>An exact name matches that bone. A name containing {@code *} is a simple wildcard: every {@code *} matches any
+     * sequence of characters, so {@code sight_*} matches {@code sight_front} and {@code sight_rear} and {@code *}
+     * matches every bone. The returned bones follow the model's parent-before-child order, which keeps compilation
+     * deterministic.</p>
+     *
+     * @param partName     the authored name
+     * @param bonesByName  the model's bones indexed by name
+     * @param bonesInOrder the model's bones in hierarchy order
+     * @return the matching bones; empty when the name matches no bone
+     */
+    private static List<ModelBone> matchingBones(String partName, Map<String, ModelBone> bonesByName,
+                                                 List<ModelBone> bonesInOrder) {
+        if (partName == null || partName.isEmpty()) {
+            return List.of();
+        }
+        ModelBone exact = bonesByName.get(partName);
+        if (exact != null) {
+            return List.of(exact);
+        }
+        if (partName.indexOf('*') < 0) {
+            return List.of();
+        }
+        Pattern pattern = wildcardPattern(partName);
+        List<ModelBone> matched = new ArrayList<>();
+        for (ModelBone bone : bonesInOrder) {
+            if (pattern.matcher(bone.name()).matches()) {
+                matched.add(bone);
+            }
+        }
+        return matched;
+    }
+
+    private static Pattern wildcardPattern(String wildcard) {
+        String[] parts = wildcard.split("\\*", -1);
+        StringBuilder regex = new StringBuilder();
+        for (int index = 0; index < parts.length; index++) {
+            if (index > 0) {
+                regex.append(".*");
+            }
+            if (!parts[index].isEmpty()) {
+                regex.append(Pattern.quote(parts[index]));
+            }
+        }
+        return Pattern.compile(regex.toString());
     }
 
     /**

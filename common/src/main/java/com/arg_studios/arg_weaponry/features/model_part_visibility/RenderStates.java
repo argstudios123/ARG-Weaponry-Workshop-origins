@@ -3,7 +3,6 @@ package com.arg_studios.arg_weaponry.features.model_part_visibility;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
-import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
 
 import java.util.LinkedHashSet;
@@ -38,35 +37,46 @@ public final class RenderStates {
      * @return the state of the gun's own model, never {@code null}
      */
     public static RenderState ofGun(AttachmentTree tree, AttachmentInstall previewed, int ammoCount) {
-        if (tree == null || tree.isEmpty()) {
-            if (previewed == null) {
-                return RenderState.onGun(Set.of(), Set.of(), ammoCount);
-            }
-            Set<String> ids = new LinkedHashSet<>();
-            ids.add(previewed.attachmentId().asString());
-            return RenderState.onGun(ids, groupsOf(previewed), ammoCount);
-        }
         Set<String> ids = new LinkedHashSet<>();
-        for (AttachmentInstall install : tree.installs()) {
-            ids.add(install.attachmentId().asString());
+        Set<String> groups = new LinkedHashSet<>();
+        Set<String> categories = new LinkedHashSet<>();
+        Set<String> slots = new LinkedHashSet<>();
+        Set<String> paths = new LinkedHashSet<>();
+        if (tree != null && !tree.isEmpty()) {
+            for (AttachmentInstall install : tree.installs()) {
+                collect(install, ids, groups, categories, slots, paths);
+            }
         }
-        Set<String> groups = new LinkedHashSet<>(MuzzleProfiles.groupsOf(tree, AttachmentRepository.registry()));
         if (previewed != null) {
-            ids.add(previewed.attachmentId().asString());
-            groups.addAll(groupsOf(previewed));
+            collect(previewed, ids, groups, categories, slots, paths);
         }
-        return RenderState.onGun(ids, groups, ammoCount);
+        return RenderState.onGun(ids, groups, categories, slots, paths, ammoCount);
     }
 
     /**
-     * @param install an installation that is not in a tree
-     * @return the tag groups its definition declares; empty when the definition does not resolve
+     * Adds everything one installation contributes to the condition context.
+     *
+     * @param install    the installation
+     * @param ids        receives the attachment id
+     * @param groups     receives the tag groups its definition declares
+     * @param categories receives the category its definition declares
+     * @param slots      receives every slot segment of its slot path
+     * @param paths      receives its full slot path
      */
-    private static Set<String> groupsOf(AttachmentInstall install) {
+    private static void collect(AttachmentInstall install, Set<String> ids, Set<String> groups,
+                                Set<String> categories, Set<String> slots, Set<String> paths) {
+        ids.add(install.attachmentId().asString());
+        slots.addAll(install.slotPath());
+        paths.add(install.path());
         AttachmentDefinition definition = AttachmentRepository.registry().find(install.attachmentId())
                 .orElse(null);
-        return definition == null || definition.groups().isEmpty() ? Set.of()
-                : Set.copyOf(definition.groups());
+        if (definition == null) {
+            return;
+        }
+        if (!definition.groups().isEmpty()) {
+            groups.addAll(definition.groups());
+        }
+        categories.add(definition.category().id());
     }
 
     /**

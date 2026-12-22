@@ -32,7 +32,9 @@ import java.util.Set;
  * @param ammoCount          the ammunition count the draw sees, or {@link #UNKNOWN_AMMO_COUNT} when none is known
  */
 public record RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds, Set<String> attachmentGroups,
-                          int ammoCount) {
+                          int ammoCount, Set<String> attachmentCategories, Set<String> attachmentSlots,
+                          Set<String> attachmentPaths, String fireMode, Boolean inHands, Boolean reloading,
+                          Boolean emptyReload, Boolean aiming) {
 
     /** The ammunition count of a draw nobody supplied a value for: a {@code ammoCount} rule is skipped. */
     public static final int UNKNOWN_AMMO_COUNT = Integer.MIN_VALUE;
@@ -40,6 +42,19 @@ public record RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds,
     public RenderState {
         attachmentIds = immutable(attachmentIds);
         attachmentGroups = immutable(attachmentGroups);
+        attachmentCategories = immutable(attachmentCategories);
+        attachmentSlots = immutable(attachmentSlots);
+        attachmentPaths = immutable(attachmentPaths);
+        fireMode = fireMode == null || fireMode.isBlank() ? null : fireMode.trim();
+    }
+
+    /**
+     * Backwards-compatible construction: no categories, slots, paths and no live gun state.
+     */
+    public RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds, Set<String> attachmentGroups,
+                       int ammoCount) {
+        this(isAttachedToWeapon, attachmentIds, attachmentGroups, ammoCount, Set.of(), Set.of(), Set.of(),
+                null, null, null, null, null);
     }
 
     /**
@@ -47,14 +62,16 @@ public record RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds,
      * ground, item frame/fixed, shelf, head - the display editor's standalone preview, and a gun's own model. No
      * attachment is fitted and no ammunition count was supplied, so {@code ammoCount} rules are skipped.
      */
-    public static final RenderState STANDALONE = new RenderState(false, Set.of(), Set.of(), UNKNOWN_AMMO_COUNT);
+    public static final RenderState STANDALONE = new RenderState(false, Set.of(), Set.of(), UNKNOWN_AMMO_COUNT,
+            Set.of(), Set.of(), Set.of(), null, null, null, null, null);
 
     /**
      * The item is drawn as part of a gun's attachment stack whose fitted attachments and ammunition are not known. A
      * state that carries them is built with {@link #onGun(Set, Set, int)} and
      * {@link #asAttachedToWeapon(RenderState)}.
      */
-    public static final RenderState ON_WEAPON = new RenderState(true, Set.of(), Set.of(), UNKNOWN_AMMO_COUNT);
+    public static final RenderState ON_WEAPON = new RenderState(true, Set.of(), Set.of(), UNKNOWN_AMMO_COUNT,
+            Set.of(), Set.of(), Set.of(), null, null, null, null, null);
 
     /**
      * @param isAttachedToWeapon whether the item is drawn as part of a gun's attachment stack
@@ -77,7 +94,8 @@ public record RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds,
      * @return the state of a standalone item that does know its ammunition count
      */
     public static RenderState standalone(int ammoCount) {
-        return new RenderState(false, Set.of(), Set.of(), ammoCount);
+        return new RenderState(false, Set.of(), Set.of(), ammoCount, Set.of(), Set.of(), Set.of(),
+                null, null, null, null, null);
     }
 
     /**
@@ -94,7 +112,58 @@ public record RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds,
      * @return the state of the gun's own model
      */
     public static RenderState onGun(Set<String> attachmentIds, Set<String> attachmentGroups, int ammoCount) {
-        return new RenderState(false, attachmentIds, attachmentGroups, ammoCount);
+        return onGun(attachmentIds, attachmentGroups, Set.of(), Set.of(), Set.of(), ammoCount);
+    }
+
+    /**
+     * The full state of a gun's own model, including the categories, slots and slot paths of its fitted attachments.
+     *
+     * @param attachmentIds        the canonical ids of the fitted attachments, may be {@code null}
+     * @param attachmentGroups     the tag groups the fitted attachments declare, may be {@code null}
+     * @param attachmentCategories the {@code attachment_category} of each fitted attachment, may be {@code null}
+     * @param attachmentSlots      every slot name in the fitted attachments' slot paths, may be {@code null}
+     * @param attachmentPaths      the slot paths of the fitted attachments, may be {@code null}
+     * @param ammoCount            the gun's ammunition count, or {@link #UNKNOWN_AMMO_COUNT}
+     * @return the state of the gun's own model
+     */
+    public static RenderState onGun(Set<String> attachmentIds, Set<String> attachmentGroups,
+                                    Set<String> attachmentCategories, Set<String> attachmentSlots,
+                                    Set<String> attachmentPaths, int ammoCount) {
+        return new RenderState(false, attachmentIds, attachmentGroups, ammoCount, attachmentCategories,
+                attachmentSlots, attachmentPaths, null, null, null, null, null);
+    }
+
+    /**
+     * Returns a copy of this state with the live gun state of one draw attached.
+     *
+     * <p>The fitted configuration - ids, groups, categories, slots, paths and the ammunition count - is kept; only the
+     * per-frame fields change. A {@code null} or {@link GunLiveState#UNKNOWN} live state returns this state unchanged,
+     * so the ordinary render paths that know no live value allocate nothing.</p>
+     *
+     * @param live the live gun state, may be {@code null}
+     * @return this state with those live values
+     */
+    public RenderState withLive(GunLiveState live) {
+        if (live == null || live.isEmpty()) {
+            return this;
+        }
+        return new RenderState(isAttachedToWeapon, attachmentIds, attachmentGroups, ammoCount, attachmentCategories,
+                attachmentSlots, attachmentPaths, live.fireMode(), live.inHands(), live.reloading(),
+                live.emptyReload(), live.aiming());
+    }
+
+    /**
+     * @param fireMode      the selected fire mode, or {@code null}
+     * @param inHands       whether the gun is held in a hand, or {@code null}
+     * @param reloading     whether a reload is in flight, or {@code null}
+     * @param emptyReload whether that reload started on an empty magazine, or {@code null}
+     * @param aiming        whether the gun is aiming, or {@code null}
+     * @return this state with those live values
+     */
+    public RenderState withLive(String fireMode, Boolean inHands, Boolean reloading, Boolean emptyReload,
+                                Boolean aiming) {
+        return new RenderState(isAttachedToWeapon, attachmentIds, attachmentGroups, ammoCount, attachmentCategories,
+                attachmentSlots, attachmentPaths, fireMode, inHands, reloading, emptyReload, aiming);
     }
 
     /**
@@ -109,7 +178,9 @@ public record RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds,
         if (state.isAttachedToWeapon()) {
             return state;
         }
-        return new RenderState(true, state.attachmentIds(), state.attachmentGroups(), state.ammoCount());
+        return new RenderState(true, state.attachmentIds(), state.attachmentGroups(), state.ammoCount(),
+                state.attachmentCategories(), state.attachmentSlots(), state.attachmentPaths(), state.fireMode(),
+                state.inHands(), state.reloading(), state.emptyReload(), state.aiming());
     }
 
     /**
@@ -131,6 +202,43 @@ public record RenderState(boolean isAttachedToWeapon, Set<String> attachmentIds,
      */
     public boolean hasAttachment(String attachmentId) {
         return attachmentId != null && attachmentIds.contains(attachmentId);
+    }
+
+    /**
+     * @param slot a connector slot name, may be {@code null}
+     * @return whether any fitted attachment occupies that slot on its slot path
+     */
+    public boolean hasAttachmentInSlot(String slot) {
+        return slot != null && attachmentSlots.contains(slot);
+    }
+
+    /**
+     * @param category an {@code attachment_category} id, may be {@code null}
+     * @return whether any fitted attachment declares that category
+     */
+    public boolean hasAttachmentInCategory(String category) {
+        return category != null && attachmentCategories.contains(category);
+    }
+
+    /**
+     * @param prefix a slot-path prefix such as {@code scope} or {@code scope/accessory}, may be {@code null}
+     * @return whether any fitted attachment is installed at that path or anywhere below it
+     */
+    public boolean hasAttachmentAtPathPrefix(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            return false;
+        }
+        for (String path : attachmentPaths) {
+            if (path.equals(prefix) || path.startsWith(prefix + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return the live fire mode, or {@code null} when this draw does not know it */
+    public String fireModeOrNull() {
+        return fireMode;
     }
 
     private static Set<String> immutable(Set<String> values) {

@@ -9,6 +9,9 @@ import com.arg_studios.arg_weaponry.client.animation.WeaponHandoffManager;
 import com.arg_studios.arg_weaponry.client.camera.FirstPersonCamera;
 import com.arg_studios.arg_weaponry.client.animation.FirstPersonVisualWeapons;
 import com.arg_studios.arg_weaponry.client.aiming.WeaponAiming;
+import com.arg_studios.arg_weaponry.client.input.WeaponReloadInput;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.GunLiveState;
+import com.arg_studios.arg_weaponry.weapon.state.WeaponState;
 import com.arg_studios.arg_weaponry.client.recoil.SustainedRecoilController;
 import com.arg_studios.arg_weaponry.client.recoil.WeaponKickbackController;
 import com.arg_studios.arg_weaponry.client.recoil.WeaponRecoil;
@@ -436,13 +439,23 @@ public final class FirstPersonWeaponPass {
             // Only the main hand can aim, so the other hand is always reported as not aiming.
             float scopeAimProgress = hand == InteractionHand.MAIN_HAND
                     ? WeaponAiming.easedProgress(cameraState.cameraEntityPartialTicks) : 0.0F;
+            // The exact stack is drawn here, so the ammunition count a visibility rule sees is this stack's own - the same
+            // value the idle and firing animation conditions are selected with. The live gun state (fire mode, held
+            // context, reload and aiming) is resolved here for the same reason: this is where the hand and the stack are
+            // known, so the renderer still never has to inspect the player.
+            int ammoCount = weaponItem.animationAmmoCount(stack);
+            boolean reloading = WeaponReloadInput.isReloading(hand);
+            WeaponState weaponState = weaponItem.state(stack);
+            String fireMode = weaponState == null ? null : weaponState.fireMode().serializedName();
+            boolean aiming = hand == InteractionHand.MAIN_HAND
+                    && (WeaponAiming.isAiming() || scopeAimProgress > 0.0F);
+            GunLiveState liveState = new GunLiveState(fireMode, Boolean.TRUE, reloading,
+                    reloading && ammoCount <= 0, aiming);
             // The muzzle flash of this hand, if a shot was accepted a few milliseconds ago: it is resolved here because
             // this is where the hand is known, so the renderer never has to inspect the player.
             WeaponRenderer.submitFirstPerson(weaponItem, poseStack, collector, lightCoords, pose, armRig, placement,
                     MuzzleFlash.activeFor(hand, weaponItem), AttachmentStorage.tree(stack), scopeAimProgress,
-                    // The exact stack is drawn here, so the ammunition count a visibility rule sees is this stack's own -
-                    // the same value the idle and firing animation conditions are selected with.
-                    weaponItem.animationAmmoCount(stack));
+                    ammoCount, liveState);
         } finally {
             poseStack.popPose();
         }

@@ -1,5 +1,6 @@
 package com.arg_studios.arg_weaponry.client.render;
 
+import com.arg_studios.arg_weaponry.features.model_part_visibility.GunLiveState;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -30,14 +31,30 @@ public final class WeaponStaticRenderer implements SpecialModelRenderer<WeaponSt
      * @param texture     its uploaded texture
      * @param attachments the attachments installed on the stack this target was built for
      * @param ammoCount   the ammunition count of that stack, or the value that means "not known"
+     * @param liveState   the live gun state this display context knows, never {@code null}
      */
     public record Target(WeaponItem item, WeaponModel model, Identifier texture,
                          com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
-                         int ammoCount) {
+                         int ammoCount, GunLiveState liveState) {
 
         public Target {
             attachments = attachments == null
                     ? com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree.EMPTY : attachments;
+            liveState = liveState == null ? GunLiveState.UNKNOWN : liveState;
+        }
+
+        /**
+         * A target that knows the stack's attachments and ammunition count, but no live gun state.
+         *
+         * @param item        the weapon item
+         * @param model       its resolved geometry
+         * @param texture     its uploaded texture
+         * @param attachments the attachments installed on the stack this target was built for
+         * @param ammoCount   the ammunition count of that stack, or the value that means "not known"
+         */
+        public Target(WeaponItem item, WeaponModel model, Identifier texture,
+                      com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments, int ammoCount) {
+            this(item, model, texture, attachments, ammoCount, GunLiveState.UNKNOWN);
         }
 
         /**
@@ -73,7 +90,7 @@ public final class WeaponStaticRenderer implements SpecialModelRenderer<WeaponSt
             // scale and default_view anchor are not part of a static display context.
             ViewBoneTransform.applyStaticItem(poseStack);
             WeaponRenderer.submitStatic(target.item(), poseStack, submitNodeCollector, lightCoords,
-                    target.attachments(), target.ammoCount());
+                    target.attachments(), target.ammoCount(), target.liveState());
         } finally {
             poseStack.popPose();
         }

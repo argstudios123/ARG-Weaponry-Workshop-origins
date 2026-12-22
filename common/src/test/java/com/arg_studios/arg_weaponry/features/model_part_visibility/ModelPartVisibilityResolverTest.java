@@ -15,6 +15,7 @@ import com.google.gson.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +113,7 @@ class ModelPartVisibilityResolverTest {
     @Test
     void everyConditionOfARuleMustHold() {
         // Two real conditions that cannot both hold: the item is drawn on a gun, but no optic is fitted.
-        ModelPartRule both = new ModelPartRule(OVERLAY, false, new ModelPartConditions(false, Set.of("arg_scope_default"),
+        ModelPartRule both = new ModelPartRule(OVERLAY, false, conditions(false, Set.of("arg_scope_default"),
                 Set.of(), Set.of(), Set.of(), null));
         ModelPartVisibilityResolver resolver = compile(both);
 
@@ -209,7 +210,7 @@ class ModelPartVisibilityResolverTest {
     @Test
     void aTagGroupPresentHidesTheSightsAndRemovingItShowsThemAgain() {
         ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false,
-                new ModelPartConditions(null, Set.of("arg_scope_default"), Set.of(), Set.of(), Set.of(), null)));
+                conditions(null, Set.of("arg_scope_default"), Set.of(), Set.of(), Set.of(), null)));
         RenderState withOptic = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30);
         RenderState withoutOptic = RenderState.onGun(Set.of(), Set.of(), 30);
@@ -223,7 +224,7 @@ class ModelPartVisibilityResolverTest {
     @Test
     void doesNotSupportTagGroupsIsTheInverse() {
         ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false,
-                new ModelPartConditions(null, Set.of(), Set.of("arg_scope_default"), Set.of(), Set.of(), null)));
+                conditions(null, Set.of(), Set.of("arg_scope_default"), Set.of(), Set.of(), null)));
 
         assertFalse(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of(), Set.of(), 30)),
                 "nothing declares the forbidden group, so the rule applies");
@@ -233,9 +234,9 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void supportsAttachmentMatchesByIdWithASingleIdOrAList() {
-        ModelPartVisibilityResolver single = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
+        ModelPartVisibilityResolver single = compile(rule(SIGHTS, false, conditions(null, Set.of(),
                 Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), null)));
-        ModelPartVisibilityResolver list = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
+        ModelPartVisibilityResolver list = compile(rule(SIGHTS, false, conditions(null, Set.of(),
                 Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"), Set.of(), null)));
 
         RenderState withScope = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), 30);
@@ -251,7 +252,7 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void doesNotSupportAttachmentIsTheInverseOfSupportsAttachment() {
-        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
+        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, conditions(null, Set.of(),
                 Set.of(), Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json"), null)));
 
         assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
@@ -263,7 +264,7 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void ammoCountZeroHidesTheBoneAndFiveShowsItAgain() {
-        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
+        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, conditions(null, Set.of(),
                 Set.of(), Set.of(), Set.of(), IdleAnimationSelector.compile("ammoCount == 0"))));
 
         assertFalse(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of(), Set.of(), 0)),
@@ -276,7 +277,7 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void aRuleThatAsksForAmmunitionIsSkippedWhenNobodySuppliedACount() {
-        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
+        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, conditions(null, Set.of(),
                 Set.of(), Set.of(), Set.of(), IdleAnimationSelector.compile("ammoCount == 0"))));
 
         assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.STANDALONE),
@@ -287,7 +288,7 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void severalKeysMustAllMatch() {
-        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null,
+        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, conditions(null,
                 Set.of("arg_scope_default"), Set.of("arg_suppressors_default"), Set.of(), Set.of(),
                 IdleAnimationSelector.compile("ammoCount > 0"))));
 
@@ -303,7 +304,7 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void aStandaloneItemReadsAsNoAttachments() {
-        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null, Set.of(),
+        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, conditions(null, Set.of(),
                 Set.of(), Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), null)));
 
         assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.standalone()),
@@ -312,7 +313,7 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void theAttachmentAnswerIsCachedPerAttachmentSetAndChangesWithIt() {
-        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null,
+        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, conditions(null,
                 Set.of("arg_scope_default"), Set.of(), Set.of(), Set.of(), null)));
         RenderState withOptic = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30);
@@ -333,7 +334,7 @@ class ModelPartVisibilityResolverTest {
 
     @Test
     void anAttachmentDrawnOnTheGunSeesTheGunsConfiguration() {
-        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, new ModelPartConditions(null,
+        ModelPartVisibilityResolver resolver = compile(rule(SIGHTS, false, conditions(null,
                 Set.of("arg_scope_default"), Set.of(), Set.of(), Set.of(), null)));
         RenderState gun = RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
                 Set.of("arg_scope_default"), 30);
@@ -349,7 +350,7 @@ class ModelPartVisibilityResolverTest {
         // The parser accepts any id and any group: a pack may name something another pack provides. Such a condition is
         // allowed and must never match rather than throw or match everything.
         ModelPartVisibilityResolver resolver = compile(
-                rule(SIGHTS, false, new ModelPartConditions(null, Set.of("no_such_group"), Set.of(),
+                rule(SIGHTS, false, conditions(null, Set.of("no_such_group"), Set.of(),
                         Set.of("arg_pack:no_such_attachment"), Set.of(), null)));
 
         assertTrue(resolver.isBoneVisible(SIGHTS, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
@@ -366,15 +367,43 @@ class ModelPartVisibilityResolverTest {
         return new ModelPartVisibilityFeature(List.of(rules), new JsonObject());
     }
 
-    private static ModelPartRule rule(String part, boolean visible, ModelPartConditions when) {
+    private static ModelPartRule rule(String part, boolean visible, PartCondition when) {
         return new ModelPartRule(part, visible, when);
     }
 
     private static ModelPartRule rule(String part, boolean visible, Map<String, Boolean> when) {
-        // Legacy-shaped helper: the only boolean condition the old tests use is 'is_attached_to_the_weapon'.
         Boolean attached = when.containsKey(ATTACHED) ? when.get(ATTACHED) : null;
-        return new ModelPartRule(part, visible, new ModelPartConditions(attached, Set.of(), Set.of(), Set.of(),
-                Set.of(), null));
+        return new ModelPartRule(part, visible, conditions(attached, Set.of(), Set.of(), Set.of(), Set.of(), null));
+    }
+
+    /**
+     * Builds one compiled condition from the same ingredients the unified JSON schema uses: the attached-to-weapon
+     * flag, positive and negative attachment/group sets and an optional ammunition comparison.
+     */
+    private static PartCondition conditions(Boolean attachedToWeapon, Set<String> supportedGroups,
+                                            Set<String> unsupportedGroups, Set<String> supportedAttachments,
+                                            Set<String> unsupportedAttachments,
+                                            IdleAnimationSelector.AmmoCondition ammoCount) {
+        List<PartCondition> children = new ArrayList<>();
+        if (attachedToWeapon != null) {
+            children.add(PartConditions.attachedToWeapon(attachedToWeapon));
+        }
+        if (supportedGroups != null && !supportedGroups.isEmpty()) {
+            children.add(PartConditions.attachment(PartConditions.AttachmentTarget.GROUP, supportedGroups, false));
+        }
+        if (unsupportedGroups != null && !unsupportedGroups.isEmpty()) {
+            children.add(PartConditions.attachment(PartConditions.AttachmentTarget.GROUP, unsupportedGroups, true));
+        }
+        if (supportedAttachments != null && !supportedAttachments.isEmpty()) {
+            children.add(PartConditions.attachment(PartConditions.AttachmentTarget.ID, supportedAttachments, false));
+        }
+        if (unsupportedAttachments != null && !unsupportedAttachments.isEmpty()) {
+            children.add(PartConditions.attachment(PartConditions.AttachmentTarget.ID, unsupportedAttachments, true));
+        }
+        if (ammoCount != null) {
+            children.add(PartConditions.ammoCount(ammoCount));
+        }
+        return PartConditions.allOf(children);
     }
 
     /**

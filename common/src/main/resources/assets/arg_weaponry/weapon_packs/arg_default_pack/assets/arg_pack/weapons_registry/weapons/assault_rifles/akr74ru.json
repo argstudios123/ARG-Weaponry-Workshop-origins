@@ -278,7 +278,7 @@
       "model_parts": [
         {
           "part_name" : "sights",
-          "visible" : false,
+          "visible" : true,
           "when" : {
             "supports_attachment_tag_groups" : [
                "arg_sights_default"
@@ -287,9 +287,9 @@
         },
         {
           "part_name" : "iron_sights",
-          "visible" : true,
+          "visible" : false,
           "when" : {
-            "supports_attachment_tag_groups" : [
+            "does_not_supports_attachment_tag_groups" : [
                "arg_sights_default"
             ]
           }

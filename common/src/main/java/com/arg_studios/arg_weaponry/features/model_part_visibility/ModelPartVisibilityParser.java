@@ -1,9 +1,11 @@
 package com.arg_studios.arg_weaponry.features.model_part_visibility;
 
+import com.arg_studios.arg_weaponry.attachment.category.AttachmentCategory;
 import com.arg_studios.arg_weaponry.attachment.definition.feature.FeatureContext;
+import com.arg_studios.arg_weaponry.attachment.group.AttachmentGroups;
+import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.client.animation.IdleAnimationSelector;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
-import com.arg_studios.arg_weaponry.features.conditions.AttachmentTagGroupCondition;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.google.gson.JsonArray;
@@ -13,37 +15,42 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Reads one {@code model_part_visibility} entry.
  *
- * <p>The entry is read from the {@code advanced_features} array of an attachment, an ammunition definition or a weapon,
- * which is the same array the other advanced features use. Content files are JSONC - comments are stripped by
- * {@code JsoncReader} before any parser sees a tree - so nothing here parses text: every reader works on the
- * {@link JsonObject} the content pipeline already produced.</p>
+ * <p>The entry is read from the {@code advanced_features} array of an attachment, an ammunition definition or a weapon.
+ * Content files are JSONC - comments are stripped by {@code JsoncReader} before any parser sees a tree - so nothing here
+ * parses text: every reader works on the {@link JsonObject} the content pipeline already produced.</p>
  *
- * <h2>The condition vocabulary</h2>
- * <p>The keys of {@code when} are read by {@link #readWhen} and evaluated by {@link ModelPartConditions}: the draw state
- * ({@code is_attached_to_the_weapon}), the fitted attachments and the tag groups they declare
- * ({@code supports_attachment_tag_groups}, {@code does_not_support_attachment_tag_groups}, {@code supports_attachment},
- * {@code does_not_support_attachment} - each accepting a bare string or an array, and the {@code does_not_supports_…}
- * spelling as an alias), and the ammunition count ({@code ammo_count}, an {@code ammoCount <op> <number>} expression
- * parsed by the same evaluator the animation conditions use). Every key must hold, exactly like before.</p>
+ * <h2>One unified snake_case schema</h2>
+ * <p>A rule is {@code part_name} + {@code visible} + optional {@code when}. {@code when} is either a shorthand string
+ * ({@code "ammo_count == 0"}) or an object whose keys are an implicit AND. The accepted keys are the combinators
+ * {@code all}, {@code any}, {@code not}; the attachment checks {@code is_attached_to_the_weapon},
+ * {@code has_attachment} / {@code missing_attachment}, {@code has_attachment_group} / {@code missing_attachment_group},
+ * {@code has_attachment_in_slot} / {@code missing_attachment_in_slot}, {@code has_attachment_in_category} /
+ * {@code missing_attachment_in_category}, {@code has_attachment_at_path} / {@code missing_attachment_at_path}; and the
+ * live gun checks {@code in_hands}, {@code fire_mode} / {@code not_fire_mode}, {@code ammo_count},
+ * {@code is_reloading}, {@code is_empty_reload}, {@code is_aiming}. The shipped spellings
+ * {@code supports_attachment}, {@code does_not_support_attachment}, {@code does_not_supports_attachment},
+ * {@code supports_attachment_tag_groups}, {@code does_not_support_attachment_tag_groups} and
+ * {@code does_not_supports_attachment_tag_groups} are accepted as aliases of the corresponding attachment checks.</p>
  *
  * <h2>Failure policy</h2>
- * <p>A rule that cannot be interpreted - no {@code part_name}, a non-boolean {@code visible}, a condition key this build
- * does not know, a value of the wrong type, or an ammunition expression outside the documented grammar - is reported once
- * and skipped; the remaining rules still apply and the item still renders. An {@code advanced_features} entry that
- * declares no {@code model_parts} array is reported and dropped entirely. Nothing throws, and no rule is ever guessed: an
- * unusable rule simply does not exist.</p>
+ * <p>A rule that cannot be interpreted - no {@code part_name}, a non-boolean {@code visible}, an unknown rule or
+ * condition key, a value of the wrong type, or an ammunition expression outside the documented grammar - is reported
+ * once against the exact pack file and skipped; the remaining rules still apply and the item still renders. An
+ * {@code advanced_features} entry that declares no {@code model_parts} array is reported and dropped entirely. Nothing
+ * throws, and no rule is ever guessed: an unusable rule simply does not exist.</p>
  *
  * <h2>Weapons</h2>
- * <p>A gun is never part of another gun's attachment stack, so {@code is_attached_to_the_weapon} has no meaning on a
- * weapon's own model. {@link #parseForGun(JsonObject, FeatureContext, ValidationReport)} drops those rules with a single
- * warning per definition. The attachment and ammunition conditions <em>are</em> meaningful on a gun - they read the gun's
- * own fitted attachments, the tag groups they declare and its ammunition count - so they are kept.</p>
+ * <p>A gun is never part of another gun's attachment stack, so a rule that reads {@code is_attached_to_the_weapon} is
+ * dropped with one warning per definition. Every other condition reads the gun's own fitted attachments, categories,
+ * slots, paths, ammunition count, fire mode, held context, reload and aiming state.</p>
  *
  * <h2>One parse per content generation</h2>
  * <p>The parser is pure and runs once per definition, at content load - or once per item through
@@ -54,16 +61,16 @@ public final class ModelPartVisibilityParser {
     /** The property an item's {@code advanced_features} array lives under. */
     public static final String ADVANCED_FEATURES = "advanced_features";
 
-    private static final String PART_NAME = "part_name";
-    private static final String VISIBLE = "visible";
-    private static final String WHEN = "when";
+    /** Every property a rule object accepts. */
+    private static final Set<String> RULE_KEYS = Set.of(ModelPartVisibilityFeature.ModelPartRule.PART_NAME,
+            ModelPartVisibilityFeature.ModelPartRule.VISIBLE, ModelPartVisibilityFeature.ModelPartRule.WHEN);
 
     private ModelPartVisibilityParser() {
     }
 
     /**
-     * Reads one attachment's or one ammunition definition's feature object. Every usable rule is kept, including the
-     * conditional ones, because both items can be drawn on their own and inside a gun.
+     * Reads one attachment's or one ammunition definition's feature object. Every usable rule is kept because both
+     * items can be drawn on their own and inside a gun.
      *
      * @param json    the authored feature object
      * @param context where it came from, for diagnostics
@@ -75,8 +82,8 @@ public final class ModelPartVisibilityParser {
     }
 
     /**
-     * Reads one weapon's feature object. A rule conditioned on {@code is_attached_to_the_weapon} is reported once for the
-     * whole definition and dropped; a rule without that condition applies to the weapon's own model.
+     * Reads one weapon's feature object. A rule that reads {@code is_attached_to_the_weapon} is reported once for the
+     * whole definition and dropped; every other rule applies to the weapon's own model.
      *
      * @param json    the authored feature object
      * @param context where it came from, for diagnostics
@@ -198,9 +205,8 @@ public final class ModelPartVisibilityParser {
             }
             if (gun && rule.testsAttachmentState()) {
                 // A gun is never drawn as part of another gun's attachment stack, so that one condition can never be
-                // meaningful here. One warning for the whole definition, then the rule is dropped. The attachment and
-                // ammunition conditions are meaningful on a gun - they read what is fitted to it and how full it is -
-                // so they are kept.
+                // meaningful here. One warning for the whole definition, then the rule is dropped. Every other
+                // condition is meaningful on a gun - it reads what is fitted to it and its live state - so it is kept.
                 refusedForWeapon.add(rule.partName());
                 continue;
             }
@@ -211,171 +217,286 @@ public final class ModelPartVisibilityParser {
                     + " another weapon's attachment stack, so '"
                     + ModelPartVisibilityFeature.ModelPartRule.IS_ATTACHED_TO_THE_WEAPON
                     + "' is not meaningful on a gun's own model. The rule(s) for " + refusedForWeapon
-                    + " are ignored; rules that ask about the gun's attachments, their tag groups or its ammunition"
+                    + " are ignored; rules that ask about the gun's attachments, their groups or its live state"
                     + " still apply");
         }
         return new ModelPartVisibilityFeature(rules, json.deepCopy());
     }
 
-    /**
-     * Reads one {@code model_parts} entry.
-     *
-     * @param entry   the authored entry
-     * @param pointer the entry's pointer, for diagnostics
-     * @param context where the feature came from
-     * @param report  the report to collect findings in
-     * @return the rule, or {@code null} when any of its fields is missing or unusable
-     */
     private static ModelPartVisibilityFeature.ModelPartRule readRule(JsonObject entry, String pointer,
                                                                      FeatureContext context, ValidationReport report) {
-        JsonElement nameElement = entry.get(PART_NAME);
+        for (String key : entry.keySet()) {
+            if (!RULE_KEYS.contains(key)) {
+                context.warn(report, pointer + "." + key, "The rule declares the unknown property '" + key
+                        + "' and is ignored. Accepted rule properties are " + RULE_KEYS);
+                return null;
+            }
+        }
+
+        JsonElement nameElement = entry.get(ModelPartVisibilityFeature.ModelPartRule.PART_NAME);
         String partName = JsonValues.isString(nameElement) ? nameElement.getAsString().trim() : "";
         if (partName.isEmpty()) {
-            context.warn(report, pointer + "." + PART_NAME, "Every model part needs a non-empty 'part_name' naming"
-                    + " a bone of this item's own model but found " + JsonValues.describeType(nameElement)
-                    + "; the entry is ignored");
+            context.warn(report, pointer + "." + ModelPartVisibilityFeature.ModelPartRule.PART_NAME,
+                    "Every model part needs a non-empty '"
+                            + ModelPartVisibilityFeature.ModelPartRule.PART_NAME
+                            + "' naming a bone of this item's own model but found "
+                            + JsonValues.describeType(nameElement) + "; the entry is ignored");
             return null;
         }
 
-        JsonElement visibleElement = entry.get(VISIBLE);
-        if (!JsonValues.isBoolean(visibleElement)) {
-            context.warn(report, pointer + "." + VISIBLE, "The 'visible' of part '" + partName + "' must be true or"
-                    + " false but found " + JsonValues.describeType(visibleElement) + "; the entry is ignored");
-            return null;
+        boolean visible = true;
+        JsonElement visibleElement = entry.get(ModelPartVisibilityFeature.ModelPartRule.VISIBLE);
+        if (visibleElement != null && !visibleElement.isJsonNull()) {
+            if (!JsonValues.isBoolean(visibleElement)) {
+                context.warn(report, pointer + "." + ModelPartVisibilityFeature.ModelPartRule.VISIBLE,
+                        "The 'visible' of part '" + partName + "' must be true or false but found "
+                                + JsonValues.describeType(visibleElement) + "; the entry is ignored");
+                return null;
+            }
+            visible = visibleElement.getAsBoolean();
         }
 
-        ModelPartConditions when = readWhen(entry, partName, pointer, context, report);
-        if (when == null) {
-            return null;
+        JsonElement whenElement = entry.get(ModelPartVisibilityFeature.ModelPartRule.WHEN);
+        PartCondition when;
+        if (whenElement == null || whenElement.isJsonNull()) {
+            when = PartConditions.always();
+        } else {
+            when = readWhen(whenElement, pointer + "." + ModelPartVisibilityFeature.ModelPartRule.WHEN,
+                    partName, context, report);
+            if (when == null) {
+                return null;
+            }
         }
-        // A missing or empty 'when' object means "always": the rule applies in every render state.
-        return new ModelPartVisibilityFeature.ModelPartRule(partName, visibleElement.getAsBoolean(), when);
+        return new ModelPartVisibilityFeature.ModelPartRule(partName, visible, when);
     }
 
     /**
-     * Reads the {@code when} object of one rule into the value the resolver evaluates.
+     * Reads the unified {@code when} value of one rule.
      *
-     * <p>Every key must be one this build knows and must carry the type that key documents: a boolean for
-     * {@code is_attached_to_the_weapon}, a string or a list of strings for the attachment and tag-group keys, and a
-     * string for {@code ammo_count}. A rule with an unknown key, a wrongly typed value or an ammunition expression the
-     * shared grammar cannot parse is reported once and skipped - it never hides geometry and never throws.</p>
+     * <p>A string is an ammunition comparison shorthand; an object is a conjunction of its keys (an implicit AND). An
+     * empty object or {@code "*"} restricts nothing. Any malformed key is reported against the exact JSON pointer and
+     * refuses the whole rule, so a partially interpreted condition can never accidentally change visibility.</p>
      *
-     * @param entry    the authored {@code model_parts} entry
-     * @param partName the bone the rule names, for diagnostics
-     * @param pointer  the entry's pointer, for diagnostics
+     * @param element the authored {@code when} value
+     * @param location the JSON pointer of this condition, for diagnostics
+     * @param partName the rule's part name, for diagnostics
      * @param context  where the feature came from
      * @param report   the report to collect findings in
-     * @return the conditions, or {@code null} when the rule must be skipped
+     * @return the compiled condition, or {@code null} when the rule must be skipped
      */
-    private static ModelPartConditions readWhen(JsonObject entry, String partName, String pointer,
-                                                FeatureContext context, ValidationReport report) {
-        JsonElement whenElement = entry.get(WHEN);
-        if (whenElement == null || whenElement.isJsonNull()) {
-            return ModelPartConditions.ALWAYS;
+    private static PartCondition readWhen(JsonElement element, String location, String partName,
+                                          FeatureContext context, ValidationReport report) {
+        if (element == null || element.isJsonNull()) {
+            return PartConditions.always();
         }
-        if (!whenElement.isJsonObject()) {
-            context.warn(report, pointer + "." + WHEN, "The 'when' of part '" + partName + "' must be an object"
-                    + " but found " + JsonValues.describeType(whenElement) + "; the entry is ignored");
+        if (JsonValues.isString(element)) {
+            String text = element.getAsString();
+            IdleAnimationSelector.AmmoCondition compiled = PartConditions.compileAmmoExpression(text);
+            if (compiled == null) {
+                context.warn(report, location, "The condition of part '" + partName + "' is '" + text
+                        + "', which the 'ammo_count <op> <number>' grammar cannot evaluate; the entry is ignored");
+                return null;
+            }
+            return PartConditions.ammoCount(compiled);
+        }
+        if (!element.isJsonObject()) {
+            context.warn(report, location, "The condition of part '" + partName + "' must be a string such as"
+                    + " 'ammo_count == 0' or an object of conditions but found " + JsonValues.describeType(element)
+                    + "; the entry is ignored");
             return null;
         }
-        Boolean attachedToWeapon = null;
-        Set<String> supportedGroups = new LinkedHashSet<>();
-        Set<String> unsupportedGroups = new LinkedHashSet<>();
-        Set<String> supportedAttachments = new LinkedHashSet<>();
-        Set<String> unsupportedAttachments = new LinkedHashSet<>();
-        IdleAnimationSelector.AmmoCondition ammoCount = null;
-        for (Map.Entry<String, JsonElement> condition : whenElement.getAsJsonObject().entrySet()) {
-            String authored = condition.getKey();
-            JsonElement value = condition.getValue();
-            String location = pointer + "." + WHEN + "." + authored;
-            if (!ModelPartVisibilityFeature.ModelPartRule.SUPPORTED_CONDITIONS.contains(authored)) {
-                context.warn(report, location, "The condition '" + authored + "' of part '" + partName
+        JsonObject object = element.getAsJsonObject();
+        if (object.isEmpty()) {
+            return PartConditions.always();
+        }
+        List<PartCondition> children = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+            String key = entry.getKey();
+            PartCondition child = readConditionEntry(key, entry.getValue(), location + "." + key, partName, context,
+                    report);
+            if (child == null) {
+                return null;
+            }
+            children.add(child);
+        }
+        return PartConditions.allOf(children);
+    }
+
+    private static PartCondition readConditionEntry(String key, JsonElement value, String location, String partName,
+                                                    FeatureContext context, ValidationReport report) {
+        switch (key) {
+            case ModelPartVisibilityFeature.ModelPartRule.ALL,
+                 ModelPartVisibilityFeature.ModelPartRule.ANY -> {
+                if (value == null || !value.isJsonArray()) {
+                    context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' must be"
+                            + " an array of conditions but found " + JsonValues.describeType(value)
+                            + "; the entry is ignored");
+                    return null;
+                }
+                List<PartCondition> children = new ArrayList<>();
+                JsonArray array = value.getAsJsonArray();
+                for (int index = 0; index < array.size(); index++) {
+                    PartCondition child = readWhen(array.get(index), location + "[" + index + "]", partName,
+                            context, report);
+                    if (child == null) {
+                        return null;
+                    }
+                    children.add(child);
+                }
+                return key.equals(ModelPartVisibilityFeature.ModelPartRule.ALL) ? PartConditions.allOf(children)
+                        : PartConditions.anyOf(children);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.NOT -> {
+                if (value == null || (!JsonValues.isString(value) && !value.isJsonObject())) {
+                    context.warn(report, location, "The condition 'not' of part '" + partName + "' must be a string"
+                            + " or an object but found " + JsonValues.describeType(value) + "; the entry is ignored");
+                    return null;
+                }
+                PartCondition child = readWhen(value, location, partName, context, report);
+                return child == null ? null : PartConditions.not(child);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.IS_ATTACHED_TO_THE_WEAPON -> {
+                Boolean expected = requireBoolean(value, location, key, partName, context, report);
+                return expected == null ? null : PartConditions.attachedToWeapon(expected);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.IN_HANDS -> {
+                Boolean expected = requireBoolean(value, location, key, partName, context, report);
+                return expected == null ? null : PartConditions.inHands(expected);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.IS_RELOADING -> {
+                Boolean expected = requireBoolean(value, location, key, partName, context, report);
+                return expected == null ? null : PartConditions.reloading(expected);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.IS_EMPTY_RELOAD -> {
+                Boolean expected = requireBoolean(value, location, key, partName, context, report);
+                return expected == null ? null : PartConditions.emptyReload(expected);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.IS_AIMING -> {
+                Boolean expected = requireBoolean(value, location, key, partName, context, report);
+                return expected == null ? null : PartConditions.aiming(expected);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.HAS_ATTACHMENT,
+                 ModelPartVisibilityFeature.ModelPartRule.MISSING_ATTACHMENT,
+                 ModelPartVisibilityFeature.ModelPartRule.SUPPORTS_ATTACHMENT,
+                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORT_ATTACHMENT,
+                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORTS_ATTACHMENT -> {
+                return identifierLeaf(key, value, location, partName, context, report,
+                        PartConditions.AttachmentTarget.ID, "attachment id",
+                        ModelPartVisibilityParser::canonicalAttachmentId);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.HAS_ATTACHMENT_GROUP,
+                 ModelPartVisibilityFeature.ModelPartRule.MISSING_ATTACHMENT_GROUP,
+                 ModelPartVisibilityFeature.ModelPartRule.SUPPORTS_ATTACHMENT_TAG_GROUPS,
+                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORT_ATTACHMENT_TAG_GROUPS,
+                 ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORTS_ATTACHMENT_TAG_GROUPS -> {
+                return identifierLeaf(key, value, location, partName, context, report,
+                        PartConditions.AttachmentTarget.GROUP, "attachment tag group",
+                        ModelPartVisibilityParser::groupName);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.HAS_ATTACHMENT_IN_SLOT,
+                 ModelPartVisibilityFeature.ModelPartRule.MISSING_ATTACHMENT_IN_SLOT -> {
+                return identifierLeaf(key, value, location, partName, context, report,
+                        PartConditions.AttachmentTarget.SLOT, "slot name", ModelPartVisibilityParser::slotName);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.HAS_ATTACHMENT_IN_CATEGORY,
+                 ModelPartVisibilityFeature.ModelPartRule.MISSING_ATTACHMENT_IN_CATEGORY -> {
+                return identifierLeaf(key, value, location, partName, context, report,
+                        PartConditions.AttachmentTarget.CATEGORY, "attachment category",
+                        ModelPartVisibilityParser::categoryId);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.HAS_ATTACHMENT_AT_PATH,
+                 ModelPartVisibilityFeature.ModelPartRule.MISSING_ATTACHMENT_AT_PATH -> {
+                return identifierLeaf(key, value, location, partName, context, report,
+                        PartConditions.AttachmentTarget.PATH_PREFIX, "slot-path prefix",
+                        ModelPartVisibilityParser::pathPrefix);
+            }
+            default -> {
+                return readLiveOrUnknownEntry(key, value, location, partName, context, report);
+            }
+        }
+    }
+
+    private static PartCondition readLiveOrUnknownEntry(String key, JsonElement value, String location,
+                                                        String partName, FeatureContext context,
+                                                        ValidationReport report) {
+        switch (key) {
+            case ModelPartVisibilityFeature.ModelPartRule.FIRE_MODE,
+                 ModelPartVisibilityFeature.ModelPartRule.NOT_FIRE_MODE -> {
+                Set<String> modes = readIdentifiers(value, "fire mode name", location, key, context, report,
+                        partName, ModelPartVisibilityParser::fireMode);
+                if (modes == null) {
+                    return null;
+                }
+                return PartConditions.fireMode(modes,
+                        key.equals(ModelPartVisibilityFeature.ModelPartRule.NOT_FIRE_MODE));
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.AMMO_COUNT -> {
+                return readAmmoCount(value, location, key, partName, context, report);
+            }
+            default -> {
+                context.warn(report, location, "The condition '" + key + "' of part '" + partName
                         + "' is not known to this build; the entry is ignored. Supported conditions are "
                         + ModelPartVisibilityFeature.ModelPartRule.SUPPORTED_CONDITIONS);
                 return null;
             }
-            // An accepted alias fills the same component as its canonical spelling.
-            String key = ModelPartVisibilityFeature.ModelPartRule.canonically(authored);
-            switch (key) {
-                case ModelPartVisibilityFeature.ModelPartRule.IS_ATTACHED_TO_THE_WEAPON -> {
-                    if (!JsonValues.isBoolean(value)) {
-                        context.warn(report, location, "The condition '" + authored + "' of part '" + partName
-                                + "' must be true or false but found " + JsonValues.describeType(value)
-                                + "; the entry is ignored");
-                        return null;
-                    }
-                    attachedToWeapon = value.getAsBoolean();
-                }
-                case ModelPartVisibilityFeature.ModelPartRule.SUPPORTS_ATTACHMENT_TAG_GROUPS -> {
-                    if (!isStringOrStringList(value)) {
-                        return wrongListType(context, report, location, authored, partName, value);
-                    }
-                    supportedGroups.addAll(AttachmentTagGroupCondition.read(value));
-                }
-                case ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORT_ATTACHMENT_TAG_GROUPS -> {
-                    if (!isStringOrStringList(value)) {
-                        return wrongListType(context, report, location, authored, partName, value);
-                    }
-                    unsupportedGroups.addAll(AttachmentTagGroupCondition.read(value));
-                }
-                case ModelPartVisibilityFeature.ModelPartRule.SUPPORTS_ATTACHMENT -> {
-                    if (!isStringOrStringList(value)) {
-                        return wrongListType(context, report, location, authored, partName, value);
-                    }
-                    supportedAttachments.addAll(attachmentIds(value));
-                }
-                case ModelPartVisibilityFeature.ModelPartRule.DOES_NOT_SUPPORT_ATTACHMENT -> {
-                    if (!isStringOrStringList(value)) {
-                        return wrongListType(context, report, location, authored, partName, value);
-                    }
-                    unsupportedAttachments.addAll(attachmentIds(value));
-                }
-                case ModelPartVisibilityFeature.ModelPartRule.AMMO_COUNT -> {
-                    if (!JsonValues.isString(value)) {
-                        context.warn(report, location, "The condition '" + authored + "' of part '" + partName
-                                + "' must be a string such as 'ammoCount == 0' but found "
-                                + JsonValues.describeType(value) + "; the entry is ignored");
-                        return null;
-                    }
-                    IdleAnimationSelector.AmmoCondition compiled = IdleAnimationSelector.compile(value.getAsString());
-                    if (compiled == null) {
-                        context.warn(report, location, "The condition '" + authored + "' of part '" + partName
-                                + "' is '" + value.getAsString() + "', which the 'ammoCount <op> <number>' grammar"
-                                + " the animation conditions use cannot evaluate; the entry is ignored");
-                        return null;
-                    }
-                    ammoCount = compiled.isAlways() ? null : compiled;
-                }
-                default -> {
-                    // Unreachable: SUPPORTED_CONDITIONS is checked above. Refuse rather than guess.
-                    context.warn(report, location, "The condition '" + authored + "' of part '" + partName
-                            + "' cannot be evaluated by this build; the entry is ignored");
-                    return null;
-                }
+        }
+    }
+
+    private static PartCondition identifierLeaf(String key, JsonElement value, String location, String partName,
+                                                FeatureContext context, ValidationReport report,
+                                                PartConditions.AttachmentTarget target, String kind,
+                                                Function<String, String> normaliser) {
+        Set<String> values = readIdentifiers(value, kind, location, key, context, report, partName, normaliser);
+        if (values == null) {
+            return null;
+        }
+        boolean negate = key.startsWith("missing_") || key.startsWith("does_not_");
+        return PartConditions.attachment(target, values, negate);
+    }
+
+    private static Set<String> readIdentifiers(JsonElement value, String kind, String location, String key,
+                                               FeatureContext context, ValidationReport report, String partName,
+                                               Function<String, String> normaliser) {
+        if (!isStringOrStringList(value)) {
+            context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' must be " + kind
+                    + " (a string or an array of strings) but found " + JsonValues.describeType(value)
+                    + "; the entry is ignored");
+            return null;
+        }
+        Set<String> values = new LinkedHashSet<>();
+        for (String raw : rawStrings(value)) {
+            String normalised = normaliser.apply(raw);
+            if (normalised == null || normalised.isEmpty()) {
+                context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' names '" + raw
+                        + "', which is not a usable " + kind + "; the entry is ignored");
+                return null;
+            }
+            values.add(normalised);
+        }
+        if (values.isEmpty()) {
+            context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' names no " + kind
+                    + "; the entry is ignored");
+            return null;
+        }
+        return values;
+    }
+
+    private static List<String> rawStrings(JsonElement value) {
+        if (JsonValues.isString(value)) {
+            return List.of(value.getAsString());
+        }
+        if (value == null || !value.isJsonArray()) {
+            return List.of();
+        }
+        List<String> raw = new ArrayList<>();
+        for (JsonElement element : value.getAsJsonArray()) {
+            if (JsonValues.isString(element)) {
+                raw.add(element.getAsString());
             }
         }
-        return new ModelPartConditions(attachedToWeapon, supportedGroups, unsupportedGroups, supportedAttachments,
-                unsupportedAttachments, ammoCount);
+        return raw;
     }
 
-    /**
-     * Reports a condition whose value is not a string or a list of strings.
-     *
-     * @return {@code null}, so the caller can skip the rule in one statement
-     */
-    private static ModelPartConditions wrongListType(FeatureContext context, ValidationReport report, String location,
-                                                     String key, String partName, JsonElement value) {
-        String expected = key.contains("tag_groups") ? "a tag-group name or an array of them"
-                : "an attachment id or an array of them";
-        context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' must be " + expected
-                + " but found " + JsonValues.describeType(value) + "; the entry is ignored");
-        return null;
-    }
-
-    /**
-     * @param value an authored condition value
-     * @return whether it is a string or an array whose every element is a string
-     */
     private static boolean isStringOrStringList(JsonElement value) {
         if (JsonValues.isString(value)) {
             return true;
@@ -391,38 +512,79 @@ public final class ModelPartVisibilityParser {
         return true;
     }
 
-    /**
-     * Reads the attachment ids of one condition.
-     *
-     * <p>An id that is a valid {@code namespace:path} is normalized to that canonical form, which is exactly what the
-     * render state carries. A value that is not a valid identifier is kept verbatim, so it can be reported as naming
-     * nothing; it simply never matches.</p>
-     *
-     * @param value a string or an array of strings
-     * @return the declared ids, in declaration order, without duplicates
-     */
-    private static Set<String> attachmentIds(JsonElement value) {
-        Set<String> ids = new LinkedHashSet<>();
-        if (JsonValues.isString(value)) {
-            addId(ids, value.getAsString());
-        } else if (value != null && value.isJsonArray()) {
-            for (JsonElement element : value.getAsJsonArray()) {
-                if (JsonValues.isString(element)) {
-                    addId(ids, element.getAsString());
-                }
+    private static Boolean requireBoolean(JsonElement value, String location, String key, String partName,
+                                          FeatureContext context, ValidationReport report) {
+        if (!JsonValues.isBoolean(value)) {
+            context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' must be true or"
+                    + " false but found " + JsonValues.describeType(value) + "; the entry is ignored");
+            return null;
+        }
+        return value.getAsBoolean();
+    }
+
+    private static PartCondition readAmmoCount(JsonElement value, String location, String key, String partName,
+                                               FeatureContext context, ValidationReport report) {
+        if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+            try {
+                int exact = value.getAsBigDecimal().intValueExact();
+                return PartConditions.ammoCount(new IdleAnimationSelector.AmmoCondition("==", exact));
+            } catch (ArithmeticException | NumberFormatException e) {
+                context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' must be an"
+                        + " integer but found " + value + "; the entry is ignored");
+                return null;
             }
         }
-        return ids;
+        if (!JsonValues.isString(value)) {
+            context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' must be an integer"
+                    + " or a string such as 'ammo_count == 0' but found " + JsonValues.describeType(value)
+                    + "; the entry is ignored");
+            return null;
+        }
+        String text = value.getAsString();
+        IdleAnimationSelector.AmmoCondition compiled = PartConditions.compileAmmoExpression(text);
+        if (compiled == null) {
+            context.warn(report, location, "The condition '" + key + "' of part '" + partName + "' is '" + text
+                    + "', which the 'ammo_count <op> <number>' grammar cannot evaluate; the entry is ignored");
+            return null;
+        }
+        return PartConditions.ammoCount(compiled);
     }
 
-    private static void addId(Set<String> ids, String raw) {
-        if (raw == null || raw.isBlank()) {
-            return;
+    private static String canonicalAttachmentId(String raw) {
+        String trimmed = raw == null ? "" : raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
         }
-        String trimmed = raw.trim();
         ResourceId.Result parsed = ResourceId.tryParse(trimmed);
-        ids.add(parsed.isValid() ? parsed.id().asString() : trimmed);
+        return parsed.isValid() ? parsed.id().asString() : trimmed;
+    }
+
+    private static String slotName(String raw) {
+        return raw == null || raw.trim().isEmpty() ? null : raw.trim();
+    }
+
+    private static String categoryId(String raw) {
+        AttachmentCategory category = AttachmentCategory.tryParse(raw);
+        return category == null ? null : category.id();
+    }
+
+    private static String groupName(String raw) {
+        return AttachmentGroups.tryParse(raw);
+    }
+
+    private static String pathPrefix(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            List<String> segments = AttachmentInstall.parsePath(raw);
+            return segments.isEmpty() ? null : String.join(AttachmentInstall.SEPARATOR, segments);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private static String fireMode(String raw) {
+        return raw == null || raw.isBlank() ? null : raw.trim().toLowerCase(Locale.ROOT);
     }
 }
-
-

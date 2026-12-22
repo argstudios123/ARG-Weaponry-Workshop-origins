@@ -8,9 +8,11 @@ import com.arg_studios.arg_weaponry.client.render.WeaponDisplayCache;
 import com.arg_studios.arg_weaponry.client.render.WeaponModelCache;
 import com.arg_studios.arg_weaponry.client.render.WeaponStaticRenderer;
 import com.arg_studios.arg_weaponry.client.render.WeaponTextureCache;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.GunLiveState;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.model.Vec3;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
+import com.arg_studios.arg_weaponry.weapon.state.WeaponState;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.item.ItemModel;
 import net.minecraft.client.renderer.item.ItemModelResolver;
@@ -163,11 +165,20 @@ public final class WeaponStaticItemModel implements ItemModel {
         ItemStackRenderState.LayerRenderState layer = output.newLayer();
         // The stack is right here, so its own attachment state travels with the layer: no global lookup, no leakage
         // between two stacks of the same weapon.
+        // The live gun state a visibility condition can read is resolved here too: the fire mode is this stack's own,
+        // and 'isGunInHands' is known from the display context (third-person hand contexts are held; ground, head,
+        // item frame and shelf are not). Reload and aiming are per-player runtime state this static draw does not own,
+        // so they stay unknown and any rule asking about them is skipped instead of guessed.
+        WeaponState state = weapon.state(item);
+        String fireMode = state == null ? null : state.fireMode().serializedName();
+        Boolean inHands = "thirdperson_righthand".equals(contextName) || "thirdperson_lefthand".equals(contextName)
+                ? Boolean.TRUE : Boolean.FALSE;
+        GunLiveState liveState = new GunLiveState(fireMode, inHands, null, null, null);
         layer.setupSpecialModel(WeaponStaticRenderer.INSTANCE, new WeaponStaticRenderer.Target(weapon, model, texture,
                 com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(item),
                 // The stack is right here, so its ammunition count travels with the layer too: a rule conditioned on
                 // 'ammoCount' sees this stack's magazine, never the local player's.
-                weapon.animationAmmoCount(item)));
+                weapon.animationAmmoCount(item), liveState));
         // Cancel vanilla's model-cube centring, then apply the authored per-context transform about the item origin. This is
         // the only per-context transform: Blockbench applies exactly the same numbers to display_base, so no hand frame
         // correction may be added here. See RIGHT_HAND_ITEM_TRANSFORM / StaticWeaponPlacement#localTransform.

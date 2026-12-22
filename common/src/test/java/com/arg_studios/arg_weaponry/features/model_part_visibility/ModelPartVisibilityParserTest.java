@@ -48,8 +48,11 @@ class ModelPartVisibilityParserTest {
         ModelPartVisibilityFeature.ModelPartRule rule = feature.rules().get(0);
         assertEquals("scope_overlay", rule.partName());
         assertFalse(rule.visible(), "the creator asked for the bone to be hidden");
-        assertEquals(Boolean.FALSE, rule.when().attachedToWeapon());
-        assertFalse(rule.when().hasAmmoCondition(), "no ammunition condition is declared");
+        assertFalse(rule.isUnconditional(), "the rule carries a condition");
+        assertTrue(rule.when().usesAttachedFlag(), "the condition reads is_attached_to_the_weapon");
+        assertFalse(rule.when().usesLiveState(), "no live gun value is declared");
+        assertHolds(rule.when(), true, RenderState.STANDALONE);
+        assertHolds(rule.when(), false, RenderState.ON_WEAPON);
         assertEquals(0, report.count(Severity.WARNING), report.diagnostics().toString());
         assertEquals(0, report.count(Severity.ERROR));
     }
@@ -165,7 +168,7 @@ class ModelPartVisibilityParserTest {
     }
 
     @Test
-    void theNewObservationKeysAreReadFromOneRule() {
+    void theUnifiedObservationKeysAreReadFromOneRule() {
         ValidationReport report = new ValidationReport();
         ModelPartVisibilityFeature feature = ModelPartVisibilityParser.parse(object("""
                 {
@@ -184,12 +187,12 @@ class ModelPartVisibilityParserTest {
                 """), CONTEXT, report);
 
         assertNotNull(feature);
-        ModelPartConditions when = feature.rules().get(0).when();
+        PartCondition when = feature.rules().get(0).when();
         assertEquals(Set.of("arg_scope_default"), when.supportedGroups());
-        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), when.unsupportedAttachments());
-        assertTrue(when.hasAmmoCondition());
-        assertEquals(">", when.ammoCount().operator());
-        assertEquals(0, when.ammoCount().value());
+        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), when.declaredAttachmentIds());
+        assertTrue(when.usesLiveState(), "the ammunition comparison is a live value");
+        assertHolds(when, true, RenderState.onGun(Set.of(), Set.of("arg_scope_default"), 5));
+        assertHolds(when, false, RenderState.onGun(Set.of(), Set.of("arg_scope_default"), 0));
         assertEquals(0, report.count(Severity.WARNING), report.diagnostics().toString());
     }
 
@@ -215,41 +218,50 @@ class ModelPartVisibilityParserTest {
                 """), CONTEXT, new ValidationReport());
 
         assertNotNull(feature);
-        assertEquals(Set.of("arg_scope_default"), feature.rules().get(0).when().supportedGroups());
-        assertEquals(Set.of("arg_scope_default", "arg_sights_default"),
-                feature.rules().get(1).when().supportedGroups());
-        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), feature.rules().get(2).when().supportedAttachments());
-        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"),
-                feature.rules().get(3).when().supportedAttachments());
-        assertEquals(Set.of("arg_scope_default", "arg_sights_default"),
-                feature.rules().get(4).when().unsupportedGroups(),
-                "the does_not_support_ key takes an array as well");
-        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json", "arg_pack:reflex_sight"),
-                feature.rules().get(5).when().unsupportedAttachments());
+        assertHolds(feature.rules().get(0).when(), true,
+                RenderState.onGun(Set.of(), Set.of("arg_scope_default"), 30));
+        assertHolds(feature.rules().get(0).when(), false,
+                RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30));
+        assertHolds(feature.rules().get(1).when(), true,
+                RenderState.onGun(Set.of(), Set.of("arg_sights_default"), 30));
+        assertHolds(feature.rules().get(2).when(), true,
+                RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), 30));
+        assertHolds(feature.rules().get(3).when(), true,
+                RenderState.onGun(Set.of("arg_pack:reflex_sight"), Set.of(), 30));
+        assertHolds(feature.rules().get(4).when(), false,
+                RenderState.onGun(Set.of(), Set.of("arg_scope_default"), 30));
+        assertHolds(feature.rules().get(4).when(), true,
+                RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30));
+        assertHolds(feature.rules().get(5).when(), false,
+                RenderState.onGun(Set.of("arg_pack:reflex_sight"), Set.of(), 30));
+        assertHolds(feature.rules().get(5).when(), true,
+                RenderState.onGun(Set.of("arg_pack:other"), Set.of(), 30));
     }
 
     @Test
     void anArrayMeansAnyEntryForSupportsAndNoneForDoesNotSupport() {
-        ModelPartConditions supports = ModelPartVisibilityParser.parse(object("""
+        PartCondition supports = ModelPartVisibilityParser.parse(object("""
                 {"model_parts": [{"part_name": "sights", "visible": false,
                                   "when": {"supports_attachment_tag_groups": ["arg_scope_default", "arg_sights_default"]}}]}
                 """), CONTEXT, new ValidationReport()).rules().get(0).when();
-        ModelPartConditions forbids = ModelPartVisibilityParser.parse(object("""
+        PartCondition forbids = ModelPartVisibilityParser.parse(object("""
                 {"model_parts": [{"part_name": "sights", "visible": false,
                                   "when": {"does_not_support_attachment_tag_groups":
                                            ["arg_scope_default", "arg_sights_default"]}}]}
                 """), CONTEXT, new ValidationReport()).rules().get(0).when();
 
-        assertTrue(supports.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
-                Set.of("arg_scope_default"), 30)), "the first entry is fitted");
-        assertTrue(supports.attachmentMatches(RenderState.onGun(Set.of("arg_pack:reflex_sight"),
-                Set.of("arg_sights_default"), 30)), "any entry is enough");
-        assertFalse(supports.attachmentMatches(RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30)),
+        assertHolds(supports, true,
+                RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
+                        Set.of("arg_scope_default"), 30), "the first entry is fitted");
+        assertHolds(supports, true,
+                RenderState.onGun(Set.of("arg_pack:reflex_sight"), Set.of("arg_sights_default"), 30),
+                "any entry is enough");
+        assertHolds(supports, false, RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30),
                 "no entry is fitted");
 
-        assertFalse(forbids.attachmentMatches(RenderState.onGun(Set.of(), Set.of("arg_sights_default"), 30)),
-                "one forbidden entry is fitted, so the rule does not apply");
-        assertTrue(forbids.attachmentMatches(RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30)),
+        assertHolds(forbids, false, RenderState.onGun(Set.of(), Set.of("arg_sights_default"), 30),
+                "one forbidden entry is fitted, so the condition does not hold");
+        assertHolds(forbids, true, RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30),
                 "none of the forbidden entries is fitted");
     }
 
@@ -263,10 +275,13 @@ class ModelPartVisibilityParserTest {
                 """), CONTEXT, report);
 
         assertNotNull(feature);
-        ModelPartConditions when = feature.rules().get(0).when();
-        assertEquals(Set.of("arg_scope_default"), when.unsupportedGroups(),
-                "the alias fills the does_not_support_attachment_tag_groups component");
-        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), when.unsupportedAttachments());
+        PartCondition when = feature.rules().get(0).when();
+        assertEquals(Set.of("arg_scope_default"), when.supportedGroups(),
+                "the alias declares the same tag group as the canonical key");
+        assertEquals(Set.of("arg_pack:dmr_default_scope_tooltip.json"), when.declaredAttachmentIds());
+        assertHolds(when, true, RenderState.onGun(Set.of(), Set.of("arg_grips_default"), 30));
+        assertHolds(when, false, RenderState.onGun(Set.of(), Set.of("arg_scope_default"), 30));
+        assertHolds(when, false, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"), Set.of(), 30));
         assertEquals(0, report.count(Severity.WARNING), "an accepted alias is not a finding");
     }
 
@@ -359,7 +374,7 @@ class ModelPartVisibilityParserTest {
                 {"model_parts": [{"part_name": "sights", "visible": false,
                                   "when": {"supports_attachment": 7}},
                                  {"part_name": "sights", "visible": false,
-                                  "when": {"ammo_count": 0}}]}
+                                  "when": {"ammo_count": true}}]}
                 """), CONTEXT, report);
 
         assertNotNull(feature);
@@ -386,7 +401,7 @@ class ModelPartVisibilityParserTest {
         assertNotNull(feature);
         assertEquals(1, feature.rules().size(), "the gun keeps the rule about its own attachments and ammunition");
         assertEquals("sights", feature.rules().get(0).partName());
-        assertTrue(feature.rules().get(0).when().hasAmmoCondition());
+        assertTrue(feature.rules().get(0).when().usesLiveState());
         assertEquals(1, report.count(Severity.WARNING), "one warning per definition, for the dropped rule");
     }
 
@@ -407,12 +422,21 @@ class ModelPartVisibilityParserTest {
                 """), "arg_default_pack", "m100_dmr.json", new ValidationReport());
 
         assertNotNull(feature);
-        ModelPartConditions when = feature.rules().get(0).when();
+        PartCondition when = feature.rules().get(0).when();
         assertEquals(Set.of("arg_scope_default"), when.supportedGroups());
-        assertTrue(when.attachmentMatches(RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
-                Set.of("arg_scope_default"), 30)), "with the optic fitted the iron sights are hidden");
-        assertFalse(when.attachmentMatches(RenderState.onGun(Set.of(), Set.of(), 30)),
-                "with nothing fitted they are drawn");
+        assertHolds(when, true, RenderState.onGun(Set.of("arg_pack:dmr_default_scope_tooltip.json"),
+                Set.of("arg_scope_default"), 30), "with the optic fitted the condition holds");
+        assertHolds(when, false, RenderState.onGun(Set.of(), Set.of(), 30),
+                "with nothing fitted the condition does not hold");
+    }
+
+    private static void assertHolds(PartCondition condition, boolean expected, RenderState state) {
+        assertHolds(condition, expected, state, "condition truth");
+    }
+
+    private static void assertHolds(PartCondition condition, boolean expected, RenderState state, String message) {
+        assertEquals(expected ? PartCondition.Truth.TRUE : PartCondition.Truth.FALSE, condition.evaluate(state),
+                message);
     }
 
     private static JsonObject object(String json) {

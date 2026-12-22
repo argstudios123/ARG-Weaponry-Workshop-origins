@@ -1,7 +1,10 @@
 package com.arg_studios.arg_weaponry.client.camera;
 
 import com.arg_studios.arg_weaponry.Constants;
+import com.arg_studios.arg_weaponry.attachment.client.AttachmentScreenGuard;
+import com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals;
 import com.arg_studios.arg_weaponry.client.aiming.WeaponAiming;
+import com.arg_studios.arg_weaponry.client.animation.FirstPersonVisualWeapons;
 import com.arg_studios.arg_weaponry.client.animation.WeaponViewControllers;
 import com.arg_studios.arg_weaponry.client.display.WeaponDisplay;
 import com.arg_studios.arg_weaponry.client.render.WeaponDisplayCache;
@@ -51,6 +54,7 @@ public final class FirstPersonCamera {
 
     private static WeaponModel model;
     private static WeaponDefinition ownerDefinition;
+    private static WeaponItem ownerItem;
     private static String ownerItemId;
     private static String animationName;
     private static boolean reportedScaleChannel;
@@ -80,6 +84,7 @@ public final class FirstPersonCamera {
         }
         model = resolved;
         ownerDefinition = item.definition();
+        ownerItem = item;
         ownerItemId = String.valueOf(BuiltInRegistries.ITEM.getKey(item));
         animationName = null;
     }
@@ -95,16 +100,24 @@ public final class FirstPersonCamera {
      * @return the transform, or {@code null} when no camera animation applies
      */
     public static CameraTransform transformForFrame(float partialTick) {
-        if (model == null || !isActiveFor(Minecraft.getInstance().player)) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (model == null || ownerItem == null || !isActiveFor(minecraft.player)) {
             return null;
         }
-        WeaponPose pose = WeaponViewControllers.instance().mainHandPoseForFrame(partialTick);
+        // Always sample the gameplay pose first: this is also what observes a slot change between two ticks. While the
+        // Attachments Menu drives the main hand, its pose replaces the gameplay one for the camera exactly as it replaces
+        // it for the first-person pass, so any camera-bone channel in it drives the view without naming a clip.
+        WeaponPose gameplayPose = WeaponViewControllers.instance().mainHandPoseForFrame(partialTick);
+        WeaponPose pose = cameraPoseForFrame(minecraft, gameplayPose, partialTick);
         if (pose == null) {
             return null;
         }
-        // The camera reads the same constrained pose as the weapon, otherwise the ADS constraint would move the gun while
-        // leaving the camera on the unconstrained animation.
-        pose = WeaponAiming.constrainPose(pose, model, ownerDefinition, partialTick);
+        // The camera reads the same constrained gameplay pose as the weapon, otherwise the ADS constraint would move the
+        // gun while leaving the camera on the unconstrained animation. A menu pose is never aim-constrained, matching the
+        // first-person pass.
+        if (pose == gameplayPose) {
+            pose = WeaponAiming.constrainPose(pose, model, ownerDefinition, partialTick);
+        }
         if (CameraBoneAnimation.hasScaleChannel(pose) && !reportedScaleChannel) {
             reportedScaleChannel = true;
             Constants.LOG.info("[ARG] The animation '{}' scales the '{}' bone. A camera cannot be scaled in Minecraft's "
@@ -114,6 +127,54 @@ public final class FirstPersonCamera {
         CameraTransform computed = CameraBoneAnimation.compute(model, pose);
         animationName = pose.animationName();
         return computed;
+    }
+
+    /**
+     * Chooses the pose the camera-bone animation reads this frame.
+     *
+     * <p>The Attachments Menu is the only screen allowed to substitute its pose. It may do so while it is the current
+     * screen and while its closing hand-off is still blending after dismissal with no other screen open; every other
+     * screen (pause, inventory, chat, ...) leaves the camera on the gameplay pose exactly as before.</p>
+     *
+     * @param minecraft    the client
+     * @param gameplayPose the gameplay pose sampled for this frame, may be {@code null}
+     * @param partialTick  the frame's partial tick
+     * @return the pose to read, or {@code null} when neither source has a pose
+     */
+    private static WeaponPose cameraPoseForFrame(Minecraft minecraft, WeaponPose gameplayPose, float partialTick) {
+        boolean attachmentScreen = AttachmentScreenGuard.isScreenOpen(minecraft);
+        boolean anyScreen = minecraft.gui != null && minecraft.gui.screen() != null;
+        boolean otherScreen = anyScreen && !attachmentScreen;
+        boolean screenMayDrive = CameraPoseSelection.screenMayDriveCamera(attachmentScreen,
+                AttachmentScreenVisuals.isActive(), otherScreen);
+        WeaponPose screenPose = screenMayDrive ? screenPoseForFrame(partialTick) : null;
+        return CameraPoseSelection.choose(screenMayDrive, screenPose, gameplayPose);
+    }
+
+    /**
+     * Samples the pose the Attachments Menu draws on the main hand this frame, composed through the weapon's grip runtime
+     * exactly like the first-person pass does.
+     *
+     * <p>No clip name is examined: {@link AttachmentScreenVisuals#poseFor} returns whatever animation the menu timeline is
+     * playing (opening, loop, slot pose, locomotion, jump or closing hand-off), so any current or future animation with a
+     * camera-bone channel animates the camera automatically.</p>
+     *
+     * @param partialTick the frame's partial tick
+     * @return the composed menu pose, or {@code null} when the menu is not driving the main hand
+     */
+    private static WeaponPose screenPoseForFrame(float partialTick) {
+        if (ownerItem == null) {
+            return null;
+        }
+        WeaponPose fallback = FirstPersonVisualWeapons.rawPoseFor(InteractionHand.MAIN_HAND, partialTick);
+        WeaponPose screenPose = AttachmentScreenVisuals.poseFor(InteractionHand.MAIN_HAND, ownerItem, partialTick,
+                fallback);
+        if (screenPose == null) {
+            return null;
+        }
+        WeaponPose composed = FirstPersonVisualWeapons.composeScreenPose(InteractionHand.MAIN_HAND, screenPose,
+                AttachmentScreenVisuals.influence(partialTick));
+        return composed != null ? composed : screenPose;
     }
 
     /**
@@ -204,6 +265,7 @@ public final class FirstPersonCamera {
     public static void clear() {
         model = null;
         ownerDefinition = null;
+        ownerItem = null;
         ownerItemId = null;
         animationName = null;
     }

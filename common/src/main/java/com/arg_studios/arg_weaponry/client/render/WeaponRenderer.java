@@ -10,6 +10,7 @@ import com.arg_studios.arg_weaponry.client.model.WeaponStaticItemModel;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
 import com.arg_studios.arg_weaponry.features.magazine_override.MagazineBones;
 import com.arg_studios.arg_weaponry.features.magazine_override.MagazineOverrideResolver;
+import com.arg_studios.arg_weaponry.features.model_part_visibility.GunLiveState;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.HiddenBones;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityParser;
 import com.arg_studios.arg_weaponry.features.model_part_visibility.ModelPartVisibilityResolver;
@@ -230,6 +231,22 @@ public final class WeaponRenderer {
                                             org.joml.Matrix4f placement, List<MuzzleFlash.Active> muzzleFlashes,
                                             com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
                                             float scopeAimProgress, int ammoCount) {
+        return submitFirstPerson(item, poseStack, collector, lightCoords, pose, armRig, placement, muzzleFlashes,
+                attachments, scopeAimProgress, ammoCount, GunLiveState.UNKNOWN);
+    }
+
+    /**
+     * Submits the first-person geometry with the live gun state a {@code model_part_visibility} condition can read
+     * (selected fire mode, held context, reload and aiming).
+     *
+     * @param liveState the live state of this draw, never {@code null} (use {@link GunLiveState#UNKNOWN})
+     * @return {@code true} when geometry was submitted
+     */
+    public static boolean submitFirstPerson(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
+                                            int lightCoords, WeaponPose pose, PlayerArmRig.Rig armRig,
+                                            org.joml.Matrix4f placement, List<MuzzleFlash.Active> muzzleFlashes,
+                                            com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                                            float scopeAimProgress, int ammoCount, GunLiveState liveState) {
         Resolved resolved = resolve(item);
         if (resolved == null) {
             return false;
@@ -241,7 +258,8 @@ public final class WeaponRenderer {
         // development weapons are enabled, so a normal client always takes the static path below.
         WeaponPose appliedPose = pose != null ? pose : DevelopmentAnimationPose.poseFor(item.pack(), resolved.display());
 
-        Materials materials = materials(item, model, texture, muzzleFlashes, attachments, scopeAimProgress, ammoCount);
+        Materials materials = materials(item, model, texture, muzzleFlashes, attachments, scopeAimProgress, ammoCount,
+                liveState);
 
 
         poseStack.pushPose();
@@ -519,13 +537,27 @@ public final class WeaponRenderer {
                                        int lightCoords,
                                        com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
                                        int ammoCount) {
+        return submitStatic(item, poseStack, collector, lightCoords, attachments, ammoCount, GunLiveState.UNKNOWN);
+    }
+
+    /**
+     * Submits a weapon as a static model with its attachments, ammunition count and live gun state.
+     *
+     * @param liveState the live state this display context knows, never {@code null}
+     * @return {@code true} when geometry was submitted
+     */
+    public static boolean submitStatic(WeaponItem item, PoseStack poseStack, SubmitNodeCollector collector,
+                                       int lightCoords,
+                                       com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
+                                       int ammoCount, GunLiveState liveState) {
         Resolved resolved = resolve(item);
         if (resolved == null) {
             return false;
         }
         // Glowing parts are part of the weapon, not of the first-person view, so the static draw uses the same
         // materials. A flash is deliberately absent: it belongs to a shot, and a shot only happens in first person.
-        Materials materials = materials(item, resolved.model(), resolved.texture(), null, attachments, 0.0F, ammoCount);
+        Materials materials = materials(item, resolved.model(), resolved.texture(), null, attachments, 0.0F, ammoCount,
+                liveState);
         boolean submitted = false;
         // [render_optimization] With the experimental GPU path on, the whole static weapon is drawn as one baked buffer
         // shared by every identical copy in the world; otherwise this batch does nothing. The loop itself is unchanged.
@@ -683,7 +715,7 @@ public final class WeaponRenderer {
     private static Materials materials(WeaponItem item, WeaponModel model, Identifier texture,
                                        List<MuzzleFlash.Active> muzzleFlashes,
                                        com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree attachments,
-                                       float scopeAimProgress, int ammoCount) {
+                                       float scopeAimProgress, int ammoCount, GunLiveState liveState) {
         Set<String> glowingBones = GlowingWeaponParts.bonesOf(item.pack(), item.definition(), model);
         RenderType glow = glowingBones.isEmpty() ? null : glowRenderType(texture);
         com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree tree = attachments == null
@@ -695,7 +727,8 @@ public final class WeaponRenderer {
         RenderState renderState = com.arg_studios.arg_weaponry.features.model_part_visibility.RenderStates
                 .ofGun(tree, com.arg_studios.arg_weaponry.attachment.client.AttachmentPreview
                         .ghostOf(com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer
-                                .weaponKey(item)), ammoCount);
+                                .weaponKey(item)), ammoCount)
+                .withLive(liveState);
         ModelPartVisibilityResolver visibility = visibility(item, model);
         // [magazine_override] Every magazine bone except the one the fitted magazine selects is hidden; the gun's own
         // model_part_visibility rules are combined with that answer and hiding wins, so no bone either feature hides can
