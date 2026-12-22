@@ -206,7 +206,7 @@ final class ServerEquipAuthority {
                 }
             }
         }
-        EquipSoundBroadcast.draw(player, definition, firstDraw, ammoCount <= 0);
+        EquipSoundBroadcast.draw(player, definition, stack, firstDraw, ammoCount <= 0);
     }
 
     // ------------------------------------------------------------------ requests
@@ -270,7 +270,7 @@ final class ServerEquipAuthority {
         }
         phases.put(id, EquipPhase.holstering(currentSlot, HeldWeapon.itemIdOf(stack), selection.clip(),
                 EquipTiming.secondsToTicks(selection.durationSeconds()), targetSlot));
-        EquipSoundBroadcast.holster(player, definition, ammoCount <= 0);
+        EquipSoundBroadcast.holster(player, definition, stack, ammoCount <= 0);
     }
 
     /**

@@ -220,7 +220,8 @@ public final class WeaponFireService {
         // so passing the shooter as the excluded entity is what keeps the shot from being heard twice. The selection is
         // the same one the shooter's client makes, from the same profile and groups, so exactly one sound is heard.
         WeaponSoundBroadcast.shot(player, definition, muzzle,
-                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.groupsOf(stack));
+                com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles.groupsOf(stack),
+                com.arg_studios.arg_weaponry.features.sounds.EquippedSoundRules.of(stack, definition));
 
         // A shot outranks an inspection: the authoritative session ends here, and the client drops the clip when it
         // receives the accepted-shot result.

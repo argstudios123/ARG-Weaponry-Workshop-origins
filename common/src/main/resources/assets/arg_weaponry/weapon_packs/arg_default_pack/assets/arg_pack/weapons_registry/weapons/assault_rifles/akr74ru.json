@@ -155,7 +155,10 @@
     {
       "name": "anim.model.fire",
       "duration": 0.36,
-      "when": "ammoCount > 0"
+      "when":[
+        "ammoCount > 0",
+        "random"
+      ]
     },
     {
       "name": "anim.model.fire2",
@@ -351,8 +354,16 @@
               "arg_stocks_default"
             ]
           }
+        },
+        {
+          "part_name" : "no_stock",
+          "visible" : true,
+          "when" : {
+            "supports_attachment_tag_groups" : [
+              "arg_stocks_default"
+            ]
+          }
         }
-
       ]
     },
 

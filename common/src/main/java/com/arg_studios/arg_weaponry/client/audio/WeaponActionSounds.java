@@ -2,13 +2,16 @@ package com.arg_studios.arg_weaponry.client.audio;
 
 import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile;
 import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfiles;
+import com.arg_studios.arg_weaponry.features.sounds.EquippedSoundRules;
+import com.arg_studios.arg_weaponry.features.sounds.SoundOverrides;
+import com.arg_studios.arg_weaponry.features.sounds.SoundSelection;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
-import com.arg_studios.arg_weaponry.weapon.audio.FiringSoundSelection;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundKey;
 import com.arg_studios.arg_weaponry.weapon.audio.WeaponSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 
@@ -53,14 +56,19 @@ public final class WeaponActionSounds {
         ItemStack stack = player.getItemInHand(hand);
         Set<String> groups = MuzzleProfiles.groupsOf(stack);
         MuzzleProfile profile = MuzzleProfiles.of(stack);
-        FiringSoundSelection.Selection firing = FiringSoundSelection.select(definition, profile, groups);
+        // [sound feature] The rules of the fitted attachments and of the weapon itself, read from the stack's own tree,
+        // so a magazine or a barrel can replace any of the weapon's sounds - the shot included.
+        SoundOverrides overrides = EquippedSoundRules.of(stack, definition);
+        SoundSelection.Selection firing = SoundSelection.selectFire(definition, profile, groups, overrides);
         if (firing != null) {
             WeaponAudio.playWorld(definition, firing.key(), firing.set());
         }
         if (hit) {
-            WeaponSoundKey feedback = WeaponSounds.hitKey(definition.sounds(), headshot, killed);
+            // Hit feedback follows the same precedence as every other sound: an attachment or weapon rule first, then the
+            // declared classic key; with no rule anywhere this is exactly WeaponSounds.hitKey.
+            SoundSelection.Selection feedback = SoundSelection.hit(definition, overrides, groups, headshot, killed);
             if (feedback != null) {
-                WeaponAudio.playFirstPerson(definition, feedback);
+                WeaponAudio.playFirstPerson(definition, feedback.key(), feedback.set());
             }
         }
     }
@@ -78,7 +86,7 @@ public final class WeaponActionSounds {
         }
         // Tracked: a reload cancelled by another action must stop its own remaining audio.
         ActionSoundHandles.track(ActionSoundHandles.Action.RELOAD, hand,
-                WeaponAudio.playFirstPersonTracked(definition, WeaponSounds.reloadKey(emptyMagazine)));
+                playTracked(hand, definition, WeaponSounds.reloadKey(emptyMagazine)));
     }
 
     /**
@@ -95,7 +103,25 @@ public final class WeaponActionSounds {
         // Tracked: firing, a reload or a weapon change interrupts an inspection, and the interrupted inspection must not
         // keep playing its remaining audio.
         ActionSoundHandles.track(ActionSoundHandles.Action.INSPECT, hand,
-                WeaponAudio.playFirstPersonTracked(definition, WeaponSounds.inspectKey(emptyMagazine)));
+                playTracked(hand, definition, WeaponSounds.inspectKey(emptyMagazine)));
+    }
+
+    /**
+     * Resolves one key for the weapon held in a hand - an attachment or weapon rule first, then the classic key - and
+     * plays it as a tracked first-person sound.
+     *
+     * @param hand       the hand holding the weapon
+     * @param definition the weapon held there
+     * @param key        the sound of the action that just happened
+     * @return the started instance, or {@code null} when the action is silent
+     */
+    private static SoundInstance playTracked(InteractionHand hand, WeaponDefinition definition, WeaponSoundKey key) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        ItemStack stack = player == null ? ItemStack.EMPTY : player.getItemInHand(hand);
+        SoundSelection.Selection selection = SoundSelection.select(definition, EquippedSoundRules.of(stack, definition),
+                key, MuzzleProfiles.groupsOf(stack));
+        return selection == null ? null
+                : WeaponAudio.playFirstPersonTracked(definition, selection.key(), selection.set());
     }
 
     /**
@@ -130,10 +156,26 @@ public final class WeaponActionSounds {
      * @param emptyMagazine whether its magazine is empty
      */
     public static void draw(WeaponDefinition definition, boolean firstDraw, boolean emptyMagazine) {
+        draw(definition, ItemStack.EMPTY, firstDraw, emptyMagazine);
+    }
+
+    /**
+     * Plays the draw sound of a weapon, letting its fitted attachments replace it.
+     *
+     * @param definition    the weapon being drawn, may be {@code null}
+     * @param stack         the drawn stack, whose fitted attachments contribute their {@code sound} rules; may be
+     *                      {@code null} or empty for a caller that has no stack
+     * @param firstDraw     whether this is the stack's first draw
+     * @param emptyMagazine whether its magazine is empty
+     */
+    public static void draw(WeaponDefinition definition, ItemStack stack, boolean firstDraw, boolean emptyMagazine) {
         if (definition == null) {
             return;
         }
-        playFirstPlayable(definition, WeaponSounds.drawKeys(definition.sounds(), firstDraw, emptyMagazine));
+        ItemStack source = stack == null ? ItemStack.EMPTY : stack;
+        Set<String> groups = MuzzleProfiles.groupsOf(source);
+        playFirstPlayable(definition, SoundSelection.chain(definition, EquippedSoundRules.of(source, definition), groups,
+                SoundSelection.drawCandidates(firstDraw, emptyMagazine)));
     }
 
     /**
@@ -143,25 +185,40 @@ public final class WeaponActionSounds {
      * @param emptyMagazine whether its magazine was empty
      */
     public static void holster(WeaponDefinition definition, boolean emptyMagazine) {
-        if (definition == null) {
-            return;
-        }
-        playFirstPlayable(definition, WeaponSounds.holsterKeys(definition.sounds(), emptyMagazine));
+        holster(definition, ItemStack.EMPTY, emptyMagazine);
     }
 
     /**
-     * Plays the first key of the chain that the client can actually start.
+     * Plays the holster sound of a weapon, letting its fitted attachments replace it.
+     *
+     * @param definition    the weapon being put away, may be {@code null}
+     * @param stack         the stack being put away, whose fitted attachments contribute their {@code sound} rules; may
+     *                      be {@code null} or empty for a caller that has no stack
+     * @param emptyMagazine whether its magazine was empty
+     */
+    public static void holster(WeaponDefinition definition, ItemStack stack, boolean emptyMagazine) {
+        if (definition == null) {
+            return;
+        }
+        ItemStack source = stack == null ? ItemStack.EMPTY : stack;
+        Set<String> groups = MuzzleProfiles.groupsOf(source);
+        playFirstPlayable(definition, SoundSelection.chain(definition, EquippedSoundRules.of(source, definition), groups,
+                SoundSelection.holsterCandidates(emptyMagazine)));
+    }
+
+    /**
+     * Plays the first resolved selection that the client can actually start.
      *
      * <p>{@link WeaponAudio#playFirstPerson} already refuses an unconfigured, invalid or unregistered identifier (and
      * reports each one once), so this loop needs no knowledge of identifiers or of the sound registry: it simply asks the
      * next variant.</p>
      *
-     * @param definition the weapon whose sound to play
-     * @param keys       the declared keys, best first
+     * @param definition  the weapon whose sound to play
+     * @param selections  the resolved selections, best first
      */
-    private static void playFirstPlayable(WeaponDefinition definition, List<WeaponSoundKey> keys) {
-        for (WeaponSoundKey key : keys) {
-            if (WeaponAudio.playFirstPerson(definition, key)) {
+    private static void playFirstPlayable(WeaponDefinition definition, List<SoundSelection.Selection> selections) {
+        for (SoundSelection.Selection selection : selections) {
+            if (WeaponAudio.playFirstPerson(definition, selection.key(), selection.set())) {
                 return;
             }
         }

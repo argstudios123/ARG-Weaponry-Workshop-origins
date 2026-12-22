@@ -2,6 +2,8 @@ package com.arg_studios.arg_weaponry.weapon.audio;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.attachment.muzzle.MuzzleProfile;
+import com.arg_studios.arg_weaponry.features.sounds.SoundOverrides;
+import com.arg_studios.arg_weaponry.features.sounds.SoundSelection;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,7 +41,7 @@ public final class WeaponSoundBroadcast {
     /**
      * Plays the weapon's firing sound to every player except the shooter.
      *
-     * <p>The sound is resolved by {@link FiringSoundSelection} from the same inputs the shooter's own client uses - the
+     * <p>The sound is resolved by {@link SoundSelection} from the same inputs the shooter's own client uses - the
      * weapon definition, the fitted attachments' effective muzzle profile and their groups - so both sides play the same
      * take, and a suppressed shot can never be broadcast alongside the normal one.</p>
      *
@@ -51,10 +53,30 @@ public final class WeaponSoundBroadcast {
      */
     public static boolean shot(ServerPlayer shooter, WeaponDefinition definition, MuzzleProfile profile,
                                Set<String> groups) {
+        return shot(shooter, definition, profile, groups, definition == null ? null : SoundOverrides.of(definition));
+    }
+
+    /**
+     * Plays the weapon's firing sound to every player except the shooter, with the sound rules of the fitted
+     * attachments taken into account.
+     *
+     * <p>The {@code overrides} are the {@code sound} feature rules of the stack the shot came from - the server reads
+     * them from the same installed tree the client does, so a magazine or a barrel that replaces the firing sound
+     * replaces it for every listener, not only for the shooter.</p>
+     *
+     * @param shooter    the player who fired
+     * @param definition the weapon definition of the fired weapon
+     * @param profile    the effective muzzle profile of the fired weapon, may be {@code null}
+     * @param groups     the groups of the attachments fitted to the fired weapon, may be {@code null}
+     * @param overrides  the sound rules of the weapon and its fitted attachments, may be {@code null}
+     * @return {@code true} when a sound was broadcast
+     */
+    public static boolean shot(ServerPlayer shooter, WeaponDefinition definition, MuzzleProfile profile,
+                               Set<String> groups, SoundOverrides overrides) {
         if (shooter == null || definition == null) {
             return false;
         }
-        FiringSoundSelection.Selection selection = FiringSoundSelection.select(definition, profile, groups);
+        SoundSelection.Selection selection = SoundSelection.selectFire(definition, profile, groups, overrides);
         if (selection == null) {
             // Documented: no firing entry means the weapon is silent for everyone, never a substitute.
             return false;

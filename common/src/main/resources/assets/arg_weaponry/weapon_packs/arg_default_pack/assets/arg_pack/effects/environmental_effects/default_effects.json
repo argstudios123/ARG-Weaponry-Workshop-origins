@@ -30,7 +30,7 @@
     "stone": {
       "enabled": true,
       "particle": "arg_pack:stone_impact",
-      "count": 5
+      "count": 9
     },
 
     "wood": {
@@ -48,7 +48,7 @@
     "glass": {
       "enabled": true,
       "particle": "arg_pack:glass_impact",
-      "count": 6
+      "count": 13
     }
   },
 

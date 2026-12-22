@@ -215,6 +215,8 @@ final class ClientEquipController {
             return;
         }
         if (!holsterSoundAlreadyPlayed && previous != null && previous.definition() != null) {
+            // The outgoing stack is no longer in hand, so this paired switch resolves the outgoing weapon's classic
+            // holster keys: the attachment rules of a stack are only readable while the stack still exists.
             WeaponActionSounds.holster(previous.definition(), previous.emptyMagazine());
         }
         if (current != null) {
@@ -223,7 +225,7 @@ final class ClientEquipController {
             boolean firstDraw = selection != null
                     ? com.arg_studios.arg_weaponry.client.animation.ClientHandoffVisuals.firstDrawSound(current, selection)
                     : FirstDrawFlag.shouldUseFirstDraw(stack, slot, HeldWeapon.itemIdOf(stack));
-            WeaponActionSounds.draw(current, firstDraw, stack.getItem() instanceof WeaponItem weapon
+            WeaponActionSounds.draw(current, stack, firstDraw, stack.getItem() instanceof WeaponItem weapon
                     && weapon.animationAmmoCount(stack) <= 0);
         }
     }
@@ -365,7 +367,7 @@ final class ClientEquipController {
                 EquipTiming.secondsToTicks(played.durationSeconds()), targetSlot);
         phases.put(id, holster);
         cancelConflictingActions();
-        WeaponActionSounds.holster(definition, ammoCount <= 0);
+        WeaponActionSounds.holster(definition, stack, ammoCount <= 0);
         // The server cannot observe a switch that has not been applied yet, so it is told that one started.
         Services.NETWORK.sendToServer(new EquipActionPayload(EquipActionPayload.ACTION_START_HOLSTER, targetSlot,
                 ++requestSequence));

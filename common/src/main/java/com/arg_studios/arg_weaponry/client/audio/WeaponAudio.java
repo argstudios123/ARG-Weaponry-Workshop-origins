@@ -98,6 +98,22 @@ public final class WeaponAudio {
     }
 
     /**
+     * Plays a specific sound set as a first-person (non-positional) sound.
+     *
+     * <p>Used by the actions whose set was resolved by the sound feature - a reload or inspect an attachment overrides,
+     * for instance - so they get the same variant rotation, pitch and volume variation and reporting every other key
+     * gets.</p>
+     *
+     * @param definition the weapon whose sound to play, may be {@code null}
+     * @param key        the key the set belongs to, used for the rotation and for diagnostics
+     * @param set        the samples to play, may be {@code null} to use the weapon's own key set
+     * @return {@code true} when a sound instance was started
+     */
+    public static boolean playFirstPerson(WeaponDefinition definition, WeaponSoundKey key, WeaponSoundSet set) {
+        return playFirstPersonTracked(definition, key, set) != null;
+    }
+
+    /**
      * Plays a first-person sound and returns the instance, so its owner can stop exactly this playback.
      *
      * <p>Milestone 10S needs the instance, not just "did something play": an inspection interrupted by a shot must stop
@@ -109,7 +125,22 @@ public final class WeaponAudio {
      * @return the instance that was started, or {@code null} when nothing played
      */
     public static SoundInstance playFirstPersonTracked(WeaponDefinition definition, WeaponSoundKey key) {
-        Playback playback = resolvePlayback(definition, key, RANDOM::nextInt);
+        return playFirstPersonTracked(definition, key, null);
+    }
+
+    /**
+     * Plays a specific sound set as a tracked first-person sound; see {@link #playFirstPersonTracked(WeaponDefinition,
+     * WeaponSoundKey)} and {@link #playFirstPerson(WeaponDefinition, WeaponSoundKey, WeaponSoundSet)}.
+     *
+     * @param definition the weapon whose sound to play, may be {@code null}
+     * @param key        the key the set belongs to, used for the rotation and for diagnostics
+     * @param set        the samples to play, may be {@code null} to use the weapon's own key set
+     * @return the instance that was started, or {@code null} when nothing played
+     */
+    public static SoundInstance playFirstPersonTracked(WeaponDefinition definition, WeaponSoundKey key,
+                                                       WeaponSoundSet set) {
+        Playback playback = set == null ? resolvePlayback(definition, key, RANDOM::nextInt)
+                : resolvePlayback(definition, key, set, RANDOM::nextInt);
         if (playback == null) {
             return null;
         }
@@ -142,7 +173,7 @@ public final class WeaponAudio {
      * Plays a specific sound set (rather than the one a key resolves to) positionally at the local player.
      *
      * <p>Used by the conditional firing sounds of the weapon's {@code sound} feature: the set was selected from the
-     * weapon's own document by {@code FiringSoundSelection}, so this method only has to play it with the same variation,
+     * weapon's own document by {@code SoundSelection}, so this method only has to play it with the same variation,
      * variant rotation and reporting every other key gets.</p>
      *
      * @param definition the weapon whose sound to play, may be {@code null}
@@ -278,6 +309,8 @@ public final class WeaponAudio {
         REPORTED.clear();
         VARIANTS.reset();
         ActionSoundHandles.reset();
+        // The sound feature's own diagnostics are reported once per weapon and property, so they are forgotten here too.
+        com.arg_studios.arg_weaponry.features.sounds.SoundRules.invalidate();
     }
 
     private static void reportOnce(String key, String message, Object... arguments) {

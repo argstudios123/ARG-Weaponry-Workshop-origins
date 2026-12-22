@@ -1,4 +1,4 @@
-package com.arg_studios.arg_weaponry.weapon.audio;
+package com.arg_studios.arg_weaponry.features.sounds;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -14,6 +14,8 @@ import com.arg_studios.arg_weaponry.features.conditions.AttachmentTagGroupCondit
 import com.arg_studios.arg_weaponry.json.JsoncReader;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundKey;
+import com.arg_studios.arg_weaponry.weapon.audio.WeaponSoundSet;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +27,7 @@ import java.util.Set;
  * <p>The client and the server both call this policy, so these cases are the contract that keeps them from playing two
  * different shots - and that keeps a normal and a suppressed sound from ever being heard together.</p>
  */
-class FiringSoundSelectionTest {
+class SoundSelectionTest {
 
     private static final String WEAPON_WITH_CONDITIONAL = """
             {
@@ -57,14 +59,14 @@ class FiringSoundSelectionTest {
     void aConditionalEntryIsUsedOnlyWhileItsGroupIsFitted() {
         WeaponDefinition definition = weapon(WEAPON_WITH_CONDITIONAL);
 
-        FiringSoundSelection.Selection plain =
-                FiringSoundSelection.select(definition, MuzzleProfile.NONE, Set.of());
+        SoundSelection.Selection plain =
+                SoundSelection.selectFire(definition, MuzzleProfile.NONE, Set.of());
         assertNotNull(plain);
         assertFalse(plain.suppressed());
         assertEquals("arg_pack:test.fire", plain.set().primary().asString(), "the weapon's normal shot");
 
-        FiringSoundSelection.Selection suppressed =
-                FiringSoundSelection.select(definition, SILENCED, Set.of("arg_muzzle_default", "arg_suppressors_default"));
+        SoundSelection.Selection suppressed =
+                SoundSelection.selectFire(definition, SILENCED, Set.of("arg_muzzle_default", "arg_suppressors_default"));
         assertNotNull(suppressed);
         assertTrue(suppressed.suppressed());
         assertEquals(WeaponSoundKey.FIRE_SUPPRESSED, suppressed.key());
@@ -77,8 +79,8 @@ class FiringSoundSelectionTest {
     void aConditionalEntryThatDoesNotMatchFallsBackToTheNormalShot() {
         WeaponDefinition definition = weapon(WEAPON_WITH_CONDITIONAL);
 
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(definition, SILENCED, Set.of("arg_stocks_default"));
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(definition, SILENCED, Set.of("arg_stocks_default"));
 
         assertNotNull(selection);
         assertFalse(selection.suppressed(), "the silencer is fitted but the sound's condition does not match");
@@ -96,14 +98,14 @@ class FiringSoundSelectionTest {
                 }
                 """);
 
-        FiringSoundSelection.Selection suppressed =
-                FiringSoundSelection.select(definition, SILENCED, Set.of());
+        SoundSelection.Selection suppressed =
+                SoundSelection.selectFire(definition, SILENCED, Set.of());
         assertNotNull(suppressed);
         assertEquals(WeaponSoundKey.FIRE_SUPPRESSED, suppressed.key());
         assertEquals("arg_pack:test.fire_suppressed", suppressed.set().primary().asString());
 
-        FiringSoundSelection.Selection plain =
-                FiringSoundSelection.select(definition, MuzzleProfile.NONE, Set.of());
+        SoundSelection.Selection plain =
+                SoundSelection.selectFire(definition, MuzzleProfile.NONE, Set.of());
         assertNotNull(plain);
         assertEquals(WeaponSoundKey.FIRE, plain.key());
         assertEquals("arg_pack:test.fire", plain.set().primary().asString());
@@ -120,7 +122,7 @@ class FiringSoundSelectionTest {
                 }
                 """);
 
-        FiringSoundSelection.Selection selection = FiringSoundSelection.select(definition, SILENCED, Set.of());
+        SoundSelection.Selection selection = SoundSelection.selectFire(definition, SILENCED, Set.of());
 
         assertNotNull(selection, "the documented fallback, never silence");
         assertFalse(selection.suppressed());
@@ -141,8 +143,8 @@ class FiringSoundSelectionTest {
                 {"feature_type": "muzzles", "suppressor": true, "use_suppressor_sound": false}
                 """));
 
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(definition, quietSilencer, Set.of());
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(definition, quietSilencer, Set.of());
 
         assertNotNull(selection);
         assertEquals(WeaponSoundKey.FIRE, selection.key());
@@ -159,8 +161,8 @@ class FiringSoundSelectionTest {
                 }
                 """);
 
-        assertNull(FiringSoundSelection.select(definition, MuzzleProfile.NONE, Set.of()));
-        assertNull(FiringSoundSelection.select(null, SILENCED, Set.of()));
+        assertNull(SoundSelection.selectFire(definition, MuzzleProfile.NONE, Set.of()));
+        assertNull(SoundSelection.selectFire(null, SILENCED, Set.of()));
     }
 
     @Test
@@ -179,8 +181,8 @@ class FiringSoundSelectionTest {
                 }
                 """);
 
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(definition, SILENCED, Set.of("arg_muzzle_default"));
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(definition, SILENCED, Set.of("arg_muzzle_default"));
 
         assertNotNull(selection);
         assertEquals(2, selection.set().size(), "multiple samples keep working");
@@ -214,8 +216,8 @@ class FiringSoundSelectionTest {
 
     @Test
     void caseANoAttachmentPlaysTheNormalSound() {
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(weapon(SUPPRESSOR_RULE), MuzzleProfile.NONE, Set.of());
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(weapon(SUPPRESSOR_RULE), MuzzleProfile.NONE, Set.of());
 
         assertNotNull(selection);
         assertFalse(selection.suppressed());
@@ -224,8 +226,8 @@ class FiringSoundSelectionTest {
 
     @Test
     void caseBAttachmentThatIsNotASuppressorPlaysTheNormalSound() {
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(weapon(SUPPRESSOR_RULE), plainDevice(), PLAIN_DEVICE);
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(weapon(SUPPRESSOR_RULE), plainDevice(), PLAIN_DEVICE);
 
         assertNotNull(selection, "the shot is never silent because a device is fitted");
         assertFalse(selection.suppressed(), "a plain muzzle device is not a suppressor");
@@ -235,8 +237,8 @@ class FiringSoundSelectionTest {
 
     @Test
     void caseCAnActualSuppressorPlaysTheConfiguredSuppressedSound() {
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(weapon(SUPPRESSOR_RULE), SILENCED, SUPPRESSOR_DEVICE);
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(weapon(SUPPRESSOR_RULE), SILENCED, SUPPRESSOR_DEVICE);
 
         assertNotNull(selection);
         assertTrue(selection.suppressed());
@@ -260,14 +262,14 @@ class FiringSoundSelectionTest {
                   "sounds": {"fire": "arg_pack:test.fire", "fire_suppressed": "arg_pack:test.fire_suppressed"}
                 }
                 """);
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(classic, quietSilencer, SUPPRESSOR_DEVICE);
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(classic, quietSilencer, SUPPRESSOR_DEVICE);
         assertNotNull(selection);
         assertEquals(WeaponSoundKey.FIRE, selection.key(), "no request, no silenced sound");
 
         // A weapon that *does* configure a suppressor rule keeps the documented exception: an explicit rule wins.
-        FiringSoundSelection.Selection conditional =
-                FiringSoundSelection.select(weapon(SUPPRESSOR_RULE), quietSilencer, SUPPRESSOR_DEVICE);
+        SoundSelection.Selection conditional =
+                SoundSelection.selectFire(weapon(SUPPRESSOR_RULE), quietSilencer, SUPPRESSOR_DEVICE);
         assertNotNull(conditional);
         assertEquals("arg_pack:test.silenced", conditional.set().primary().asString());
     }
@@ -289,8 +291,8 @@ class FiringSoundSelectionTest {
                 }
                 """);
 
-        FiringSoundSelection.Selection selection =
-                FiringSoundSelection.select(definition, plainDevice(), PLAIN_DEVICE);
+        SoundSelection.Selection selection =
+                SoundSelection.selectFire(definition, plainDevice(), PLAIN_DEVICE);
 
         assertNotNull(selection);
         assertFalse(selection.suppressed(), "the device is not a suppressor");
@@ -304,9 +306,9 @@ class FiringSoundSelectionTest {
         WeaponDefinition definition = weapon(SUPPRESSOR_RULE);
 
         assertEquals("arg_pack:test.fire",
-                FiringSoundSelection.select(definition, plainDevice(), PLAIN_DEVICE).set().primary().asString());
+                SoundSelection.selectFire(definition, plainDevice(), PLAIN_DEVICE).set().primary().asString());
         assertEquals("arg_pack:test.silenced",
-                FiringSoundSelection.select(definition, SILENCED, SUPPRESSOR_DEVICE).set().primary().asString());
+                SoundSelection.selectFire(definition, SILENCED, SUPPRESSOR_DEVICE).set().primary().asString());
     }
 
     @Test
@@ -329,23 +331,23 @@ class FiringSoundSelectionTest {
                 """);
 
         assertEquals("arg_pack:test.braked",
-                FiringSoundSelection.select(definition, plainDevice(), Set.of("arg_muzzle_default"))
+                SoundSelection.selectFire(definition, plainDevice(), Set.of("arg_muzzle_default"))
                         .set().primary().asString(), "the first declared group is fitted");
         assertEquals("arg_pack:test.braked",
-                FiringSoundSelection.select(definition, plainDevice(), Set.of("arg_brakes_default"))
+                SoundSelection.selectFire(definition, plainDevice(), Set.of("arg_brakes_default"))
                         .set().primary().asString(), "the second declared group is fitted");
         assertEquals("arg_pack:test.fire",
-                FiringSoundSelection.select(definition, plainDevice(), Set.of("arg_stocks_default"))
+                SoundSelection.selectFire(definition, plainDevice(), Set.of("arg_stocks_default"))
                         .set().primary().asString(), "no declared group is fitted, so the normal shot plays");
     }
 
     @Test
     void theSoundFeatureAndTheSharedGroupConditionAgreeOnEveryConfiguration() {
-        // FireSoundRules now asks the shared AttachmentTagGroupCondition, the same helper the model_part_visibility
+        // SoundRules now asks the shared AttachmentTagGroupCondition, the same helper the model_part_visibility
         // feature uses. This asserts the two agree for every configuration, which is what makes "one implementation" a
         // fact rather than a claim - and that the sound feature's own answers are the ones it always gave.
         WeaponDefinition definition = weapon(SUPPRESSOR_RULE);
-        FireSoundRules rules = FireSoundRules.of(definition);
+        SoundRules rules = SoundRules.of(definition);
         assertFalse(rules.isEmpty());
 
         java.util.List<java.util.Set<String>> configurations = java.util.List.of(
@@ -358,7 +360,7 @@ class FiringSoundSelectionTest {
         for (java.util.Set<String> fitted : configurations) {
             boolean sharedSaysYes = AttachmentTagGroupCondition.anyFitted(
                     java.util.Set.of("arg_suppressors_default"), fitted);
-            WeaponSoundSet selected = rules.select(fitted);
+            WeaponSoundSet selected = rules.select(WeaponSoundKey.FIRE, fitted);
             assertEquals(sharedSaysYes, selected != null, "the sound rule and the shared condition disagree for " + fitted);
             if (selected != null) {
                 assertEquals("arg_pack:test.silenced", selected.primary().asString());

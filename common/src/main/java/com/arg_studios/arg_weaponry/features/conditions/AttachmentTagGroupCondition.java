@@ -13,9 +13,10 @@ import java.util.Set;
  * <p>Two advanced features ask this question with the same authored shape - a string or an array of strings naming
  * {@code attachment_tag_groups} values - and they must never disagree about it:</p>
  * <ul>
- *   <li>the weapon's {@code sound} feature, for {@code when.supports_attachment_tag_groups};</li>
- *   <li>the {@code model_part_visibility} feature, for {@code when.supports_attachment_tag_groups} and its inverse
- *       {@code when.does_not_support_attachment_tag_groups}.</li>
+ *   <li>the {@code sound} feature, on a weapon or on an attachment, for {@code when.supports_attachment_tag_groups} and
+ *       its inverse {@code when.does_not_supports_attachment_tag_groups} (also spelled
+ *       {@code does_not_support_attachment_tag_groups});</li>
+ *   <li>the {@code model_part_visibility} feature, for the same two conditions.</li>
  * </ul>
  *
  * <p>The question is always about what is <strong>fitted</strong> - the groups the installed attachments declare - not
@@ -23,9 +24,9 @@ import java.util.Set;
  * asked about that would be true permanently.</p>
  *
  * <h2>Why this class exists</h2>
- * <p>The reading and the comparison used to live inside {@code FireSoundRules}. They were moved here unchanged so the
- * visibility feature can reuse them instead of growing a second, subtly different copy; {@code FireSoundRules} now calls
- * this class and its results are byte-for-byte what they were. Nothing here throws, and an unusable group identifier is
+ * <p>The reading and the comparison used to live inside the sound feature's own rules. They were moved here unchanged so
+ * the visibility feature can reuse them instead of growing a second, subtly different copy; the sound rules now call this
+ * class and their results are byte-for-byte what they were. Nothing here throws, and an unusable group identifier is
  * dropped exactly as before - which means a condition whose every group is unusable matches nothing.</p>
  *
  * <p>Pure: no Minecraft type, no registry, no I/O.</p>

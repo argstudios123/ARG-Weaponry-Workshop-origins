@@ -59,7 +59,7 @@ public final class ClientHandoffVisuals implements HandoffVisuals {
         // The sound belongs to the border of the transition, not to the inventory change: the outgoing weapon is still in the
         // hand while its holster plays, and the legacy held-item lifecycle stays silent for a weapon this feature owns. It is
         // played even when the weapon declares no holster clip, because the weapon is put away either way.
-        WeaponActionSounds.holster(weapon.definition(), weapon.ammoAtAdoption() <= 0);
+        WeaponActionSounds.holster(weapon.definition(), weapon.stack(), weapon.ammoAtAdoption() <= 0);
         EquipAnimationResolver.Selection played = playFirst(weapon,
                 EquipAnimationResolver.holsterCandidates(weapon.definition(), weapon.ammoAtAdoption()));
         return played == null ? 0.0 : played.durationSeconds();
@@ -97,7 +97,7 @@ public final class ClientHandoffVisuals implements HandoffVisuals {
                     weapon.identity().itemId(), weapon.ammoAtAdoption(), firstDraw);
             return 0.0;
         }
-        WeaponActionSounds.draw(weapon.definition(), firstDrawSound(weapon.definition(), played),
+        WeaponActionSounds.draw(weapon.definition(), weapon.stack(), firstDrawSound(weapon.definition(), played),
                 weapon.ammoAtAdoption() <= 0);
         if (played.firstDrawEntry()) {
             // The first-draw animation has been consumed on this client; the guard keeps a fast switch from replaying it

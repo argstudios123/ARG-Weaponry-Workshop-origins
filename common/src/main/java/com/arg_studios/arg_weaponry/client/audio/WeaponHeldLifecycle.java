@@ -38,6 +38,8 @@ public final class WeaponHeldLifecycle {
     private static String lastItemId;
     private static WeaponDefinition lastDefinition;
     private static boolean lastEmpty;
+    /** The stack that was last held, so a holster resolves its fitted attachments' sound rules after the switch. */
+    private static ItemStack lastStack = ItemStack.EMPTY;
 
     private WeaponHeldLifecycle() {
     }
@@ -68,6 +70,7 @@ public final class WeaponHeldLifecycle {
         if (currentId == null ? lastItemId == null : currentId.equals(lastItemId)) {
             // Same held item: keep the remembered magazine state current so a holster uses the right variant.
             lastEmpty = currentEmpty;
+            lastStack = stack;
             return;
         }
 
@@ -80,23 +83,26 @@ public final class WeaponHeldLifecycle {
             lastItemId = currentId;
             lastDefinition = currentDefinition;
             lastEmpty = currentEmpty;
+            lastStack = stack;
             return;
         }
 
         if (lastItemId != null) {
             // The weapon is no longer held, so its actions end: their tracked audio stops here instead of outliving the
-            // weapon it belonged to.
+            // weapon it belonged to. The stack it was held as is passed along, so a magazine fitted to it still selects the
+            // holster sound it declares.
             ActionSoundHandles.stopAll(InteractionHand.MAIN_HAND, "the held item changed");
-            WeaponActionSounds.holster(lastDefinition, lastEmpty);
+            WeaponActionSounds.holster(lastDefinition, lastStack, lastEmpty);
         }
         if (currentId != null) {
             boolean firstDraw = DRAWN_THIS_SESSION.add(currentId);
-            WeaponActionSounds.draw(currentDefinition, firstDraw, currentEmpty);
+            WeaponActionSounds.draw(currentDefinition, stack, firstDraw, currentEmpty);
         }
 
         lastItemId = currentId;
         lastDefinition = currentDefinition;
         lastEmpty = currentEmpty;
+        lastStack = stack;
     }
 
     /**
@@ -108,5 +114,6 @@ public final class WeaponHeldLifecycle {
         lastItemId = null;
         lastDefinition = null;
         lastEmpty = false;
+        lastStack = ItemStack.EMPTY;
     }
 }

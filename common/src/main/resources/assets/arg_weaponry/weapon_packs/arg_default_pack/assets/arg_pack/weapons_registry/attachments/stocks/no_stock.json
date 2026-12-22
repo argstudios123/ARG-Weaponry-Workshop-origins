@@ -1,0 +1,30 @@
+{
+  "attachment_name": "no_stock",
+  "attachment_id": "arg_pack:no_stock",
+  "type": "attachment",
+  "attachment_category": "stocks", // This is just default , you can name your own categories
+  "attachment_category_name" : "arg_pack.category.stocks.name",
+  "attachment_category_icon" : "arg_pack:textures/gui/attachments/category_icons/stocks_category.png",
+  "tooltip": "arg_pack:attachments/no_stock_tooltip",
+  "attachment_tag_groups": [
+    "arg_stocks_default"
+  ],
+  // If we wanna simply  put the attachment and have the fucking adacity to to use the model part feature
+  // for the attachment , go ahead we can use that
+  // But for ourselves we  will use this needs_connectors if they are Set to False  you wont even need to put them nor the model too
+  //  have it like acting like "magazine" since that piece of shit attachment is already present  in th weapon model
+  "needs_connectors" : false,
+  "display": "arg_pack:attachments/stocks/no_stock",
+  "advanced_features": [
+    
+    {
+      "feature_type" : "weapon_modifiers",
+      "modifiers": {
+        "recoil_multiplier": 2.9,
+        "horizontal_recoil_multiplier": 0.9,
+        "spread_multiplier": 1.2,
+        "aim_speed": 0.95
+      }
+    }
+  ]
+}
