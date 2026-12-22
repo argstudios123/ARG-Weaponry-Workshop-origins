@@ -1,7 +1,7 @@
 package com.arg_studios.arg_weaponry.weapon.reload;
 
+import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
-import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
 
 import java.util.ArrayList;
 import java.util.List;

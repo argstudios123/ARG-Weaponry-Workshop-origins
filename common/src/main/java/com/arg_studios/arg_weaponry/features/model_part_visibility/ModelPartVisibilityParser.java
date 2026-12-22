@@ -6,6 +6,7 @@ import com.arg_studios.arg_weaponry.attachment.group.AttachmentGroups;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.client.animation.IdleAnimationSelector;
 import com.arg_studios.arg_weaponry.core.ValidationReport;
+import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.google.gson.JsonArray;
@@ -39,6 +40,11 @@ import java.util.function.Function;
  * {@code supports_attachment}, {@code does_not_support_attachment}, {@code does_not_supports_attachment},
  * {@code supports_attachment_tag_groups}, {@code does_not_support_attachment_tag_groups} and
  * {@code does_not_supports_attachment_tag_groups} are accepted as aliases of the corresponding attachment checks.</p>
+ *
+ * <p>The {@code random} keyword is read in every position the condition language offers: the boolean key
+ * {@code {"random": true}}, the string {@code "random"} (alone or joined with {@code &&}), an item of a {@code when}
+ * array or of an {@code all}/{@code any} array, and inside {@code not}. It is a marker and never restricts a rule; it
+ * only marks the rule as a random candidate (see {@link ModelPartVisibilityResolver}).</p>
  *
  * <h2>Failure policy</h2>
  * <p>A rule that cannot be interpreted - no {@code part_name}, a non-boolean {@code visible}, an unknown rule or
@@ -273,9 +279,11 @@ public final class ModelPartVisibilityParser {
     /**
      * Reads the unified {@code when} value of one rule.
      *
-     * <p>A string is an ammunition comparison shorthand; an object is a conjunction of its keys (an implicit AND). An
-     * empty object or {@code "*"} restricts nothing. Any malformed key is reported against the exact JSON pointer and
-     * refuses the whole rule, so a partially interpreted condition can never accidentally change visibility.</p>
+     * <p>A string is an ammunition comparison shorthand or the {@code random} keyword (or several of them joined with
+     * {@code &&}); an array is an implicit {@code all} - every item must hold; an object is a conjunction of its keys
+     * (an implicit AND). An empty object or {@code "*"} restricts nothing. Any malformed key is reported against the
+     * exact JSON pointer and refuses the whole rule, so a partially interpreted condition can never accidentally change
+     * visibility.</p>
      *
      * @param element the authored {@code when} value
      * @param location the JSON pointer of this condition, for diagnostics
@@ -290,14 +298,10 @@ public final class ModelPartVisibilityParser {
             return PartConditions.always();
         }
         if (JsonValues.isString(element)) {
-            String text = element.getAsString();
-            IdleAnimationSelector.AmmoCondition compiled = PartConditions.compileAmmoExpression(text);
-            if (compiled == null) {
-                context.warn(report, location, "The condition of part '" + partName + "' is '" + text
-                        + "', which the 'ammo_count <op> <number>' grammar cannot evaluate; the entry is ignored");
-                return null;
-            }
-            return PartConditions.ammoCount(compiled);
+            return readWhenText(element.getAsString(), location, partName, context, report);
+        }
+        if (element.isJsonArray()) {
+            return readAll(element.getAsJsonArray(), location, partName, context, report);
         }
         if (!element.isJsonObject()) {
             context.warn(report, location, "The condition of part '" + partName + "' must be a string such as"
@@ -314,6 +318,63 @@ public final class ModelPartVisibilityParser {
             String key = entry.getKey();
             PartCondition child = readConditionEntry(key, entry.getValue(), location + "." + key, partName, context,
                     report);
+            if (child == null) {
+                return null;
+            }
+            children.add(child);
+        }
+        return PartConditions.allOf(children);
+    }
+
+    /**
+     * Reads one {@code when} string: the {@code random} keyword, an {@code ammo_count} comparison, or several of them
+     * joined with {@code &&}.
+     *
+     * @param text     the authored string
+     * @param location the JSON pointer of this condition, for diagnostics
+     * @param partName the rule's part name, for diagnostics
+     * @param context  where the feature came from
+     * @param report   the report to collect findings in
+     * @return the compiled condition, or {@code null} when the rule must be skipped
+     */
+    private static PartCondition readWhenText(String text, String location, String partName, FeatureContext context,
+                                              ValidationReport report) {
+        String trimmed = text == null ? "" : text.trim();
+        if (trimmed.isEmpty() || "*".equals(trimmed)) {
+            return PartConditions.always();
+        }
+        List<PartCondition> children = new ArrayList<>(2);
+        for (String part : WhenConditions.parts(trimmed)) {
+            if (WhenConditions.isRandomToken(part)) {
+                children.add(PartConditions.random());
+                continue;
+            }
+            IdleAnimationSelector.AmmoCondition compiled = PartConditions.compileAmmoExpression(part);
+            if (compiled == null) {
+                context.warn(report, location, "The condition of part '" + partName + "' is '" + text
+                        + "', which the 'ammo_count <op> <number>' grammar cannot evaluate; the entry is ignored");
+                return null;
+            }
+            children.add(PartConditions.ammoCount(compiled));
+        }
+        return PartConditions.allOf(children);
+    }
+
+    /**
+     * Reads an array of conditions as an implicit {@code all}: every item must hold.
+     *
+     * @param array    the authored array
+     * @param location the JSON pointer of this array, for diagnostics
+     * @param partName the rule's part name, for diagnostics
+     * @param context  where the feature came from
+     * @param report   the report to collect findings in
+     * @return the compiled conjunction, or {@code null} when any item is unusable
+     */
+    private static PartCondition readAll(JsonArray array, String location, String partName, FeatureContext context,
+                                         ValidationReport report) {
+        List<PartCondition> children = new ArrayList<>(array.size());
+        for (int index = 0; index < array.size(); index++) {
+            PartCondition child = readWhen(array.get(index), location + "[" + index + "]", partName, context, report);
             if (child == null) {
                 return null;
             }
@@ -354,6 +415,15 @@ public final class ModelPartVisibilityParser {
                 }
                 PartCondition child = readWhen(value, location, partName, context, report);
                 return child == null ? null : PartConditions.not(child);
+            }
+            case ModelPartVisibilityFeature.ModelPartRule.RANDOM -> {
+                Boolean expected = requireBoolean(value, location, key, partName, context, report);
+                if (expected == null) {
+                    return null;
+                }
+                // The marker never restricts: 'true' marks the rule as a random candidate, 'false' leaves an
+                // ordinary unconditional condition behind.
+                return expected ? PartConditions.random() : PartConditions.always();
             }
             case ModelPartVisibilityFeature.ModelPartRule.IS_ATTACHED_TO_THE_WEAPON -> {
                 Boolean expected = requireBoolean(value, location, key, partName, context, report);

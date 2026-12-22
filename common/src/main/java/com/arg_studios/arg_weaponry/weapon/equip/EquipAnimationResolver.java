@@ -1,8 +1,8 @@
 package com.arg_studios.arg_weaponry.weapon.equip;
 
 import com.arg_studios.arg_weaponry.client.animation.IdleAnimationSelector;
+import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
-import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
 
 import java.util.ArrayList;
 import java.util.List;

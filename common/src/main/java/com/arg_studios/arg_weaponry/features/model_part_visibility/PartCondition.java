@@ -53,6 +53,22 @@ public interface PartCondition {
         }
     }
 
+    /** The live gun values a condition can read; the key a random roll is held against. */
+    enum LiveInput {
+        /** {@code ammo_count} */
+        AMMO_COUNT,
+        /** {@code in_hands} */
+        IN_HANDS,
+        /** {@code fire_mode} / {@code not_fire_mode} */
+        FIRE_MODE,
+        /** {@code is_reloading} */
+        RELOADING,
+        /** {@code is_empty_reload} */
+        EMPTY_RELOAD,
+        /** {@code is_aiming} */
+        AIMING
+    }
+
     /**
      * @param state the draw context, may be {@code null} (read as a standalone item)
      * @return the three-valued answer; never {@code null}
@@ -65,6 +81,24 @@ public interface PartCondition {
      *         attachment configuration and can be cached per configuration
      */
     boolean usesLiveState();
+
+    /**
+     * @return the live values this condition reads; empty when it reads none. A random rule rolls once per state and
+     *         holds the result until one of these values - or the fitted configuration - changes, so a value the
+     *         condition does not read never re-rolls it
+     */
+    default Set<LiveInput> liveInputs() {
+        return Set.of();
+    }
+
+    /**
+     * @return whether this condition declares the {@code random} keyword. The keyword is a marker, not a comparison: it
+     *         never rejects a rule by itself, and a rule that carries it only speaks when it is the random rule picked
+     *         for its bone (see {@link ModelPartVisibilityResolver})
+     */
+    default boolean usesRandom() {
+        return false;
+    }
 
     /**
      * @return whether this condition reads the {@code is_attached_to_the_weapon} flag, which has no meaning on a gun's

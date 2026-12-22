@@ -68,6 +68,12 @@ import java.util.Set;
  *   <li>Live gun state: {@code in_hands}, {@code fire_mode} / {@code not_fire_mode} (case-insensitive names),
  *       {@code ammo_count} (an exact integer or an {@code "ammo_count <op> <n>"} string), {@code is_reloading},
  *       {@code is_empty_reload}, {@code is_aiming}.</li>
+ *   <li>The random marker: {@code random} (a boolean key {@code {"random": true}}, the string {@code "random"}, or an
+ *       item of an {@code all}/{@code any} array). It never restricts the rule - the other conditions still decide
+ *       eligibility - and marks the rule as one of the random candidates for its bone. When no rule without the keyword
+ *       declares a bone and several random rules for it are eligible, one of them is picked at random, once per
+ *       relevant state (the fitted attachments and the live values the rules read), so the visibility never flickers
+ *       between frames.</li>
  * </ul>
  *
  * <p>{@link PartCondition} owns the compiled tree and {@link ModelPartVisibilityParser} reports any malformed key
@@ -189,6 +195,8 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
         public static final String IS_EMPTY_RELOAD = "is_empty_reload";
         /** The gun is (or is not) aiming down its sights. */
         public static final String IS_AIMING = "is_aiming";
+        /** Marks the rule as a random candidate: {@code "random": true} (or the string {@code "random"}). */
+        public static final String RANDOM = "random";
 
         /** Every key a {@code when} object accepts, including the shipped aliases. */
         public static final Set<String> SUPPORTED_CONDITIONS = Set.of(ALL, ANY, NOT, IS_ATTACHED_TO_THE_WEAPON,
@@ -198,7 +206,7 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
                 DOES_NOT_SUPPORTS_ATTACHMENT_TAG_GROUPS, HAS_ATTACHMENT_IN_SLOT, MISSING_ATTACHMENT_IN_SLOT,
                 HAS_ATTACHMENT_IN_CATEGORY, MISSING_ATTACHMENT_IN_CATEGORY, HAS_ATTACHMENT_AT_PATH,
                 MISSING_ATTACHMENT_AT_PATH, IN_HANDS, FIRE_MODE, NOT_FIRE_MODE, AMMO_COUNT, IS_RELOADING,
-                IS_EMPTY_RELOAD, IS_AIMING);
+                IS_EMPTY_RELOAD, IS_AIMING, RANDOM);
 
         public ModelPartRule {
             partName = partName == null ? "" : partName.trim();
@@ -218,6 +226,20 @@ public record ModelPartVisibilityFeature(List<ModelPartRule> rules, JsonObject s
         /** @return whether this rule reads a value that can change between frames. */
         public boolean isDynamic() {
             return when.usesLiveState();
+        }
+
+        /**
+         * @return whether this rule declares the {@code random} keyword. A random rule is a candidate: it speaks only
+         *         when it is the random rule picked for its bone, and only while no rule without the keyword declares
+         *         that bone (see {@link ModelPartVisibilityResolver})
+         */
+        public boolean usesRandom() {
+            return when.usesRandom();
+        }
+
+        /** @return the live values this rule reads, which is what a random roll is held against. */
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return when.liveInputs();
         }
 
         /**

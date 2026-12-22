@@ -3,6 +3,7 @@ package com.arg_studios.arg_weaponry.features.model_part_visibility;
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
+import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 import com.arg_studios.arg_weaponry.weapon.model.ModelBone;
 import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 
@@ -38,6 +39,15 @@ import java.util.regex.Pattern;
  *
  * <p>Compiled resolvers are remembered per item and model by {@link #of(String, WeaponModel, Supplier)}, so a reload that
  * re-reads the content packs drops them together with every other render cache ({@link #invalidate()}).</p>
+ *
+ * <h2>Random rules</h2>
+ * <p>A rule whose condition declares the {@code random} keyword is a candidate rather than a declaration. A rule
+ * without the keyword that speaks for a bone keeps its priority (the last such rule wins, exactly as before); only when
+ * none does is one of the eligible random rules of that bone picked, uniformly at random. The pick is held in
+ * {@link #resolve(RenderState)}'s roll: it is made once for a state - the fitted configuration plus the live values the
+ * random rules actually read - and kept until that state changes, so drawing the same frame again never re-rolls and the
+ * visibility cannot flicker. A changed attachment set, a changed ammunition count the condition reads, a starting or
+ * ending action, or a different weapon all produce a new state (or a new resolver) and therefore a fresh roll.</p>
  *
  * <h2>What "hidden" means</h2>
  * <p>Hidden is a property of this feature only: a bone that is normally drawn stays drawn unless a rule declares it
@@ -77,8 +87,17 @@ public final class ModelPartVisibilityResolver {
     /** Whether any rule reads a value that changes between frames, i.e. whether a resolved set depends on the frame. */
     private final boolean hasDynamicRules;
 
+    /** Whether any rule declares {@code random}, i.e. whether its bone needs a roll that is held per state. */
+    private final boolean hasRandomRules;
+
+    /** The live values the random rules read; only these re-roll them, never an unrelated frame change. */
+    private final Set<PartCondition.LiveInput> randomInputs;
+
     /** The attachment-dependent half of the rules, cached per attachment set. */
     private final Map<AttachmentKey, AttachmentLayer> layers = new ConcurrentHashMap<>();
+
+    /** The roll of the current state: which eligible random rule each bone picked. */
+    private volatile RandomRoll roll;
 
     private ModelPartVisibilityResolver(List<CompiledRule> rules, Set<String> referencePlates,
                                         List<ModelBone> bonesInOrder) {
@@ -86,10 +105,24 @@ public final class ModelPartVisibilityResolver {
         this.referencePlates = referencePlates;
         this.bonesInOrder = bonesInOrder;
         boolean dynamic = false;
+        boolean random = false;
+        Set<PartCondition.LiveInput> inputs = null;
         for (CompiledRule rule : rules) {
             dynamic |= rule.rule().isDynamic();
+            if (!rule.rule().usesRandom()) {
+                continue;
+            }
+            random = true;
+            for (PartCondition.LiveInput input : rule.rule().liveInputs()) {
+                if (inputs == null) {
+                    inputs = new LinkedHashSet<>();
+                }
+                inputs.add(input);
+            }
         }
         this.hasDynamicRules = dynamic;
+        this.hasRandomRules = random;
+        this.randomInputs = inputs == null ? Set.of() : Set.copyOf(inputs);
     }
 
     /**
@@ -115,24 +148,63 @@ public final class ModelPartVisibilityResolver {
             return HiddenBones.NONE;
         }
         RenderState effective = state == null ? RenderState.STANDALONE : state;
-        AttachmentLayer layer = layer(effective);
-        if (!hasDynamicRules) {
-            // Nothing about this feature depends on the frame: the attachment layer is the whole answer.
+        AttachmentKey attachment = attachmentKey(effective);
+        AttachmentLayer layer = layer(attachment, effective);
+        if (!hasDynamicRules && !hasRandomRules) {
+            // Nothing about this feature depends on the frame or on a roll: the attachment layer is the whole answer.
             return layer.hidden();
         }
         // A live value (ammunition count, fire mode, held/reload/aiming state) changes between frames, so the final
         // decision is taken here: cached attachment answers for the static rules plus the compiled condition of each
         // dynamic rule, evaluated in declaration order. Later rules win: the last rule that speaks for one bone is
         // what the creator meant.
+        //
+        // A rule that declares 'random' is a candidate rather than a declaration: a rule without the keyword that
+        // speaks for the same bone keeps its priority, and only when none does is one of the eligible random rules of
+        // that bone picked. The pick is held for as long as the state it was made for is unchanged, so a frame never
+        // re-rolls and the visibility never flickers.
         Map<String, Boolean> declared = seed(effective);
+        Map<String, Boolean> deterministic = null;
+        Map<String, List<Boolean>> randomPools = null;
         for (int index = 0; index < rules.size(); index++) {
             CompiledRule rule = rules.get(index);
             Boolean visible = layer.staticVisible()[index];
             if (visible == null && rule.rule().isDynamic()) {
                 visible = rule.rule().declaredVisible(effective);
             }
-            if (visible != null) {
-                declared.put(rule.boneName(), visible);
+            if (visible == null) {
+                continue;
+            }
+            if (rule.rule().usesRandom()) {
+                if (randomPools == null) {
+                    randomPools = new LinkedHashMap<>(2);
+                }
+                randomPools.computeIfAbsent(rule.boneName(), name -> new ArrayList<>(2)).add(visible);
+            } else {
+                if (deterministic == null) {
+                    deterministic = new LinkedHashMap<>(2);
+                }
+                deterministic.put(rule.boneName(), visible);
+            }
+        }
+        if (deterministic != null) {
+            declared.putAll(deterministic);
+        }
+        if (hasRandomRules) {
+            // The roll follows the state even when no random rule is eligible in this draw, so leaving a state and
+            // coming back to it is a new state and rolls again.
+            Map<String, Integer> picks = picksFor(randomStateOf(attachment, effective),
+                    randomPools == null ? Map.of() : randomPools);
+            if (randomPools != null) {
+                for (Map.Entry<String, List<Boolean>> entry : randomPools.entrySet()) {
+                    String bone = entry.getKey();
+                    if (deterministic != null && deterministic.containsKey(bone)) {
+                        continue;
+                    }
+                    List<Boolean> pool = entry.getValue();
+                    int pick = Math.floorMod(picks.getOrDefault(bone, 0), pool.size());
+                    declared.put(bone, pool.get(pick));
+                }
             }
         }
         return hiddenSet(declared);
@@ -159,10 +231,7 @@ public final class ModelPartVisibilityResolver {
      * @param state the state being resolved
      * @return that configuration's layer, never {@code null}
      */
-    private AttachmentLayer layer(RenderState state) {
-        AttachmentKey key = new AttachmentKey(state.isAttachedToWeapon(), state.attachmentIds(),
-                state.attachmentGroups(), state.attachmentCategories(), state.attachmentSlots(),
-                state.attachmentPaths());
+    private AttachmentLayer layer(AttachmentKey key, RenderState state) {
         AttachmentLayer cached = layers.get(key);
         if (cached != null) {
             return cached;
@@ -181,12 +250,94 @@ public final class ModelPartVisibilityResolver {
             }
         }
         AttachmentLayer layer = new AttachmentLayer(staticVisible,
-                hasDynamicRules ? HiddenBones.NONE : hiddenSet(declared));
+                hasDynamicRules || hasRandomRules ? HiddenBones.NONE : hiddenSet(declared));
         if (layers.size() >= MAX_CACHED_ATTACHMENT_SETS) {
             layers.clear();
         }
         layers.put(key, layer);
         return layer;
+    }
+
+    /**
+     * The random choice of one state: the index each bone picked inside its pool of eligible random rules.
+     *
+     * @param state the attachment configuration and the live values the random rules read
+     * @param picks one index per bone, in the bone's pool order
+     */
+    private record RandomRoll(RandomState state, Map<String, Integer> picks) {
+    }
+
+    /**
+     * The state a random roll is keyed to: the fitted configuration plus only those live values the random rules
+     * actually read, so an unrelated change (a value no condition asks about) never re-rolls the visibility.
+     *
+     * @param attachment  the fitted configuration
+     * @param ammoCount   the live ammunition count, or a constant when no random rule reads it
+     * @param fireMode    the live fire mode, or {@code null} when no random rule reads it
+     * @param inHands     the live held state, or {@code null} when no random rule reads it
+     * @param reloading   the live reload state, or {@code null} when no random rule reads it
+     * @param emptyReload the live empty-reload state, or {@code null} when no random rule reads it
+     * @param aiming      the live aiming state, or {@code null} when no random rule reads it
+     */
+    private record RandomState(AttachmentKey attachment, int ammoCount, String fireMode, Boolean inHands,
+                               Boolean reloading, Boolean emptyReload, Boolean aiming) {
+    }
+
+    /**
+     * @param attachment the fitted configuration of this draw
+     * @param state      the draw's state
+     * @return the key the roll for this state is held against
+     */
+    private RandomState randomStateOf(AttachmentKey attachment, RenderState state) {
+        return new RandomState(attachment,
+                randomInputs.contains(PartCondition.LiveInput.AMMO_COUNT) ? state.ammoCount() : 0,
+                randomInputs.contains(PartCondition.LiveInput.FIRE_MODE) ? state.fireModeOrNull() : null,
+                randomInputs.contains(PartCondition.LiveInput.IN_HANDS) ? state.inHands() : null,
+                randomInputs.contains(PartCondition.LiveInput.RELOADING) ? state.reloading() : null,
+                randomInputs.contains(PartCondition.LiveInput.EMPTY_RELOAD) ? state.emptyReload() : null,
+                randomInputs.contains(PartCondition.LiveInput.AIMING) ? state.aiming() : null);
+    }
+
+    /**
+     * The roll of one state, made on first use and kept until the state changes.
+     *
+     * <p>This is what keeps the visibility from flickering: every draw of the same state - the same fitted
+     * attachments and the same live values the random rules read - answers with the same pick, so the bone does not
+     * blink frame to frame. As soon as any of those changes (an attachment is fitted or removed, the ammunition count
+     * the condition reads changes, an action starts or ends) the state is a new one and the pool is rolled again;
+     * swapping to another weapon compiles a different resolver, which starts with no roll at all.</p>
+     *
+     * @param state the state key of this draw
+     * @param pools the eligible random rules of each bone, in declaration order
+     * @return the picked index per bone; never {@code null}
+     */
+    private Map<String, Integer> picksFor(RandomState state, Map<String, List<Boolean>> pools) {
+        RandomRoll current = roll;
+        if (current != null && current.state().equals(state)) {
+            return current.picks();
+        }
+        synchronized (this) {
+            current = roll;
+            if (current == null || !current.state().equals(state)) {
+                Map<String, Integer> picks = new LinkedHashMap<>(pools.size());
+                for (Map.Entry<String, List<Boolean>> entry : pools.entrySet()) {
+                    picks.put(entry.getKey(), WhenConditions.randomIndex(entry.getValue().size()));
+                }
+                current = new RandomRoll(state, Map.copyOf(picks));
+                roll = current;
+            }
+            return current.picks();
+        }
+    }
+
+    /**
+     * @param state the state being resolved
+     * @return the fitted configuration the attachment conditions of this draw answer for
+     */
+    private static AttachmentKey attachmentKey(RenderState state) {
+        return new AttachmentKey(state.isAttachedToWeapon(), state.attachmentIds(),
+                state.attachmentGroups(), state.attachmentCategories(), state.attachmentSlots(),
+                state.attachmentPaths());
     }
 
     /**

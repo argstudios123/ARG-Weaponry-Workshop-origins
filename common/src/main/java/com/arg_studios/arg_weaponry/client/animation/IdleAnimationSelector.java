@@ -1,7 +1,7 @@
 package com.arg_studios.arg_weaponry.client.animation;
 
+import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
-import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +28,7 @@ import java.util.Optional;
  *
  * <h2>The {@code random} keyword</h2>
  * <p>The word {@code random} marks an entry as a random candidate (see
- * {@link com.arg_studios.arg_weaponry.weapon.animation.WhenConditions}). It never rejects an entry: the entry is
+ * {@link com.arg_studios.arg_weaponry.features.conditions.WhenConditions}). It never rejects an entry: the entry is
  * eligible exactly while its other comparisons hold. An entry that does <em>not</em> declare {@code random} keeps its
  * existing priority (the first matching entry in file order wins); only when no such entry matches is one of the
  * eligible random entries picked, uniformly at random.</p>

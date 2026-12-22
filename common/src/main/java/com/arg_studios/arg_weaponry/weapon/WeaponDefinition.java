@@ -1046,7 +1046,7 @@ public record WeaponDefinition(
      * @param when     the condition expression, preserved as data and never evaluated here. The parser normalizes the
      *                 array spelling of {@code when} into one {@code &&} conjunction, and the word {@code random} in it
      *                 marks the entry as a random candidate for the selectors (see
-     *                 {@link com.arg_studios.arg_weaponry.weapon.animation.WhenConditions})
+     *                 {@link com.arg_studios.arg_weaponry.features.conditions.WhenConditions})
      */
     public record AnimationSelection(String name, double duration, String when) {
     }

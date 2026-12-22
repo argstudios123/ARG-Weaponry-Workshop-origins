@@ -32,6 +32,7 @@ public final class PartConditions {
 
     private static final PartCondition ALWAYS = new Always();
     private static final PartCondition NEVER = new Never();
+    private static final PartCondition RANDOM_MARKER = new RandomMarker();
 
     private PartConditions() {
     }
@@ -42,6 +43,28 @@ public final class PartConditions {
 
     public static PartCondition never() {
         return NEVER;
+    }
+
+    /**
+     * The {@code random} keyword as a node: a marker that never restricts a condition.
+     *
+     * <p>It answers {@link PartCondition.Truth#TRUE} wherever it is evaluated, so a rule that declares it is eligible
+     * exactly while its other conditions hold; {@link PartCondition#usesRandom()} is what tells the resolver the rule is
+     * a random candidate. Negating the marker leaves the marker, because there is no comparison to negate - which is
+     * what makes {@code not: { random: true }} mean "this rule is a random candidate", not "never".</p>
+     *
+     * @return the shared marker node
+     */
+    public static PartCondition random() {
+        return RANDOM_MARKER;
+    }
+
+    /**
+     * @param condition a compiled condition, may be {@code null}
+     * @return whether it is the {@code random} marker itself
+     */
+    public static boolean isRandomMarker(PartCondition condition) {
+        return condition instanceof RandomMarker;
     }
 
     /** @return whether the condition is the "always" node, i.e. restricts nothing */
@@ -66,7 +89,12 @@ public final class PartConditions {
     }
 
     public static PartCondition not(PartCondition child) {
-        return child == null ? NEVER : new Not(child);
+        if (child == null) {
+            return NEVER;
+        }
+        // The random keyword is a marker, not a comparison: there is nothing to negate, so `not: { random: true }`
+        // keeps the marker and with it the random-candidate meaning.
+        return isRandomMarker(child) ? child : new Not(child);
     }
 
     public static PartCondition attachedToWeapon(boolean expected) {
@@ -154,6 +182,24 @@ public final class PartConditions {
         }
     }
 
+    /** The {@code random} keyword: always true, and marks its rule a random candidate. */
+    private static final class RandomMarker implements PartCondition {
+        @Override
+        public Truth evaluate(RenderState state) {
+            return Truth.TRUE;
+        }
+
+        @Override
+        public boolean usesLiveState() {
+            return false;
+        }
+
+        @Override
+        public boolean usesRandom() {
+            return true;
+        }
+    }
+
     private record AllOf(List<PartCondition> children) implements PartCondition {
         @Override
         public Truth evaluate(RenderState state) {
@@ -173,6 +219,16 @@ public final class PartConditions {
         @Override
         public boolean usesLiveState() {
             return any(children, PartCondition::usesLiveState);
+        }
+
+        @Override
+        public boolean usesRandom() {
+            return any(children, PartCondition::usesRandom);
+        }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return liveInputsOf(children);
         }
 
         @Override
@@ -228,6 +284,16 @@ public final class PartConditions {
         }
 
         @Override
+        public boolean usesRandom() {
+            return any(children, PartCondition::usesRandom);
+        }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return liveInputsOf(children);
+        }
+
+        @Override
         public boolean usesAttachedFlag() {
             return any(children, PartCondition::usesAttachedFlag);
         }
@@ -267,6 +333,16 @@ public final class PartConditions {
         @Override
         public boolean usesLiveState() {
             return child.usesLiveState();
+        }
+
+        @Override
+        public boolean usesRandom() {
+            return child.usesRandom();
+        }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return child.liveInputs();
         }
 
         @Override
@@ -393,6 +469,11 @@ public final class PartConditions {
         public boolean usesLiveState() {
             return true;
         }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return Set.of(PartCondition.LiveInput.IN_HANDS);
+        }
     }
 
     private record FireMode(Set<String> modes, boolean negate) implements PartCondition {
@@ -410,6 +491,11 @@ public final class PartConditions {
         public boolean usesLiveState() {
             return true;
         }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return Set.of(PartCondition.LiveInput.FIRE_MODE);
+        }
     }
 
     private record AmmoCount(IdleAnimationSelector.AmmoCondition condition) implements PartCondition {
@@ -425,6 +511,11 @@ public final class PartConditions {
         public boolean usesLiveState() {
             return true;
         }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return Set.of(PartCondition.LiveInput.AMMO_COUNT);
+        }
     }
 
     private record Reloading(boolean expected) implements PartCondition {
@@ -437,6 +528,11 @@ public final class PartConditions {
         @Override
         public boolean usesLiveState() {
             return true;
+        }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return Set.of(PartCondition.LiveInput.RELOADING);
         }
     }
 
@@ -451,6 +547,11 @@ public final class PartConditions {
         public boolean usesLiveState() {
             return true;
         }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return Set.of(PartCondition.LiveInput.EMPTY_RELOAD);
+        }
     }
 
     private record Aiming(boolean expected) implements PartCondition {
@@ -464,6 +565,11 @@ public final class PartConditions {
         public boolean usesLiveState() {
             return true;
         }
+
+        @Override
+        public Set<PartCondition.LiveInput> liveInputs() {
+            return Set.of(PartCondition.LiveInput.AIMING);
+        }
     }
 
     private static boolean any(List<PartCondition> children,
@@ -474,6 +580,25 @@ public final class PartConditions {
             }
         }
         return false;
+    }
+
+    /**
+     * @param children the children of a combinator
+     * @return every live value any child reads, in child order; empty when none does
+     */
+    private static Set<PartCondition.LiveInput> liveInputsOf(List<PartCondition> children) {
+        Set<PartCondition.LiveInput> inputs = null;
+        for (PartCondition child : children) {
+            Set<PartCondition.LiveInput> childInputs = child.liveInputs();
+            if (childInputs.isEmpty()) {
+                continue;
+            }
+            if (inputs == null) {
+                inputs = new LinkedHashSet<>();
+            }
+            inputs.addAll(childInputs);
+        }
+        return inputs == null || inputs.isEmpty() ? Set.of() : Set.copyOf(inputs);
     }
 
     private static Set<String> union(List<PartCondition> children, Function<PartCondition, Set<String>> extractor) {

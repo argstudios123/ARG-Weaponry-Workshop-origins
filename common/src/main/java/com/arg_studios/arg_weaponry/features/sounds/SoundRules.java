@@ -4,6 +4,7 @@ import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.definition.feature.AttachmentFeature;
 import com.arg_studios.arg_weaponry.features.conditions.AttachmentTagGroupCondition;
+import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 import com.arg_studios.arg_weaponry.json.JsonValues;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
@@ -36,6 +37,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * groups is fitted; both go through {@code AttachmentTagGroupCondition}, the same helper {@code model_part_visibility}
  * uses, so the two features cannot disagree. An entry with no {@code when} object always matches.</p>
  *
+ * <p>A {@code when} may also declare the {@code random} keyword - the key {@code {"random": true}}, the string
+ * {@code "random"} or an array containing it. The entry then becomes a random candidate: its tag-group comparisons still
+ * have to hold, but it only plays when no rule without the keyword matches that sound, and one of the eligible random
+ * rules is picked at random once per sound play (see {@link #select}).</p>
+ *
  * <p>{@link #of(WeaponDefinition)} reads the feature straight out of the weapon document, {@link
  * #of(AttachmentDefinition)} reads the already parsed {@link SoundFeature}, and both use {@link #parse(JsonObject,
  * Reporter)} - so a variant array declared by a magazine behaves exactly like one declared by the gun. Parsing happens
@@ -66,6 +72,9 @@ public final class SoundRules {
 
     /** The condition object of an entry. */
     public static final String WHEN = "when";
+
+    /** The condition key (or string, or array item) that marks an entry as a random candidate. */
+    public static final String RANDOM = "random";
 
     /** The condition key naming the groups one of which must be fitted. */
     public static final String SUPPORTS_GROUPS = "supports_attachment_tag_groups";
@@ -164,17 +173,33 @@ public final class SoundRules {
     /**
      * The first rule of one sound whose condition matches the fitted attachments.
      *
+     * <p>A rule whose {@code when} declares the {@code random} keyword is only a candidate: the first matching rule
+     * <em>without</em> the keyword keeps its priority and wins as it always did, and only when none of those matches is
+     * one of the eligible random rules picked at random (see {@link WhenConditions}). The pick is made on each call,
+     * and every caller resolves one sound play per call, so a random rule is chosen once per play - the
+     * {@code sounds} variant rotation inside the chosen set is untouched.</p>
+     *
      * @param key            the weapon sound being played, may be {@code null}
      * @param equippedGroups the groups of the currently installed attachments, may be {@code null}
      * @return the sound to play, or {@code null} when no rule matches
      */
     public WeaponSoundSet select(WeaponSoundKey key, Set<String> equippedGroups) {
+        List<SoundRule> randomPool = null;
         for (SoundRule rule : rules(key)) {
-            if (rule.matches(equippedGroups)) {
-                return rule.set();
+            if (!rule.matches(equippedGroups)) {
+                continue;
             }
+            if (rule.usesRandom()) {
+                if (randomPool == null) {
+                    randomPool = new ArrayList<>(2);
+                }
+                randomPool.add(rule);
+                continue;
+            }
+            return rule.set();
         }
-        return null;
+        SoundRule picked = WhenConditions.pick(randomPool);
+        return picked == null ? null : picked.set();
     }
 
     /**
@@ -330,12 +355,104 @@ public final class SoundRules {
         }
         float volume = (float) finite(object, VOLUME, 1.0);
         float pitchVariation = pitchVariation(object);
-        JsonElement when = object.get(WHEN);
-        JsonObject condition = when != null && when.isJsonObject() ? when.getAsJsonObject() : null;
-        Set<String> required = condition == null ? Set.of()
-                : AttachmentTagGroupCondition.read(condition.get(SUPPORTS_GROUPS));
-        Set<String> excluded = condition == null ? Set.of() : AttachmentTagGroupCondition.read(excluded(condition));
-        return new SoundRule(new WeaponSoundSet(variants, volume, 1.0F, pitchVariation, 0.0F), required, excluded);
+        WhenCondition condition = readWhen(property, object.get(WHEN), reporter);
+        return new SoundRule(new WeaponSoundSet(variants, volume, 1.0F, pitchVariation, 0.0F),
+                condition.required(), condition.excluded(), condition.random());
+    }
+
+    /**
+     * The conditions one rule's {@code when} declares: the two tag-group sets and the {@code random} marker.
+     *
+     * @param required the groups one of which must be fitted
+     * @param excluded the groups none of which may be fitted
+     * @param random   whether the entry is a random candidate
+     */
+    private record WhenCondition(Set<String> required, Set<String> excluded, boolean random) {
+
+        /** A {@code when} that restricts nothing. */
+        private static final WhenCondition NONE = new WhenCondition(Set.of(), Set.of(), false);
+    }
+
+    /**
+     * Reads the {@code when} of one rule in every spelling it accepts.
+     *
+     * <p>An object is the documented form: its tag-group keys are the comparisons and its {@code random} key (a boolean)
+     * marks the entry as a random candidate. The string {@code "random"} is the same marker on its own, and an array
+     * combines its items - so a pack can write {@code ["random"]}, or mix the keyword with an object that declares the
+     * tag groups, and every group comparison still has to hold.</p>
+     *
+     * @param property the audio array being read, for diagnostics
+     * @param when     the authored {@code when} value, may be {@code null}
+     * @param reporter where the problems are reported
+     * @return the combined condition, never {@code null}
+     */
+    private static WhenCondition readWhen(String property, JsonElement when, Reporter reporter) {
+        if (when == null || when.isJsonNull()) {
+            return WhenCondition.NONE;
+        }
+        if (when.isJsonObject()) {
+            JsonObject condition = when.getAsJsonObject();
+            return new WhenCondition(
+                    AttachmentTagGroupCondition.read(condition.get(SUPPORTS_GROUPS)),
+                    AttachmentTagGroupCondition.read(excluded(condition)),
+                    readRandomFlag(property, condition.get(RANDOM), reporter));
+        }
+        if (JsonValues.isString(when)) {
+            return WhenConditions.isRandomToken(when.getAsString())
+                    ? new WhenCondition(Set.of(), Set.of(), true) : WhenCondition.NONE;
+        }
+        if (when.isJsonArray()) {
+            Set<String> required = null;
+            Set<String> excluded = null;
+            boolean random = false;
+            for (JsonElement item : when.getAsJsonArray()) {
+                WhenCondition part = readWhen(property, item, reporter);
+                required = union(required, part.required());
+                excluded = union(excluded, part.excluded());
+                random |= part.random();
+            }
+            return new WhenCondition(required == null ? Set.of() : required,
+                    excluded == null ? Set.of() : excluded, random);
+        }
+        return WhenCondition.NONE;
+    }
+
+    /**
+     * Reads the {@code random} key of a {@code when} object.
+     *
+     * @param property the audio array being read, for diagnostics
+     * @param element  the authored value, may be {@code null}
+     * @param reporter where the problems are reported
+     * @return {@code true} only for a JSON {@code true}; anything else is not a random candidate
+     */
+    private static boolean readRandomFlag(String property, JsonElement element, Reporter reporter) {
+        if (element == null || element.isJsonNull()) {
+            return false;
+        }
+        if (!JsonValues.isBoolean(element)) {
+            warn(reporter, property, "The '" + WHEN + "." + RANDOM + "' of an entry of '" + property + "' must be true"
+                    + " or false but found " + JsonValues.describeType(element) + "; the entry is not a random"
+                    + " candidate");
+            return false;
+        }
+        return element.getAsBoolean();
+    }
+
+    /**
+     * @param current the groups gathered so far, may be {@code null}
+     * @param more    the groups of one more item
+     * @return both sets together, or {@code null} when neither declares a group
+     */
+    private static Set<String> union(Set<String> current, Set<String> more) {
+        if (more == null || more.isEmpty()) {
+            return current;
+        }
+        if (current == null || current.isEmpty()) {
+            return more;
+        }
+        java.util.Set<String> combined = new java.util.LinkedHashSet<>(current);
+        combined.addAll(more);
+        return Set.copyOf(combined);
     }
 
     /**

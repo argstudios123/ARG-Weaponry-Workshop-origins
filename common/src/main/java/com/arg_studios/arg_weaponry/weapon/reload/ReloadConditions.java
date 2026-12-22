@@ -1,6 +1,6 @@
 package com.arg_studios.arg_weaponry.weapon.reload;
 
-import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
+import com.arg_studios.arg_weaponry.features.conditions.WhenConditions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +16,7 @@ import java.util.List;
  * <p>Several comparisons may be joined with {@code &amp;&amp;} (all must hold). An absent, blank or {@code *} condition
  * always applies. The word {@code random} is a marker rather than a comparison: it always holds here, and the reload
  * selectors read it to build the random pool of the stage (see
- * {@link com.arg_studios.arg_weaponry.weapon.animation.WhenConditions}). Anything else - a variable this build does not
+ * {@link com.arg_studios.arg_weaponry.features.conditions.WhenConditions}). Anything else - a variable this build does not
  * know, a fraction, a disjunction - is <em>unsupported</em>: it yields {@code null} rather than being read as true or
  * false, so the limitation stays visible instead of silently changing what a pack means.</p>
  *
