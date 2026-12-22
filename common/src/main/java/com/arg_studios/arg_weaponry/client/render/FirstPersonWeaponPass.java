@@ -369,29 +369,13 @@ public final class FirstPersonWeaponPass {
                         FirstPersonVisualWeapons.rawPoseFor(hand, cameraState.cameraEntityPartialTicks));
         WeaponPose pose;
         if (attachmentScreenPose != null) {
-            // The screen clip is an authored arm animation like any other: it is composed over the installed attachment's
-            // locator base, with the *screen* clip's tracks, not the gameplay clip's. Drawing it raw (the old behaviour) put
-            // the hand on the weapon's modelled grip instead of the attachment grip and made opening/closing the screen jump
-            // between the two absolute poses.
-            com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence screenInfluence =
-                    com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals
-                            .influence(cameraState.cameraEntityPartialTicks);
-            pose = FirstPersonVisualWeapons.composeScreenPose(hand, attachmentScreenPose, screenInfluence);
+            // The screen clip animates the weapon while the screen is open, and the grip pose IK keeps placing the support
+            // hand on the installed grip's locator, solved against the pose that is drawn: the hand rides the gun through
+            // the opening, looping and closing clips exactly as it does during gameplay.
+            pose = FirstPersonVisualWeapons.composeScreenPose(hand, attachmentScreenPose);
             if (pose == null) {
                 pose = attachmentScreenPose;
             }
-            // [Hand placement] The screen's clips author the hands too, and the composition above owns the arm channels:
-            // while the grip is not applied - which is what the screen asks for, so the support arm stops sticking to the
-            // locator - the composition has no base to give the arm and its fallback for an arm channel is the weapon's
-            // REST pose, so the support hand sat at the default position beside the magazine and the screen's own hand
-            // keyframes never reached the drawn arm. The authored arm channels of the screen's pose are therefore
-            // overlaid on the composed pose, weighted by the screen's hand ramp, which rises over the opening fade and
-            // falls over the closing hand-off so the hands ease in and out instead of jumping. A clip that keys no hands
-            // has no arm channel in its pose, so nothing is overlaid and the previous behaviour is kept.
-            pose = com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenHands.apply(pose,
-                    attachmentScreenPose,
-                    com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals
-                            .handsWeight(cameraState.cameraEntityPartialTicks));
         } else {
             pose = DevelopmentAnimationPlayback.currentPose();
             if (pose == null) {

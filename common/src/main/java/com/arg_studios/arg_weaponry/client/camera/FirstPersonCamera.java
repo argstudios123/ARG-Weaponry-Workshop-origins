@@ -172,15 +172,8 @@ public final class FirstPersonCamera {
         if (screenPose == null) {
             return null;
         }
-        WeaponPose pose = FirstPersonVisualWeapons.composeScreenPose(InteractionHand.MAIN_HAND, screenPose,
-                AttachmentScreenVisuals.influence(partialTick));
-        if (pose == null) {
-            pose = screenPose;
-        }
-        // The hands the first-person pass draws are the screen clips' own authored frames; the camera reads the same pose
-        // the hand does, so both agree on the frame even while the grip composition leaves the arms at the rest pose.
-        return com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenHands.apply(pose, screenPose,
-                AttachmentScreenVisuals.handsWeight(partialTick));
+        WeaponPose composed = FirstPersonVisualWeapons.composeScreenPose(InteractionHand.MAIN_HAND, screenPose);
+        return composed != null ? composed : screenPose;
     }
 
     /**

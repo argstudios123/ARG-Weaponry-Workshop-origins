@@ -174,6 +174,12 @@ public final class AttachmentScreenVisuals {
      * <p>While a cross-fade runs, both the outgoing and the incoming clip are reported, so a channel only one of them keys
      * keeps its coverage for the whole transition instead of being pulled back to the grip base for a few frames.</p>
      *
+     * <p>This is the screen clips' authored coverage, reported for diagnostics. The pose composition does <em>not</em>
+     * consume it: while the screen owns the pose the support arm belongs to the grip pose IK, which is solved against the
+     * pose being drawn so the hand keeps holding the installed grip and rides the gun through the clips. Handing this
+     * coverage to the composition is what yields the arm to the clip's authored hand frame and pulls the hand off the
+     * grip.</p>
+     *
      * @param partialTick the frame's partial tick
      * @return the additive influence, {@link BoneInfluence#NONE} when nothing is drawn
      */
@@ -185,24 +191,6 @@ public final class AttachmentScreenVisuals {
         // Both layers are on screen: a channel the jump clip moves has to be reported, or the grip composition would treat the
         // jump's arm pose as "the clip does not animate this" and pull the arm back to the base.
         return TIMELINE.influence(offset).union(LOCOMOTION.influence(offset)).armsOnly();
-    }
-
-    /**
-     * How much of the screen's authored hand placement the drawn pose must carry this frame.
-     *
-     * <p>One while the screen's own clips own the pose, zero once the arm has been handed back to the gameplay pose, and
-     * a ramp between the two. The first-person pass overlays the authored arm channels over the composed pose with this
-     * weight, which is what lets the hand keyframes the creator authored reach the drawn hands instead of the composition
-     * falling back to the weapon's rest pose.</p>
-     *
-     * @param partialTick the frame's partial tick
-     * @return the weight in {@code [0, 1]}, {@code 0} when the screen is not driving the hand
-     */
-    public static synchronized float handsWeight(float partialTick) {
-        if (!TIMELINE.isActive()) {
-            return 0.0F;
-        }
-        return TIMELINE.handsWeight(partialTick * SECONDS_PER_TICK);
     }
 
     /** @return whether the screen currently owns the main-hand pose. */

@@ -2,7 +2,6 @@ package com.arg_studios.arg_weaponry.client.animation;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
-import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
@@ -232,24 +231,26 @@ public final class VisualWeapons {
         // [GripPose fix] The *live* stack is passed along with the snapshot the animator owns: an attachment installed after
         // the weapon was adopted (installing a grip mid-session is the normal case) never reaches a snapshot, so a pose that
         // depends on installed attachments must read the hand's current stack.
-        // While the Attachments screen owns the held weapon's pose the grip is not applied: the support arm keeps its
-        // ordinary authored pose instead of attaching to the grip, and the grip runtime's own ramp fades it out and back.
+        // [Grip IK] The grip stays applied while the Attachments screen owns the pose: the IK base is solved against the
+        // pose that is actually drawn, so the support hand keeps holding the installed grip and follows the gun through
+        // the screen's own start/loop/end animations. Switching the grip off there is what left the hand at the weapon's
+        // default position beside the magazine.
         LocalPlayer player = Minecraft.getInstance().player;
         ItemStack live = player == null ? null : liveStack(player, hand);
-        return weapon.poseFor(ammoFor(hand, weapon), partialTick, live, !attachmentScreenOwnsPose());
+        return weapon.poseFor(ammoFor(hand, weapon), partialTick, live, true);
     }
 
     /**
      * Composes a pose owned by another controller (the attachment screen) through the active weapon's grip runtime.
      *
-     * <p>The screen's start/loop/end clips replace the gameplay pose while the screen is open, but they are authored arm
-     * animations like any other: they must move relative to the installed attachment's locator, not replace it with their
-     * absolute authored pose. The active visual weapon is the one that owns the grip state and the rest pose, so the
-     * composition happens here, with the live stack so an attachment installed while the screen is open is honoured.</p>
+     * <p>The screen's start/loop/end clips replace the gameplay pose while the screen is open. The grip stays applied:
+     * the IK base is solved against the pose that is drawn, so the support hand keeps holding the installed grip and
+     * follows the gun through those clips, exactly as it does during gameplay. The active visual weapon is the one that
+     * owns the grip state and the rest pose, so the composition happens here, with the live stack so an attachment
+     * installed while the screen is open is honoured.</p>
      *
      * @param hand        the hand being drawn
      * @param screenPose  the pose the screen controller produced, may be {@code null}
-     * @param influence   the screen clip's additive influence on this frame
      * @return the composed pose, or {@code null} when there is no screen pose
      */
     /**
@@ -272,8 +273,7 @@ public final class VisualWeapons {
         return weapon.rawPoseFor(ammoFor(hand, weapon), partialTick, live);
     }
 
-    public synchronized WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose,
-                                                     BoneInfluence influence) {
+    public synchronized WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose) {
         if (screenPose == null) {
             return null;
         }
@@ -283,24 +283,7 @@ public final class VisualWeapons {
         }
         LocalPlayer player = Minecraft.getInstance().player;
         ItemStack live = player == null ? null : liveStack(player, hand);
-        return weapon.composeScreenPose(screenPose, live, ammoFor(hand, weapon), influence,
-                !attachmentScreenOwnsPose());
-    }
-
-    /**
-     * Whether the Attachments screen currently owns the held weapon's pose, so the support arm must not attach to an
-     * installed grip: the screen is the current screen, or its own opening/loop/closing sequence is still driving the
-     * held weapon.
-     *
-     * <p>Read from the live state on every call and never latched, so a screen that vanished while the player was in
-     * third person, switched items or disconnected cannot leave the arm stuck off its grip: the next frame that draws
-     * the hand simply reads the new state and the grip runtime blends the locator back in.</p>
-     *
-     * @return whether the grip pose must not be applied to the held weapon this frame
-     */
-    private static boolean attachmentScreenOwnsPose() {
-        return com.arg_studios.arg_weaponry.attachment.client.AttachmentScreenGuard
-                .ownsHeldWeaponPose(Minecraft.getInstance());
+        return weapon.composeScreenPose(screenPose, live, ammoFor(hand, weapon));
     }
 
     /**

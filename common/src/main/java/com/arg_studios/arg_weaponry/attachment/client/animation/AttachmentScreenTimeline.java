@@ -47,9 +47,6 @@ public final class AttachmentScreenTimeline {
     /** The default length of a clip cross-fade: longer than a tick, short enough not to delay the sequence. */
     public static final double DEFAULT_FADE_SECONDS = 0.12D;
 
-    /** The most a single tick may contribute to the hand ramp, the same clamp the animation controller applies. */
-    private static final double MAX_TICK_SECONDS = 0.25D;
-
     /** What the timeline is doing. */
     public enum State {
         /** Nothing is drawn; the ordinary gameplay pose owns the weapon. */
@@ -70,23 +67,6 @@ public final class AttachmentScreenTimeline {
 
     private final WeaponAnimationController controller = new WeaponAnimationController();
     private final WeaponTransition fade = new WeaponTransition();
-
-    /**
-     * The ramp of the screen's authored hand placement.
-     *
-     * <p>While one of the screen's own clips owns the pose the hands are the frames that clip authors, and the ramp is at
-     * one. It rises from zero over the opening cross-fade - so the arm leaves the pose it was drawn with and lands on the
-     * clip's first keyframe instead of jumping to it - and falls back to zero over the closing hand-off, where the
-     * gameplay pose, and with it the grip's own placement, takes the arm back.</p>
-     */
-    private final com.arg_studios.arg_weaponry.weapon.grip.GripPoseBlend handsRamp =
-            new com.arg_studios.arg_weaponry.weapon.grip.GripPoseBlend();
-
-    /** The previous tick's hand weight, so the ramp is continuous inside a tick and not a staircase. */
-    private float previousHandsWeight;
-
-    /** The last tick length, the base of the sub-tick interpolation of the hand ramp. */
-    private double tickSeconds = 0.05D;
 
     private State state = State.INACTIVE;
     private BedrockAnimation startClip;
@@ -172,11 +152,6 @@ public final class AttachmentScreenTimeline {
         if (state == State.INACTIVE) {
             return;
         }
-        double delta = Double.isFinite(deltaSeconds) ? Math.max(0.0D, Math.min(MAX_TICK_SECONDS, deltaSeconds)) : 0.0D;
-        if (delta > 0.0D) {
-            tickSeconds = delta;
-        }
-        advanceHandsRamp(delta);
         fade.advance(deltaSeconds);
         if (state == State.HANDOFF) {
             if (!fade.isActive()) {
@@ -265,41 +240,6 @@ public final class AttachmentScreenTimeline {
         return state != State.INACTIVE;
     }
 
-    /**
-     * How much of the screen's authored hand placement the drawn pose must carry this frame.
-     *
-     * <p>One while one of the screen's own clips owns the pose - the hands are then exactly the frames that clip keys -
-     * and zero once the screen hands the arm back to the gameplay pose, so the grip's own placement takes the arm over
-     * again. Between the two it is a ramp, so entering the opening clip and leaving the closing one both blend instead of
-     * jumping, and the ramp is interpolated across the tick so it is a slope and not a staircase.</p>
-     *
-     * @param offsetSeconds the frame's sub-tick offset in seconds
-     * @return the weight in {@code [0, 1]}
-     */
-    public float handsWeight(double offsetSeconds) {
-        if (state == State.INACTIVE) {
-            return 0.0F;
-        }
-        float current = handsRamp.weight();
-        if (!(tickSeconds > 0.0D) || !Double.isFinite(offsetSeconds)) {
-            return current;
-        }
-        double fraction = Math.max(0.0D, Math.min(1.0D, offsetSeconds / tickSeconds));
-        return (float) (previousHandsWeight + (current - previousHandsWeight) * fraction);
-    }
-
-    /**
-     * Moves the hand ramp one tick towards the state it belongs to: one while a screen clip owns the pose, zero while the
-     * screen is handing the arm back.
-     *
-     * @param deltaSeconds the tick length, already clamped
-     */
-    private void advanceHandsRamp(double deltaSeconds) {
-        previousHandsWeight = handsRamp.weight();
-        boolean wanted = state != State.INACTIVE && state != State.HANDOFF;
-        handsRamp.advance(deltaSeconds, wanted, fadeSeconds, fadeSeconds);
-    }
-
     /** @return what the timeline is doing, for diagnostics and tests. */
     public State state() {
         return state;
@@ -329,10 +269,6 @@ public final class AttachmentScreenTimeline {
     public void stop() {
         controller.stop();
         fade.clear();
-        // Nothing of the screen's hand placement survives a stop: a weapon switch, leaving the world or a screen that closed
-        // early must not leave the hands on a frame of a clip that is no longer playing.
-        handsRamp.reset();
-        previousHandsWeight = 0.0F;
         state = State.INACTIVE;
         startClip = null;
         loopClip = null;
