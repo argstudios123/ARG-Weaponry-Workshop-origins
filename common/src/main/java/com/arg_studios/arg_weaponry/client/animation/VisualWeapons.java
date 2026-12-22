@@ -232,9 +232,11 @@ public final class VisualWeapons {
         // [GripPose fix] The *live* stack is passed along with the snapshot the animator owns: an attachment installed after
         // the weapon was adopted (installing a grip mid-session is the normal case) never reaches a snapshot, so a pose that
         // depends on installed attachments must read the hand's current stack.
+        // While the Attachments screen owns the held weapon's pose the grip is not applied: the support arm keeps its
+        // ordinary authored pose instead of attaching to the grip, and the grip runtime's own ramp fades it out and back.
         LocalPlayer player = Minecraft.getInstance().player;
         ItemStack live = player == null ? null : liveStack(player, hand);
-        return weapon.poseFor(ammoFor(hand, weapon), partialTick, live);
+        return weapon.poseFor(ammoFor(hand, weapon), partialTick, live, !attachmentScreenOwnsPose());
     }
 
     /**
@@ -281,7 +283,24 @@ public final class VisualWeapons {
         }
         LocalPlayer player = Minecraft.getInstance().player;
         ItemStack live = player == null ? null : liveStack(player, hand);
-        return weapon.composeScreenPose(screenPose, live, ammoFor(hand, weapon), influence);
+        return weapon.composeScreenPose(screenPose, live, ammoFor(hand, weapon), influence,
+                !attachmentScreenOwnsPose());
+    }
+
+    /**
+     * Whether the Attachments screen currently owns the held weapon's pose, so the support arm must not attach to an
+     * installed grip: the screen is the current screen, or its own opening/loop/closing sequence is still driving the
+     * held weapon.
+     *
+     * <p>Read from the live state on every call and never latched, so a screen that vanished while the player was in
+     * third person, switched items or disconnected cannot leave the arm stuck off its grip: the next frame that draws
+     * the hand simply reads the new state and the grip runtime blends the locator back in.</p>
+     *
+     * @return whether the grip pose must not be applied to the held weapon this frame
+     */
+    private static boolean attachmentScreenOwnsPose() {
+        return com.arg_studios.arg_weaponry.attachment.client.AttachmentScreenGuard
+                .ownsHeldWeaponPose(Minecraft.getInstance());
     }
 
     /**

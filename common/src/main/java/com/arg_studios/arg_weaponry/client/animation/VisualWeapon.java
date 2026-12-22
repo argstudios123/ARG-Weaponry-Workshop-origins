@@ -216,16 +216,18 @@ public final class VisualWeapon {
      * @return the pose this weapon must be drawn with, or {@code null} when it animates nothing
      */
     public WeaponPose poseFor(int ammoCount, float partialTick) {
-        return poseFor(ammoCount, partialTick, stack);
+        return poseFor(ammoCount, partialTick, stack, true);
     }
 
     /**
      * @param ammoCount   the ammunition count to select the idle clip with
      * @param partialTick the frame's partial tick
      * @param liveStack   the hand's current stack, or {@code null} to fall back to the adoption snapshot
+     * @param gripAllowed whether the grip pose may be applied this frame: {@code false} while the Attachments screen owns
+     *                    the held weapon's pose, so the support arm is drawn at its ordinary authored pose
      * @return the pose this weapon must be drawn with, or {@code null} when it animates nothing
      */
-    public WeaponPose poseFor(int ammoCount, float partialTick, ItemStack liveStack) {
+    public WeaponPose poseFor(int ammoCount, float partialTick, ItemStack liveStack, boolean gripAllowed) {
         // The animation source follows the fitted magazine; the grip composition below keeps the raw definition because it
         // reads the attachment's own grip declaration, not an animation list.
         WeaponPose pose = animator.poseFor(pack, animationDefinition(liveStack), ammoCount, partialTick);
@@ -233,10 +235,12 @@ public final class VisualWeapon {
         // as an offset relative to the weapon's rest pose, so the hand never leaves the grip architecture - not while idle, not
         // during a reload or an inspect, and not after one. The rest pose comes from the animator, which owns the idle selection
         // and therefore knows exactly which clip the visible animation was authored against.
+        // The Attachments screen owns the pose while it is open (see composeScreenPose): gripAllowed is false there, so the
+        // composition hands the authored pose through and the grip ramps stay at zero instead of fighting the screen.
         WeaponPose rest = animator.restPose(pack, animationDefinition(liveStack), ammoCount);
         // The stack passed here is the live one: an attachment installed during the session is not in the adoption snapshot.
         return gripPose.apply(pose, liveStack == null ? stack : liveStack, pack, definition, rest,
-                animator.influenceAtPartialTick(partialTick), gripElapsedSeconds());
+                animator.influenceAtPartialTick(partialTick), gripElapsedSeconds(), gripAllowed);
     }
 
     /**
@@ -259,28 +263,30 @@ public final class VisualWeapon {
      * Composes a pose produced by another controller through this weapon's own grip runtime.
      *
      * <p>The attachment screen owns its own playback object ({@code AttachmentScreenVisuals}), so its start/loop/end clips do
-     * not come from {@link #animator}. They are still authored arm animations and must go through exactly the same additive
-     * composition as every gameplay clip - otherwise the hand would be drawn at the clip's absolute authored pose instead of
-     * on the installed attachment's locator, and opening or closing the screen would jump between the two.</p>
+     * not come from {@link #animator}. They are still authored arm animations and go through this same runtime, so the
+     * base/override ramps are shared with the gameplay composition and can never snap between the two.</p>
      *
-     * <p>The base/override ramps are shared with the gameplay composition, so a grip installed while the screen is open fades
-     * in exactly once. The influence passed in must be the <em>screen</em> clip's influence at this frame; the gameplay clip's
-     * influence would describe a pose that is not being drawn.</p>
+     * <p>While the screen owns the pose the caller passes {@code gripAllowed = false}: the support arm is drawn at the
+     * screen clip's ordinary authored pose instead of attaching to the installed grip's locator. The shared ramps fade the
+     * grip out over the attachment's own blend-out while the screen is open (and during its closing hand-off), and fade it
+     * back in once the gameplay pose owns the hand again. The influence passed in must be the <em>screen</em> clip's
+     * influence at this frame; the gameplay clip's influence would describe a pose that is not being drawn.</p>
      *
      * @param screenPose the pose the screen controller produced, may be {@code null}
      * @param liveStack  the hand's current stack, or {@code null} to fall back to the adoption snapshot
      * @param ammoCount  the ammunition count that selects the rest pose
      * @param influence  the screen clip's additive influence on this frame
+     * @param gripAllowed whether the grip pose may be applied this frame: {@code false} while the screen owns the pose
      * @return the composed pose, or {@code null} when the screen pose is {@code null}
      */
     public WeaponPose composeScreenPose(WeaponPose screenPose, ItemStack liveStack, int ammoCount,
-                                        BoneInfluence influence) {
+                                        BoneInfluence influence, boolean gripAllowed) {
         if (screenPose == null) {
             return null;
         }
         WeaponPose rest = animator.restPose(pack, animationDefinition(liveStack), ammoCount);
         return gripPose.apply(screenPose, liveStack == null ? stack : liveStack, pack, definition, rest, influence,
-                gripElapsedSeconds());
+                gripElapsedSeconds(), gripAllowed);
     }
 
     /** @return the seconds since the previous grip evaluation, clamped so a stalled frame cannot jump the ramp */

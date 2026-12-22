@@ -66,6 +66,10 @@ import java.util.Map;
  *     <li>the <strong>override ramp</strong> fades the weapon's override offset in and out with the override entry's own
  *     {@code blend_in}/{@code blend_out}. When it reaches zero, the hand is on the bare locator again.</li>
  * </ul>
+ * <p>Neither ramp is wanted while the Attachments screen owns the held weapon's pose (the screen is open, or its closing
+ * clip and hand-off are still playing): the caller passes {@code gripAllowed = false}, both ramps fade to zero and the
+ * support arm is drawn at its ordinary authored pose. When the screen hands the pose back the same ramps blend the grip in
+ * again, so there is no separate suppression state that could stick after an item switch or leaving first person.</p>
  * <p>The authored animation needs no extra ramp here: {@link BoneInfluence} already reports a smooth, per-channel influence
  * that reaches exactly zero outside every authored track, so the composed offset returns exactly to zero - and the hand exactly
  * to the base - wherever a clip stops moving the arm.</p>
@@ -116,10 +120,14 @@ public final class GripPoseRuntime {
      * @param reference      the weapon's rest pose (the authored idle arm channels), may be {@code null}
      * @param influence      how much of every arm channel the visible clips move this frame, may be {@code null}
      * @param elapsedSeconds the time since the previous frame, in seconds
+     * @param gripAllowed    whether the grip pose may be applied this frame: {@code false} while the Attachments screen
+     *                       owns the held weapon's pose (open, or playing its closing hand-off), so the support arm keeps
+     *                       its ordinary authored pose instead of attaching to the grip
      * @return the pose to draw
      */
     public WeaponPose apply(WeaponPose pose, ItemStack stack, ContentPack pack, WeaponDefinition definition,
-                            WeaponPose reference, BoneInfluence influence, double elapsedSeconds) {
+                            WeaponPose reference, BoneInfluence influence, double elapsedSeconds,
+                            boolean gripAllowed) {
         if (stack == null || definition == null || pack == null) {
             reset();
             return pose;
@@ -138,10 +146,15 @@ public final class GripPoseRuntime {
         // Both plans are resolved independently: the locator is always the base, and the override is only an additive
         // refinement of it. Selecting the override must never switch the locator off, which is exactly what the old
         // either/or plan did.
-        WeaponPose base = attachmentPlan.isIk()
+        // While the Attachments screen owns the weapon's pose neither plan is wanted: the blend ramps below fade the grip
+        // out (the cached base is kept for that fade) and the arm is drawn at its authored pose; once the screen hands the
+        // pose back the same ramps blend the locator in again, with no separate state that could get stuck.
+        WeaponPose base = gripAllowed && attachmentPlan.isIk()
                 ? basePose(pose, reference, pack, definition, tree, registry, attachmentPlan, model)
                 : null;
-        WeaponPose override = overridePlan.isOverride() ? overridePose(pose, pack, definition, overridePlan) : null;
+        WeaponPose override = gripAllowed && overridePlan.isOverride()
+                ? overridePose(pose, pack, definition, overridePlan)
+                : null;
 
         boolean baseWanted = base != null;
         boolean overrideWanted = override != null;
@@ -173,6 +186,7 @@ public final class GripPoseRuntime {
         WeaponPose composed = ArmPoseComposition.compose(model, pose, reference, drawnBase, drawnOverride,
                 influence, overrideWeight, baseWeight);
         report("plan=" + attachmentPlan.kind() + (overridePlan.isOverride() ? "+OVERRIDE:" + overridePlan.animation() : "")
+                + (gripAllowed ? "" : " (Attachments screen owns the pose)")
                 + " base=" + formatWeight(baseWeight) + " override=" + formatWeight(overrideWeight)
                 + " arm=" + supportArmBone(model), false);
         return composed;
