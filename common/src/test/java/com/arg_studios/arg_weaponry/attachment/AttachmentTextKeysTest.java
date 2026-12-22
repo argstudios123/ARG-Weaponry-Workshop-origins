@@ -93,6 +93,14 @@ class AttachmentTextKeysTest {
     }
 
     @Test
+    void theEquippedLabelIsAModLanguageEntryDefaultingToEquipped() throws Exception {
+        assertEquals("gui.arg_weaponry.attachments.equipped", AttachmentTextKeys.EQUIPPED_KEY);
+        assertEquals("Equipped", AttachmentTextKeys.EQUIPPED_FALLBACK);
+        assertEquals("Equipped", englishValue(AttachmentTextKeys.EQUIPPED_KEY),
+                "the label shown on the installed attachment must come from the mod language file, so it can be renamed");
+    }
+
+    @Test
     void inventoryGatingAndToastStringsAreInEnglish() throws Exception {
         assertEquals("Not in inventory", englishValue("gui.arg_weaponry.attachments.not_in_inventory"));
         assertEquals("Not supported", englishValue("gui.arg_weaponry.attachments.not_supported"));

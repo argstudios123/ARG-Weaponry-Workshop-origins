@@ -38,8 +38,6 @@ import com.arg_studios.arg_weaponry.attachment.inventory.AttachmentItemTransfer;
 import com.arg_studios.arg_weaponry.attachment.client.input.AttachmentKeys;
 import com.arg_studios.arg_weaponry.attachment.client.input.AttachmentMovement;
 import com.arg_studios.arg_weaponry.attachment.client.render.AttachmentRenderer;
-import com.arg_studios.arg_weaponry.attachment.connector.ConnectorCatalog;
-import com.arg_studios.arg_weaponry.attachment.connector.ConnectorResolver;
 import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentLimits;
@@ -54,8 +52,6 @@ import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRepository;
 import com.arg_studios.arg_weaponry.features.tooltip.AttachmentTooltip;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
-import com.arg_studios.arg_weaponry.pack.ContentPack;
-import com.arg_studios.arg_weaponry.weapon.model.WeaponModel;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -1264,8 +1260,9 @@ public final class AttachmentScreen extends Screen {
     }
 
     /**
-     * Draws one option card: the attachment's icon and picture, its name, its kind, and the right-facing chevron that
-     * says the row can be entered.
+     * Draws one option card: the attachment's icon and picture, its name, its kind and, on the right, the lock, the
+     * "Equipped" label when this is the attachment installed in the selected slot, or the right-facing chevron for any
+     * other row.
      *
      * @param graphics  the graphics of the frame
      * @param entry     the attachment
@@ -1296,7 +1293,7 @@ public final class AttachmentScreen extends Screen {
         int nameX = contentX + iconSize + Math.round(rowHeight * 0.18F);
         int chevron = clamp((int) Math.round(rowHeight * 0.18D), 6, 14);
         int lock = clamp((int) Math.round(rowHeight * 0.28D), 8, 16);
-        boolean equipped = entry.installed() && !hasChildSlots(entry);
+        boolean equipped = entry.showsEquippedLabel();
         int rightReserve;
         if (locked) {
             rightReserve = lock + Math.round(rowHeight * 0.16F) + 6;
@@ -1346,14 +1343,17 @@ public final class AttachmentScreen extends Screen {
     }
 
     /**
-     * Draws the "EQUIPPED" pill on the right of an option card: the badge sheet, the tick icon and the label.
+     * Draws the "Equipped" pill on the right of an option card: the badge sheet, the tick icon and the label.
+     *
+     * <p>The label text is read from the mod language file ({@link AttachmentTextKeys#EQUIPPED_KEY}), the same way
+     * every other player-facing word on this screen is, so a resource pack or a later translation can rename it.</p>
      *
      * @param graphics  the graphics of the frame
      * @param row       the card
      * @param rowHeight the card's height
      */
     private void drawEquippedBadge(GuiGraphicsExtractor graphics, Rect row, int rowHeight) {
-        String label = "EQUIPPED";
+        String label = equippedLabel();
         int height = clamp(Math.round(rowHeight * 0.42F), 10, 26);
         int tick = Math.max(4, height - px(6));
         int width = bodyWidth(label) + tick + px(14);
@@ -1371,29 +1371,19 @@ public final class AttachmentScreen extends Screen {
 
     /**
      * @param rowHeight the option card's height
-     * @return how wide the EQUIPPED pill is, so the name can truncate before it instead of running into it
+     * @return how wide the "Equipped" pill is, so the name can truncate before it instead of running into it
      */
     private int equippedBadgeWidth(int rowHeight) {
         int height = clamp(Math.round(rowHeight * 0.42F), 10, 26);
         int tick = Math.max(4, height - px(6));
-        return bodyWidth("EQUIPPED") + tick + px(14);
+        return bodyWidth(equippedLabel()) + tick + px(14);
     }
 
     /**
-     * @param entry an attachment
-     * @return whether the attachment's model exposes child connectors, i.e. whether its row can be entered
+     * @return the localized label of the pill shown on the attachment installed in the selected slot
      */
-    private boolean hasChildSlots(AttachmentListEntry entry) {
-        AttachmentRegistry registry = AttachmentRepository.registry();
-        AttachmentDefinition definition = entry.definition();
-        if (!definition.needsConnectors()) {
-            // [needs_connectors] It is never mounted and declares no model, so it can never expose a child connector - and
-            // asking the model cache for it would report a missing resource the content deliberately does not ship.
-            return false;
-        }
-        ContentPack pack = registry.packOf(definition.id());
-        WeaponModel model = ConnectorCatalog.instance().model(pack, definition.model());
-        return model != null && !ConnectorResolver.slotNames(model).isEmpty();
+    private String equippedLabel() {
+        return translated(AttachmentTextKeys.EQUIPPED_KEY, AttachmentTextKeys.EQUIPPED_FALLBACK);
     }
 
     // --- the details box -------------------------------------------------------------------------------------

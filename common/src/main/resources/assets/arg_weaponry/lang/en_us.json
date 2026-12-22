@@ -50,6 +50,7 @@
   "gui.arg_weaponry.attachments.sound": "SOUND",
   "gui.arg_weaponry.attachments.not_in_inventory": "Not in inventory",
   "gui.arg_weaponry.attachments.not_supported": "Not supported",
+  "gui.arg_weaponry.attachments.equipped": "Equipped",
   "gui.arg_weaponry.attachments.installed": "%s installed",
   "gui.arg_weaponry.attachments.removed": "%s removed",
   "gui.arg_weaponry.attachments.swapped": "%s → %s",

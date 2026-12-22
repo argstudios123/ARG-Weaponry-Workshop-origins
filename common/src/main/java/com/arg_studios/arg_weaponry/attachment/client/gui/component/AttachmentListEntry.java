@@ -49,6 +49,20 @@ public record AttachmentListEntry(AttachmentDefinition definition, boolean insta
         return !locked && !installed;
     }
 
+    /**
+     * Whether this row shows the "Equipped" label.
+     *
+     * <p>The label belongs to the one attachment currently installed in the selected slot, whatever else its definition
+     * declares: a connector-less attachment such as a magazine has always shown it, and an attachment whose model
+     * exposes child connectors shows it the same way now. The screen rebuilds its list from the installed tree every
+     * tick, so applying or removing an attachment moves the label on the next frame without any extra state.</p>
+     *
+     * @return {@code true} when this is the attachment installed in the selected slot
+     */
+    public boolean showsEquippedLabel() {
+        return installed;
+    }
+
     /** @return the attachment's display name. */
     public String name() {
         return definition.name();

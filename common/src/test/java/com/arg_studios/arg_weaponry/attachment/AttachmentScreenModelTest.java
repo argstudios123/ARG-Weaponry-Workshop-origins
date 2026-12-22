@@ -12,6 +12,7 @@ import com.arg_studios.arg_weaponry.attachment.compatibility.AttachmentHost;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentInstall;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentLimits;
 import com.arg_studios.arg_weaponry.attachment.hierarchy.AttachmentTree;
+import com.arg_studios.arg_weaponry.attachment.definition.AttachmentDefinition;
 import com.arg_studios.arg_weaponry.attachment.registry.AttachmentRegistry;
 import com.arg_studios.arg_weaponry.weapon.ResourceId;
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,48 @@ class AttachmentScreenModelTest {
 
         assertTrue(model.isEmpty());
         assertTrue(model.slots().isEmpty());
+    }
+
+    @Test
+    void theInstalledAttachmentShowsTheEquippedLabelAndItMovesWhenTheTreeChanges() {
+        ResourceId scopeId = id("dmr_scope");
+        AttachmentTree installed = AttachmentTree.EMPTY.with(AttachmentInstall.of(scopeId, "scope"));
+        AttachmentScreenModel model = AttachmentScreenModel.build(REGISTRY, installed, hosts(),
+                UNKNOWN_ATTACHMENT_SLOTS, limits());
+
+        AttachmentListEntry equipped = model.candidatesFor("scope").stream()
+                .filter(AttachmentListEntry::showsEquippedLabel).findFirst().orElseThrow();
+        assertEquals("dmr_scope", equipped.name(), "the row carrying the label is the installed attachment");
+        assertEquals(1, model.candidatesFor("scope").stream()
+                        .filter(AttachmentListEntry::showsEquippedLabel).count(),
+                "only the attachment installed in the selected slot carries the label");
+
+        // Removing it: the screen rebuilds its model from the stack every tick, so after a remove no row is labelled.
+        AttachmentScreenModel afterRemove = AttachmentScreenModel.build(REGISTRY, installed.without("scope"), hosts(),
+                UNKNOWN_ATTACHMENT_SLOTS, limits());
+        assertTrue(afterRemove.candidatesFor("scope").stream()
+                        .noneMatch(AttachmentListEntry::showsEquippedLabel),
+                "after a remove nothing is installed, so no row shows the Equipped label");
+
+        // Applying another attachment in the slot moves the label to that one.
+        AttachmentTree swapped = installed.with(AttachmentInstall.of(id("reflex_sight"), "scope"));
+        AttachmentScreenModel afterApply = AttachmentScreenModel.build(REGISTRY, swapped, hosts(),
+                UNKNOWN_ATTACHMENT_SLOTS, limits());
+        AttachmentListEntry moved = afterApply.candidatesFor("scope").stream()
+                .filter(AttachmentListEntry::showsEquippedLabel).findFirst().orElseThrow();
+        assertEquals("reflex_sight", moved.name(), "the label follows the newly installed attachment");
+        assertEquals(1, afterApply.candidatesFor("scope").stream()
+                        .filter(AttachmentListEntry::showsEquippedLabel).count());
+
+        // A connector-bearing attachment (a scope that has a mount bone) shows the label exactly like a connector-less
+        // magazine: the label depends only on being the installed one, never on whether the model exposes connectors.
+        AttachmentDefinition mounted = AttachmentRegistryTest.definition("dmr_scope", "scope",
+                List.of("arg_scope_default"));
+        assertTrue(mounted.needsConnectors(), "this definition is mounted on a connector bone, unlike a magazine");
+        assertTrue(AttachmentListEntry.of(mounted, true).showsEquippedLabel(),
+                "the installed scope shows the Equipped label just as an installed magazine does");
+        assertFalse(AttachmentListEntry.of(mounted, false).showsEquippedLabel(),
+                "a scope that is not installed in the slot does not show the label");
     }
 
     /** These fixtures ship no geometry, so the attachment-side connector check is described as unknown. */

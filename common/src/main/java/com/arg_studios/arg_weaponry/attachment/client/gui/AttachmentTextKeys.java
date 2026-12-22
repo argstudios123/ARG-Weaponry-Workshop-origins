@@ -28,6 +28,12 @@ import com.arg_studios.arg_weaponry.weapon.ResourceId;
  */
 public final class AttachmentTextKeys {
 
+    /** The translation key of the label shown on the attachment installed in the selected slot. */
+    public static final String EQUIPPED_KEY = "gui.arg_weaponry.attachments.equipped";
+
+    /** The English used when {@link #EQUIPPED_KEY} is missing from the language file. */
+    public static final String EQUIPPED_FALLBACK = "Equipped";
+
     private AttachmentTextKeys() {
     }
 
