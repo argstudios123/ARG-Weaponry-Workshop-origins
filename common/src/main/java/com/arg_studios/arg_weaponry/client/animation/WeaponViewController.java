@@ -1853,7 +1853,7 @@ public final class WeaponViewController {
         inspectPlaying = false;
         inspectAnimation = null;
         inspectPlaybackRate = 1.0;
-        idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo);
+        idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo, idleAnimation);
         resumeIdle(pack, definition);
         beginBlend(outgoing, INSPECT_BLEND_SECONDS, true);
     }
@@ -1927,7 +1927,7 @@ public final class WeaponViewController {
         reloadDurationSeconds = 0.0;
         reloadPlaybackRate = 1.0;
         reloadHoldSeconds = 0.0;
-        idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo);
+        idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo, idleAnimation);
         resumeIdle(pack, definition);
         beginBlend(outgoing, IDLE_BLEND_SECONDS, true);
     }
@@ -2146,7 +2146,7 @@ public final class WeaponViewController {
         equipAnimation = null;
         equipPlaybackRate = 1.0;
         heldEquipSeconds = 0.0;
-        idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo);
+        idleAnimation = definition == null ? null : selectIdle(definition, lastSelectionAmmo, idleAnimation);
         resumeIdle(pack, definition);
         beginBlend(outgoing, EQUIP_BLEND_SECONDS, true);
     }
@@ -2192,7 +2192,7 @@ public final class WeaponViewController {
         }
         lastSelectionAmmo = ammoCount;
 
-        String selected = selectIdle(definition, ammoCount);
+        String selected = selectIdle(definition, ammoCount, idleAnimation);
         // [Idle layer] The underlying layer samples the selected clip by name, so a new selection - the ammunition-dependent
         // idle variant in particular - must invalidate the resolved clip and its rest frame, or the layer would keep adding the
         // previous variant's movement.
@@ -2278,7 +2278,8 @@ public final class WeaponViewController {
      * the weapon goes back to the idle clip that matches the magazine <em>after</em> the shot.</p>
      */
     private void resumeIdle(ContentPack pack, WeaponDefinition definition) {
-        String selected = idleAnimation != null ? idleAnimation : selectIdle(definition, lastSelectionAmmo);
+        String selected = idleAnimation != null ? idleAnimation
+                : selectIdle(definition, lastSelectionAmmo, parkedIdleAnimation);
         idleAnimation = selected;
         if (selected == null) {
             animation.stop();
@@ -2342,7 +2343,7 @@ public final class WeaponViewController {
         if (pack == null || definition == null) {
             return WeaponPose.NONE;
         }
-        String selected = idleAnimation != null ? idleAnimation : selectIdle(definition, ammoCount);
+        String selected = idleAnimation != null ? idleAnimation : selectIdle(definition, ammoCount, restPoseAnimation);
         if (selected == null) {
             restPose = null;
             restPoseAnimation = null;
@@ -2454,7 +2455,7 @@ public final class WeaponViewController {
      * @return the started animation name, or {@code null} when none applies or cannot be resolved
      */
     private String selectAndStartIdle(ContentPack pack, WeaponDefinition definition, int ammoCount) {
-        String selected = selectIdle(definition, ammoCount);
+        String selected = selectIdle(definition, ammoCount, idleAnimation);
         if (selected == null || !startDeclaredAnimation(pack, definition, selected)) {
             return null;
         }
@@ -2462,13 +2463,15 @@ public final class WeaponViewController {
     }
 
     /**
-     * @param definition the weapon definition
-     * @param ammoCount  the current ammunition count
+     * @param definition      the weapon definition
+     * @param ammoCount       the current ammunition count
+     * @param preferredRandom the idle clip currently selected, so a random idle entry that is still eligible is kept
+     *                        instead of being re-rolled and restarted; may be {@code null}
      * @return the animation the declaration selects for that count, or {@code null}
      */
-    private String selectIdle(WeaponDefinition definition, int ammoCount) {
+    private String selectIdle(WeaponDefinition definition, int ammoCount, String preferredRandom) {
         IdleAnimationSelector.Selection selection =
-                IdleAnimationSelector.select(definition.idleAnimations(), ammoCount);
+                IdleAnimationSelector.select(definition.idleAnimations(), ammoCount, preferredRandom);
         if (selection.hasUnsupportedConditions()) {
             Constants.LOG.debug("[ARG] Idle animation conditions that cannot be evaluated for weapon '{}': {}",
                     definition.name(), selection.unsupportedConditions());

@@ -1038,11 +1038,15 @@ public record WeaponDefinition(
     }
 
     /**
-     * A conditionally selected animation, as used by {@code idle_anims} and {@code holster_anims}.
+     * A conditionally selected animation, as used by {@code idle_anims}, {@code inspect_anims}, {@code fire_anims} and
+     * {@code holster_anims}.
      *
      * @param name     the animation name inside the weapon's animation resource
      * @param duration the duration in seconds
-     * @param when     the raw condition expression, preserved as data and never evaluated here
+     * @param when     the condition expression, preserved as data and never evaluated here. The parser normalizes the
+     *                 array spelling of {@code when} into one {@code &&} conjunction, and the word {@code random} in it
+     *                 marks the entry as a random candidate for the selectors (see
+     *                 {@link com.arg_studios.arg_weaponry.weapon.animation.WhenConditions})
      */
     public record AnimationSelection(String name, double duration, String when) {
     }
@@ -1062,7 +1066,9 @@ public record WeaponDefinition(
      *
      * @param name                     the animation name
      * @param duration                 the duration in seconds
-     * @param when                     the raw condition expression, preserved as data
+     * @param when                     the condition expression, preserved as data; the parser normalizes its array
+     *                                 spelling into one {@code &&} conjunction and the word {@code random} marks the
+     *                                 entry as a random candidate
      * @param declaredWithDrawFirstKey {@code true} when the entry used the {@code draw_first} key instead of the
      *                                 established {@code name} property; used only so a validation diagnostic can
      *                                 point at the property the creator actually wrote. The file is never rewritten.
@@ -1096,7 +1102,9 @@ public record WeaponDefinition(
      * @param animation the animation clip name played for this entry, or {@code null} when the stage declares none (a
      *                  timed beat: it still spans its duration and still inserts its rounds)
      * @param duration  the authored duration in seconds
-     * @param when      the raw, unevaluated condition, or {@code null} for "always"
+     * @param when      the unevaluated condition, or {@code null} for "always"; the parser normalizes its array
+     *                  spelling into one {@code &&} conjunction and the word {@code random} marks the entry as a random
+     *                  candidate
      * @param repeat    the optional {@code repeat} flag; {@code false} on a {@code repeat_load} stage makes it a single
      *                  step, {@code null} and {@code true} both mean "insert one round per cycle"
      * @param insertAt  the optional point inside the entry, in seconds, at which ammunition is inserted; {@code null}

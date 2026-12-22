@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.weapon.equip;
 
 import com.arg_studios.arg_weaponry.client.animation.IdleAnimationSelector;
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +29,14 @@ import java.util.List;
  * reported in {@link Selection#unsupportedConditions()} so the caller can log it once instead of guessing.
  * {@link Selection#emptyMagazine()} is the same {@code ammoCount <= 0} fact the sound rules use, so the clip and the
  * sound of one action can never disagree.</p>
+ *
+ * <p>An entry whose condition declares the {@code random} keyword is eligible while its other comparisons hold but only
+ * plays when no entry <em>without</em> the keyword matches in that pass; then one of the eligible random entries is
+ * picked at random (see {@link WhenConditions}). The pick is made inside the selection call, and the callers start one
+ * action per call, so the clip is chosen once per draw or holster and never re-rolls while it plays. Because the pick
+ * is random per call, the server's {@code selectDraw}/{@code selectHolster} and the client's candidate list each draw
+ * their own pick: a pack whose random entries have different durations can therefore give the two sides different
+ * windows, so random draw/holster entries should keep one duration.</p>
  *
  * <h2>Primary selection versus playback candidates</h2>
  * <p>The pure selection answers one question - <em>which clip does the configuration select for this state?</em> - and it is
@@ -306,6 +315,8 @@ public final class EquipAnimationResolver {
         // Pass 1: the first-draw clip, only while the stack has not been drawn. An entry whose condition fails is not a
         // fallback: playing the first-draw clip as a substitute for the ordinary one is exactly what this pass prevents.
         if (firstDraw) {
+            List<Selection> deterministic = new ArrayList<>(2);
+            List<Selection> randomPool = new ArrayList<>(1);
             for (WeaponDefinition.DrawSelection entry : entries) {
                 if (entry == null || !entry.firstDraw() || !hasClip(entry.name())) {
                     continue;
@@ -316,12 +327,20 @@ public final class EquipAnimationResolver {
                     continue;
                 }
                 if (applies) {
-                    applicable.add(withEntry(entry, ammoCount, true, true, unsupported));
+                    Selection selection = withEntry(entry, ammoCount, true, true, unsupported);
+                    if (WhenConditions.isRandom(entry.when())) {
+                        randomPool.add(selection);
+                    } else {
+                        deterministic.add(selection);
+                    }
                 }
             }
+            appendApplicable(applicable, deterministic, randomPool);
         }
 
         // Pass 2: the ordinary clips whose condition applies, and pass 3: the ones it does not, in the same file order.
+        List<Selection> deterministic = new ArrayList<>(2);
+        List<Selection> randomPool = new ArrayList<>(1);
         for (WeaponDefinition.DrawSelection entry : entries) {
             if (entry == null || entry.firstDraw() || !hasClip(entry.name())) {
                 continue;
@@ -332,11 +351,17 @@ public final class EquipAnimationResolver {
                 continue;
             }
             if (applies) {
-                applicable.add(withEntry(entry, ammoCount, firstDraw, false, unsupported));
+                Selection selection = withEntry(entry, ammoCount, firstDraw, false, unsupported);
+                if (WhenConditions.isRandom(entry.when())) {
+                    randomPool.add(selection);
+                } else {
+                    deterministic.add(selection);
+                }
             } else {
                 fallbacks.add(withEntry(entry, ammoCount, firstDraw, false, unsupported));
             }
         }
+        appendApplicable(applicable, deterministic, randomPool);
         return new Candidates(List.copyOf(applicable), List.copyOf(fallbacks), List.copyOf(unsupported));
     }
 
@@ -354,6 +379,8 @@ public final class EquipAnimationResolver {
         List<Selection> applicable = new ArrayList<>(2);
         List<Selection> fallbacks = new ArrayList<>(2);
         List<String> unsupported = new ArrayList<>(0);
+        List<Selection> deterministic = new ArrayList<>(2);
+        List<Selection> randomPool = new ArrayList<>(1);
         for (WeaponDefinition.AnimationSelection entry : entries) {
             if (entry == null || !hasClip(entry.name())) {
                 continue;
@@ -366,12 +393,49 @@ public final class EquipAnimationResolver {
             Selection selection = new Selection(entry.name(), entry.duration(), false, ammoCount <= 0,
                     List.copyOf(unsupported), false);
             if (applies) {
-                applicable.add(selection);
+                if (WhenConditions.isRandom(entry.when())) {
+                    randomPool.add(selection);
+                } else {
+                    deterministic.add(selection);
+                }
             } else {
                 fallbacks.add(selection);
             }
         }
+        appendApplicable(applicable, deterministic, randomPool);
         return new Candidates(List.copyOf(applicable), List.copyOf(fallbacks), List.copyOf(unsupported));
+    }
+
+    /**
+     * Appends one pass of matching entries to the applicable list, applying the {@code random} rule.
+     *
+     * <p>Entries that do not declare {@code random} come first, in file order, so the first of them stays the primary
+     * selection exactly as it always was. Entries that do declare it follow: when a deterministic entry matched they are
+     * only playback fallbacks, and when none did one of them is picked uniformly at random to lead the pass, with the
+     * rest kept behind it as fallbacks. The pick is made once per call, so the caller that starts an action picks once
+     * per action and the clip never re-rolls while it plays.</p>
+     *
+     * @param applicable    the list being built, in playback order
+     * @param deterministic the matching entries without {@code random}, in file order
+     * @param randomPool    the matching entries that declare {@code random}, in file order
+     */
+    private static void appendApplicable(List<Selection> applicable, List<Selection> deterministic,
+                                        List<Selection> randomPool) {
+        applicable.addAll(deterministic);
+        if (randomPool.isEmpty()) {
+            return;
+        }
+        if (!deterministic.isEmpty()) {
+            applicable.addAll(randomPool);
+            return;
+        }
+        int chosen = WhenConditions.randomIndex(randomPool.size());
+        applicable.add(randomPool.get(chosen));
+        for (int i = 0; i < randomPool.size(); i++) {
+            if (i != chosen) {
+                applicable.add(randomPool.get(i));
+            }
+        }
     }
 
     private static Selection withEntry(WeaponDefinition.DrawSelection entry, int ammoCount, boolean firstDraw,

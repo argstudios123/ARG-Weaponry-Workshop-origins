@@ -507,6 +507,50 @@ public final class WeaponDefinitionParser {
         return element.getAsString();
     }
 
+    /**
+     * Reads the {@code when} condition of one animation or reload entry, in either of its two spellings.
+     *
+     * <p>The schema accepts a single expression - {@code "when": "ammoCount > 0"} - or an array of expressions -
+     * {@code "when": ["ammoCount > 0", "random"]} - where every item must hold. Both normalize to the one conjunction
+     * spelling joined with {@code &&}, which is what the condition evaluators already read, so a selector never has to
+     * know which of the two a pack wrote. The authored file is never rewritten; only this in-memory expression is
+     * normalized. An absent property, an empty array, or an array with no usable item means "no condition", which always
+     * applies - exactly like an absent {@code when} always did.</p>
+     *
+     * @param entry   the animation or reload entry
+     * @param pointer the JSON pointer of the {@code when} property, for diagnostics
+     * @return the condition text, or {@code null} when the entry declares none
+     */
+    private String readWhen(JsonObject entry, String pointer) {
+        JsonElement element = entry.get("when");
+        if (element == null) {
+            return null;
+        }
+        if (JsonValues.isString(element)) {
+            return element.getAsString();
+        }
+        if (!element.isJsonArray()) {
+            report.warning(packId, sourceName, pointer, "Expected a string or an array of strings but found "
+                    + JsonValues.describeType(element) + "; the property is ignored");
+            return null;
+        }
+        JsonArray array = element.getAsJsonArray();
+        List<String> parts = new ArrayList<>(array.size());
+        for (int i = 0; i < array.size(); i++) {
+            JsonElement item = array.get(i);
+            if (!JsonValues.isString(item)) {
+                report.warning(packId, sourceName, pointer + "[" + i + "]", "Expected a string but found "
+                        + JsonValues.describeType(item) + "; the item is ignored");
+                continue;
+            }
+            String part = item.getAsString().trim();
+            if (!part.isEmpty()) {
+                parts.add(part);
+            }
+        }
+        return parts.isEmpty() ? null : String.join(" && ", parts);
+    }
+
     private static String pointer(String key) {
         return "$." + key;
     }
@@ -2274,7 +2318,19 @@ public final class WeaponDefinitionParser {
         private static final DeclaredSounds EMPTY = new DeclaredSounds(Map.of(), Map.of());
     }
 
-    private List<WeaponDefinition.AnimationSelection> readAnimationSelections(JsonObject root, String key) {
+    /**
+     * Reads one top-level animation-selection list of a definition - {@code idle_anims}, {@code inspect_anims},
+     * {@code fire_anims} or {@code holster_anims}.
+     *
+     * <p>Package-private seam rather than a private helper, the same precedent as {@link #readDrawSelections} and
+     * {@link #readReloadSteps}: the list schema is plain JSON, while a full {@link #parse(JsonObject)} needs the game's
+     * own classes, so the reader is verified on the method a definition goes through.</p>
+     *
+     * @param root the definition document
+     * @param key  the list's property name
+     * @return the entries, in file order, never {@code null}
+     */
+    List<WeaponDefinition.AnimationSelection> readAnimationSelections(JsonObject root, String key) {
         return readAnimationSelections(root, key, pointer(key));
     }
 
@@ -2323,7 +2379,7 @@ public final class WeaponDefinitionParser {
             }
 
             selections.add(new WeaponDefinition.AnimationSelection(name, duration,
-                    nestedString(entry, "when", entryPointer + ".when")));
+                    readWhen(entry, entryPointer + ".when")));
         }
         return selections;
     }
@@ -2412,7 +2468,7 @@ public final class WeaponDefinitionParser {
             }
 
             selections.add(new WeaponDefinition.DrawSelection(name, duration,
-                    nestedString(entry, "when", entryPointer + ".when"), declaredWithDrawFirstKey, firstDraw));
+                    readWhen(entry, entryPointer + ".when"), declaredWithDrawFirstKey, firstDraw));
         }
         return selections;
     }
@@ -2508,7 +2564,7 @@ public final class WeaponDefinitionParser {
             }
 
             steps.add(new WeaponDefinition.ReloadStep(stage, animation, duration,
-                    nestedString(entry, "when", entryPointer + ".when"), repeat, insertAt, transitionDuration,
+                    readWhen(entry, entryPointer + ".when"), repeat, insertAt, transitionDuration,
                     usingAttachment));
         }
         return steps;

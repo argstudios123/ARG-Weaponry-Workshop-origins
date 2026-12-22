@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.weapon.reload;
 
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,12 @@ import java.util.Optional;
  * <p>An absent or blank condition, or {@code *}, always applies. The comparison grammar itself lives in
  * {@link ReloadConditions}; anything outside it is reported in {@link Selection#unsupportedConditions()} and can never
  * match — it is not silently treated as true or false.</p>
+ *
+ * <h2>Random entries</h2>
+ * <p>An entry whose condition declares the {@code random} keyword is eligible while its other comparisons hold, but it
+ * only plays when no entry <em>without</em> the keyword matches: the existing first-match priority is kept, and the
+ * random pool is consulted last, picking one of its entries uniformly at random (see
+ * {@link WhenConditions}). The pick is made once per {@link #select} call, i.e. once per reload start.</p>
  *
  * <h2>Staged reloads</h2>
  * <p>This class answers "which single clip represents this reload", which is all a definition written before the staged
@@ -108,6 +115,7 @@ public final class ReloadSequenceSelector {
         }
 
         List<String> unsupported = new ArrayList<>();
+        List<WeaponDefinition.ReloadStep> randomPool = new ArrayList<>(2);
         for (WeaponDefinition.ReloadStep step : steps) {
             if (step == null || step.animation() == null || step.animation().isBlank()) {
                 continue;
@@ -117,9 +125,19 @@ public final class ReloadSequenceSelector {
                 unsupported.add(step.when() == null ? "<missing condition>" : step.when());
                 continue;
             }
-            if (matches) {
-                return new Selection(Optional.of(step), unsupported, false);
+            if (!matches) {
+                continue;
             }
+            if (ReloadConditions.declaresRandom(step.when())) {
+                randomPool.add(step);
+                continue;
+            }
+            // An entry without 'random' keeps its priority: the first matching one wins, exactly as before.
+            return new Selection(Optional.of(step), unsupported, false);
+        }
+        WeaponDefinition.ReloadStep picked = WhenConditions.pick(randomPool);
+        if (picked != null) {
+            return new Selection(Optional.of(picked), unsupported, false);
         }
         return new Selection(firstPlayable(steps), unsupported, true);
     }

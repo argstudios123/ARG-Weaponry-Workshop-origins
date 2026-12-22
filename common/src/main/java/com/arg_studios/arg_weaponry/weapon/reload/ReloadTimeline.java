@@ -1,6 +1,7 @@
 package com.arg_studios.arg_weaponry.weapon.reload;
 
 import com.arg_studios.arg_weaponry.weapon.WeaponDefinition;
+import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -355,6 +356,11 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
      * build cannot evaluate never matches, exactly like every other selector in the project: an unsupported expression is
      * reported elsewhere and must not silently become "true".</p>
      *
+     * <p>An entry whose condition declares the {@code random} keyword is kept out of that priority: it is eligible
+     * while its other comparisons hold, and it only plays when no entry of the stage <em>without</em> the keyword
+     * matches - then one of the eligible random entries is picked uniformly at random. The pick is made per call, i.e.
+     * once per stage start (one per shell cycle for a repeating load stage), never per frame.</p>
+     *
      * <p>An entry does not have to name an animation: the clip is a label, while the stage's duration, its insertion
      * point and its condition are what the reload is actually built from. A stage without a clip therefore still spans
      * its authored time, and {@link Stage#animated()} is {@code false} for it.</p>
@@ -369,15 +375,26 @@ public record ReloadTimeline(List<Stage> stages, int totalTicks, int plannedAmou
     private static WeaponDefinition.ReloadStep pick(List<WeaponDefinition.ReloadStep> entries, ReloadStage kind,
                                                     int magazineAmmo, int iterationIndex) {
         WeaponDefinition.ReloadStep chosen = null;
+        List<WeaponDefinition.ReloadStep> randomPool = null;
         for (WeaponDefinition.ReloadStep entry : entries) {
             if (entry == null || ReloadStage.lookup(entry.phase()) != kind) {
                 continue;
             }
             Boolean matches = ReloadConditions.evaluate(entry.when(), magazineAmmo, iterationIndex);
-            if (Boolean.TRUE.equals(matches)) {
-                chosen = entry;
+            if (!Boolean.TRUE.equals(matches)) {
+                continue;
             }
+            if (ReloadConditions.declaresRandom(entry.when())) {
+                if (randomPool == null) {
+                    randomPool = new ArrayList<>(2);
+                }
+                randomPool.add(entry);
+                continue;
+            }
+            chosen = entry;
         }
-        return chosen;
+        // An entry without 'random' keeps its priority - the last matching one wins, as it always did. The random
+        // entries of the stage are only consulted when no such entry applies, and then one of them is picked.
+        return chosen != null ? chosen : WhenConditions.pick(randomPool);
     }
 }

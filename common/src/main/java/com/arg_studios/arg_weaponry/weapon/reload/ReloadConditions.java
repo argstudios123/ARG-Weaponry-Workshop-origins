@@ -1,5 +1,7 @@
 package com.arg_studios.arg_weaponry.weapon.reload;
 
+import com.arg_studios.arg_weaponry.weapon.animation.WhenConditions;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,9 +14,11 @@ import java.util.List;
  *     &lt;variable&gt; &lt;op&gt; &lt;integer&gt;        op = == != &gt; &gt;= &lt; &lt;=
  * </pre>
  * <p>Several comparisons may be joined with {@code &amp;&amp;} (all must hold). An absent, blank or {@code *} condition
- * always applies. Anything else - a variable this build does not know, a fraction, a disjunction - is
- * <em>unsupported</em>: it yields {@code null} rather than being read as true or false, so the limitation stays
- * visible instead of silently changing what a pack means.</p>
+ * always applies. The word {@code random} is a marker rather than a comparison: it always holds here, and the reload
+ * selectors read it to build the random pool of the stage (see
+ * {@link com.arg_studios.arg_weaponry.weapon.animation.WhenConditions}). Anything else - a variable this build does not
+ * know, a fraction, a disjunction - is <em>unsupported</em>: it yields {@code null} rather than being read as true or
+ * false, so the limitation stays visible instead of silently changing what a pack means.</p>
  *
  * <h2>Variables</h2>
  * <ul>
@@ -87,7 +91,16 @@ public final class ReloadConditions {
 
         Boolean result = null;
         for (String part : trimmed.split(CONJUNCTION)) {
-            Boolean single = evaluateSingle(part.trim(), magazineAmmo, insertedRounds);
+            String piece = part.trim();
+            if (WhenConditions.isRandomToken(piece)) {
+                // The keyword marks a random candidate; it never rejects an entry. The reload selectors apply it as
+                // the priority rule, so as a condition part it always holds.
+                if (result == null) {
+                    result = Boolean.TRUE;
+                }
+                continue;
+            }
+            Boolean single = evaluateSingle(piece, magazineAmmo, insertedRounds);
             if (single == null) {
                 // One unsupported comparison makes the whole condition unsupported, never partially true.
                 return null;
@@ -99,6 +112,14 @@ public final class ReloadConditions {
             }
         }
         return result;
+    }
+
+    /**
+     * @param condition the raw {@code when} text, may be {@code null}
+     * @return {@code true} when the expression declares the {@code random} keyword as one of its parts
+     */
+    public static boolean declaresRandom(String condition) {
+        return WhenConditions.isRandom(condition);
     }
 
     /**
