@@ -2,6 +2,7 @@ package com.arg_studios.arg_weaponry.client.animation;
 
 import com.arg_studios.arg_weaponry.Constants;
 import com.arg_studios.arg_weaponry.item.WeaponItem;
+import com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementLayer;
 import com.arg_studios.arg_weaponry.weapon.animation.MovementState;
 import com.arg_studios.arg_weaponry.weapon.animation.WeaponPose;
@@ -243,14 +244,15 @@ public final class VisualWeapons {
     /**
      * Composes a pose owned by another controller (the attachment screen) through the active weapon's grip runtime.
      *
-     * <p>The screen's start/loop/end clips replace the gameplay pose while the screen is open. The grip stays applied:
-     * the IK base is solved against the pose that is drawn, so the support hand keeps holding the installed grip and
-     * follows the gun through those clips, exactly as it does during gameplay. The active visual weapon is the one that
-     * owns the grip state and the rest pose, so the composition happens here, with the live stack so an attachment
-     * installed while the screen is open is honoured.</p>
+     * <p>The screen's start/loop/end clips replace the gameplay pose while the screen is open, and their authored
+     * {@code left_hand} / {@code right_hand} keyframes blend with the grip pose IK: the IK base stays applied (it is
+     * never switched off for the screen) and the screen clip's own arm coverage is what lets the authored hand frames
+     * reach the arms. The active visual weapon is the one that owns the grip state and the rest pose, so the composition
+     * happens here, with the live stack so an attachment installed while the screen is open is honoured.</p>
      *
      * @param hand        the hand being drawn
      * @param screenPose  the pose the screen controller produced, may be {@code null}
+     * @param influence   the screen clip's additive coverage of the arm channels on this frame
      * @return the composed pose, or {@code null} when there is no screen pose
      */
     /**
@@ -273,7 +275,8 @@ public final class VisualWeapons {
         return weapon.rawPoseFor(ammoFor(hand, weapon), partialTick, live);
     }
 
-    public synchronized WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose) {
+    public synchronized WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose,
+                                                     BoneInfluence influence) {
         if (screenPose == null) {
             return null;
         }
@@ -283,7 +286,7 @@ public final class VisualWeapons {
         }
         LocalPlayer player = Minecraft.getInstance().player;
         ItemStack live = player == null ? null : liveStack(player, hand);
-        return weapon.composeScreenPose(screenPose, live, ammoFor(hand, weapon));
+        return weapon.composeScreenPose(screenPose, live, ammoFor(hand, weapon), influence);
     }
 
     /**

@@ -257,7 +257,140 @@ Anywhere a condition is expected (directly as `when`, or inside `all`, `any`, an
 
 ---
 
-## 5. Shipped Pack Compatibility
+## 5. Connectors, Slots & Special Attachments per Gun
+
+When your pack has one attachment that should behave or look differently depending on the gun, or an attachment that
+mounts on another attachment, three things work together: **connectors** (where it can sit), **tag groups** (what is
+compatible) and the **attachment conditions** below (what a rule can ask about what is fitted).
+
+### 5.1 A connector is a bone
+
+| bone name | meaning |
+|---|---|
+| `ac_<slot>` | official connector; use it on attachments (and hosts if you like) |
+| `am_<slot>` | the shipped weapon-side mount spelling; still accepted on a host |
+
+The **slot name** is the part after the prefix, lower-cased: `am_scope` -> `scope`, `am_grip` -> `grip`,
+`am_muzzle` -> `muzzle`, `am_stocks` -> `stocks`. A slot is a physical mount point, not a category.
+
+- `has_attachment_in_slot` / `missing_attachment_in_slot` - something is (or is not) fitted in that slot; every segment
+  of a nested slot path is checked, so `"scope"` also matches `scope/accessory`.
+- `has_attachment_at_path` / `missing_attachment_at_path` - something sits at or under that slot-path prefix
+  (`"scope"` matches `scope` and `scope/accessory`, `"scope/accessory"` matches only the nested one).
+
+Both ask about what is **fitted right now**, never about which slots a host offers.
+
+### 5.2 Which gun accepts which attachment
+
+```jsonc
+// in the WEAPON json
+"supported_attachment_tag_groups": [
+  "arg_sights_default", "arg_suppressors_default", "arg_grips_default",
+  "arg_stocks_default", "arg_rifle_mags", "arg_short_mags"
+]
+
+// in the ATTACHMENT json (attachment_groups is read too)
+"attachment_tag_groups": [ "arg_muzzle_default", "arg_suppressors_default" ]
+```
+
+These same group names are what the visibility conditions below test, and what the `sound` feature tests with
+`supports_attachment_tag_groups` / `does_not_supports_attachment_tag_groups`.
+
+### 5.3 Rules written in an ATTACHMENT json
+
+Attachment rules can see the whole fitted stack (including the attachment itself), so they are the way to make one
+attachment look special:
+
+| condition | use it for |
+|---|---|
+| `is_attached_to_the_weapon` | `true` while mounted on a gun, `false` for inventory / GUI / ground / shelf |
+| `has_attachment_in_slot` / `has_attachment_at_path` | react to what sits on its own connector or a sibling slot |
+| `has_attachment_group` / `missing_attachment_group` | react to the kinds of attachment that are fitted |
+| `has_attachment` / `missing_attachment` | react to one exact attachment id |
+
+> Remember the shipped tip: on a scope, `has_attachment_in_category: "scope"` is already true for the scope itself.
+> Use `is_attached_to_the_weapon`, a different group/id, or a nested slot path (`scope/accessory`) instead.
+
+### 5.4 Examples
+
+#### Attachment-only detail while mounted (no promo stand in hand)
+```jsonc
+{
+  "attachment_id": "arg_pack:my_plate",
+  "advanced_features": [
+    {
+      "feature_type": "model_part_visibility",
+      "model_parts": [
+        { "part_name": "display_stand", "visible": false, "when": { "is_attached_to_the_weapon": true } },
+        { "part_name": "display_stand", "visible": true,  "when": { "is_attached_to_the_weapon": false } }
+      ]
+    }
+  ]
+}
+```
+
+#### Scope shows its piggyback mount only while a red dot sits on its own connector
+```jsonc
+{
+  "attachment_id": "arg_pack:my_scope",
+  "advanced_features": [
+    {
+      "feature_type": "model_part_visibility",
+      "model_parts": [
+        { "part_name": "piggyback_rail", "visible": true,
+          "when": { "has_attachment_at_path": "scope/accessory" } },
+        { "part_name": "piggyback_cover", "visible": true,
+          "when": { "missing_attachment_at_path": "scope/accessory" } }
+      ]
+    }
+  ]
+}
+```
+
+#### One attachment, different look per gun family
+```jsonc
+{
+  "attachment_id": "arg_pack:my_adapter",
+  "advanced_features": [
+    {
+      "feature_type": "model_part_visibility",
+      "model_parts": [
+        // only on guns that can take a grip (the gun lists arg_grips_default), and only while mounted
+        { "part_name": "grip_plate", "visible": true,
+          "when": { "all": [ { "is_attached_to_the_weapon": true },
+                             { "has_attachment_group": "arg_grips_default" } ] } },
+        { "part_name": "grip_plate", "visible": false,
+          "when": { "is_attached_to_the_weapon": false } },
+        // hide the adapter's own rail cover while something is sitting on its connector
+        { "part_name": "rail_cover_*", "visible": false,
+          "when": { "has_attachment_in_slot": "scope" } }
+      ]
+    }
+  ]
+}
+```
+
+#### Gun side: ask about the slot instead of a group
+```jsonc
+{
+  "feature_type": "model_part_visibility",
+  "model_parts": [
+    // hide the folding irons whenever anything is mounted on the scope rail
+    { "part_name": "iron_sights", "visible": false, "when": { "has_attachment_in_slot": "scope" } },
+    // and show a rail cover only while that rail is empty
+    { "part_name": "rail_cover", "visible": true, "when": { "missing_attachment_in_slot": "scope" } }
+  ]
+}
+```
+
+> There is no "which gun am I mounted on" condition: the pack expresses that with **compatibility groups**
+> (`supported_attachment_tag_groups` on the gun, `attachment_tag_groups` on the attachment) and then tests those groups
+> with `has_attachment_group`. That keeps one attachment usable on several guns while still letting each gun family look
+> different.
+
+---
+
+## 6. Shipped Pack Compatibility
 
 All existing shipped rules remain valid as written and parse with zero warnings. The shipped keys are accepted as aliases of the unified snake_case conditions:
 
@@ -289,7 +422,7 @@ All existing shipped rules remain valid as written and parse with zero warnings.
 
 ---
 
-## 6. Preview & Unknown-State Safety
+## 7. Preview & Unknown-State Safety
 
 Some draw contexts do not know every live value. The condition evaluates to **unknown**, the rule does not speak, and the bone keeps its natural visibility:
 
@@ -308,7 +441,7 @@ Three-valued logic for combinators:
 
 ---
 
-## 7. Common Gotchas & Limits
+## 8. Common Gotchas & Limits
 
 - **One schema only** — rules use `part_name` + `visible` + `when`. The old Point Blank-style camelCase keys (`condition`, `name`, `allOf`, `anyOf`, `hasAttachment*`, `doesNotHaveAttachment*`, `isGunInHands`, `selectedFireMode`, `unselectedFireMode`, `ammoCount` as a key, `isReloading`, `onEmptyReload`, `isAiming`) are removed; using one logs a warning pointing at the exact key and skips that rule.
 - **No arrays directly under `not`** — write `{"not": {"any": [...]}}` instead of `{"not": [...]}`.
@@ -322,7 +455,7 @@ Three-valued logic for combinators:
 
 ---
 
-## 8. Performance Notes
+## 9. Performance Notes
 
 - Rules are parsed and compiled **once per definition at content load**; rendering never parses JSON or splits strings.
 - Attachment-only conditions are cached per fitted configuration.
@@ -331,7 +464,7 @@ Three-valued logic for combinators:
 
 ---
 
-## 9. More Examples — Guns and Attachments
+## 10. More Examples — Guns and Attachments
 
 ### In a gun JSON (weapon definition)
 

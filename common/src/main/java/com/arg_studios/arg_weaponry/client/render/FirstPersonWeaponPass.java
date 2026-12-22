@@ -369,10 +369,13 @@ public final class FirstPersonWeaponPass {
                         FirstPersonVisualWeapons.rawPoseFor(hand, cameraState.cameraEntityPartialTicks));
         WeaponPose pose;
         if (attachmentScreenPose != null) {
-            // The screen clip animates the weapon while the screen is open, and the grip pose IK keeps placing the support
-            // hand on the installed grip's locator, solved against the pose that is drawn: the hand rides the gun through
-            // the opening, looping and closing clips exactly as it does during gameplay.
-            pose = FirstPersonVisualWeapons.composeScreenPose(hand, attachmentScreenPose);
+            // The screen clip animates the gun and its own left_hand / right_hand keyframes, and the grip pose IK keeps
+            // working through them: the base is solved against the pose that is drawn and the screen clip's arm coverage is
+            // what lets the authored hand frames blend with that base - the hand is on the grip wherever the clip holds the
+            // rest pose, and follows the authored frame where the clip moves it.
+            pose = FirstPersonVisualWeapons.composeScreenPose(hand, attachmentScreenPose,
+                    com.arg_studios.arg_weaponry.attachment.client.animation.AttachmentScreenVisuals
+                            .influence(cameraState.cameraEntityPartialTicks));
             if (pose == null) {
                 pose = attachmentScreenPose;
             }

@@ -263,30 +263,36 @@ public final class VisualWeapon {
     /**
      * Composes a pose produced by another controller through this weapon's own grip runtime.
      *
-     * <p>The attachment screen owns its own playback object ({@code AttachmentScreenVisuals}), so its start/loop/end clips do
-     * not come from {@link #animator}. The grip pose IK keeps working through them: the base is solved against the pose
-     * that is drawn - the screen clip's own gun pose - so the support hand stays on the installed grip's locator and
-     * follows the gun through the opening, looping and closing clips, exactly as it does during gameplay.</p>
+     * <p>The attachment screen owns its own playback object ({@code AttachmentScreenVisuals}), so its start/loop/end clips
+     * do not come from {@link #animator}. The grip pose IK is <strong>not</strong> switched off for them: the base is
+     * solved against the pose that is being drawn - the screen clip's own gun pose - so the IK keeps working and the
+     * screen clips' authored {@code left_hand} / {@code right_hand} keyframes blend with it, exactly like a reload or an
+     * inspection does during gameplay.</p>
      *
-     * <p>The screen clips are handed over with <strong>no arm coverage</strong> ({@link BoneInfluence#NONE}): a coverage
-     * of {@code 1} makes the composition yield the arm to the clip's authored hand frame, which on the shipped screen
-     * clips is a placement many units away from the weapon, so the hand would leave the grip. The clips still animate the
-     * gun, and every non-arm bone of the pose is theirs untouched. The attachment's own {@code blend_in} / {@code blend_out}
-     * ramp is the one shared with the gameplay composition, so installing or removing a grip during the screen fades
-     * instead of snapping.</p>
+     * <p>The <em>screen</em> clip's arm coverage is the influence passed in: it is what lets the authored hand keyframes
+     * reach the arms (<code>positionWeight</code> weights the authored offset, and the composition's own hand-over yields
+     * the arm to the authored frame once it moves away from the rest pose), while the IK base is what the hand is drawn
+     * with wherever the clip holds the rest pose - the grip locator, not the weapon's rest position. Passing
+     * {@link BoneInfluence#NONE} instead would freeze the hands on the gun and the animations would not play at all; the
+     * gameplay clip's influence would describe a pose that is not being drawn.</p>
+     *
+     * <p>The attachment's own {@code blend_in} / {@code blend_out} ramp is the one shared with the gameplay composition,
+     * so installing or removing a grip during the screen fades instead of snapping.</p>
      *
      * @param screenPose the pose the screen controller produced, may be {@code null}
      * @param liveStack  the hand's current stack, or {@code null} to fall back to the adoption snapshot
      * @param ammoCount  the ammunition count that selects the rest pose
+     * @param influence  the screen clip's additive coverage of the arm channels on this frame
      * @return the composed pose, or {@code null} when the screen pose is {@code null}
      */
-    public WeaponPose composeScreenPose(WeaponPose screenPose, ItemStack liveStack, int ammoCount) {
+    public WeaponPose composeScreenPose(WeaponPose screenPose, ItemStack liveStack, int ammoCount,
+                                        BoneInfluence influence) {
         if (screenPose == null) {
             return null;
         }
         WeaponPose rest = animator.restPose(pack, animationDefinition(liveStack), ammoCount);
-        return gripPose.apply(screenPose, liveStack == null ? stack : liveStack, pack, definition, rest,
-                BoneInfluence.NONE, gripElapsedSeconds(), true);
+        return gripPose.apply(screenPose, liveStack == null ? stack : liveStack, pack, definition, rest, influence,
+                gripElapsedSeconds(), true);
     }
 
     /** @return the seconds since the previous grip evaluation, clamped so a stalled frame cannot jump the ramp */

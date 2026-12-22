@@ -273,8 +273,26 @@
             "does_not_supports_attachment_tag_groups" : "arg_suppressors_default"
           }
         }
+      ],
+      "reload_sounds" : [
+        // Now the Reload animation sounds
+        {
+          "sounds": [
+            "arg_pack:weapons/assault_rifles/akr74ru/akr74ru_suppressed"
+          ],
+          "randomized_pitch" : 2.0,
+          "volume": 0.6,
+          "when": {
+            // Only an actual suppressor declares this group: 'arg_muzzle_default' is declared by every muzzle device, so
+            // gating a suppressed sample on it would make a plain muzzle brake play the silenced shot.
+            "supports_attachment_tag_groups" : "arg_suppressors_default"
+          }
+        }
       ]
+
+
     },
+
 
     {
       "feature_type": "model_part_visibility",

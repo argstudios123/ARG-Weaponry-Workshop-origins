@@ -172,7 +172,8 @@ public final class FirstPersonCamera {
         if (screenPose == null) {
             return null;
         }
-        WeaponPose composed = FirstPersonVisualWeapons.composeScreenPose(InteractionHand.MAIN_HAND, screenPose);
+        WeaponPose composed = FirstPersonVisualWeapons.composeScreenPose(InteractionHand.MAIN_HAND, screenPose,
+                AttachmentScreenVisuals.influence(partialTick));
         return composed != null ? composed : screenPose;
     }
 

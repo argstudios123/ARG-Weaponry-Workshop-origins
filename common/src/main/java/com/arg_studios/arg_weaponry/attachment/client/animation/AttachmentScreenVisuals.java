@@ -174,11 +174,10 @@ public final class AttachmentScreenVisuals {
      * <p>While a cross-fade runs, both the outgoing and the incoming clip are reported, so a channel only one of them keys
      * keeps its coverage for the whole transition instead of being pulled back to the grip base for a few frames.</p>
      *
-     * <p>This is the screen clips' authored coverage, reported for diagnostics. The pose composition does <em>not</em>
-     * consume it: while the screen owns the pose the support arm belongs to the grip pose IK, which is solved against the
-     * pose being drawn so the hand keeps holding the installed grip and rides the gun through the clips. Handing this
-     * coverage to the composition is what yields the arm to the clip's authored hand frame and pulls the hand off the
-     * grip.</p>
+     * <p>This coverage is what lets the screen clips' authored {@code left_hand} / {@code right_hand} keyframes reach the
+     * arms: the first-person pass hands it to the weapon's grip runtime together with the screen pose, so the grip pose IK
+     * blends with the authored hand animation instead of being switched off (which left the hand at the weapon's rest
+     * position beside the magazine) or replacing it (which froze the hands on the gun).</p>
      *
      * @param partialTick the frame's partial tick
      * @return the additive influence, {@link BoneInfluence#NONE} when nothing is drawn

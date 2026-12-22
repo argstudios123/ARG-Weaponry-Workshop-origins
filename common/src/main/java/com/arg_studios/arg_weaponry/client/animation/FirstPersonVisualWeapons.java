@@ -81,10 +81,12 @@ public final class FirstPersonVisualWeapons {
      *
      * @param hand       the hand being drawn
      * @param screenPose the pose the screen controller produced, may be {@code null}
+     * @param influence  the screen clip's additive coverage of the arm channels on this frame
      * @return the composed pose, or {@code null} when there is no screen pose
      */
-    public static WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose) {
-        return VisualWeapons.instance().composeScreenPose(hand, screenPose);
+    public static WeaponPose composeScreenPose(InteractionHand hand, WeaponPose screenPose,
+                                               com.arg_studios.arg_weaponry.weapon.animation.BoneInfluence influence) {
+        return VisualWeapons.instance().composeScreenPose(hand, screenPose, influence);
     }
 
     /**
