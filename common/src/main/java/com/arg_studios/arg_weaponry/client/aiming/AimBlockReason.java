@@ -30,6 +30,17 @@ public enum AimBlockReason {
     /** The player is not alive. */
     NOT_ALIVE,
 
+    /**
+     * The Attachments screen is the current screen.
+     *
+     * <p>That screen owns the held weapon while it is open - its authored clips replace the gameplay pose and its
+     * interface covers the weapon - so the aim transition must neither start nor continue for as long as it is the
+     * current screen. The refusal is reported before {@link #NO_INPUT_FOCUS} so the reason names the screen that
+     * caused it, and it clears the aim intent (see {@link #clearsAimIntent()}), so a latched toggle cannot survive
+     * the screen and aiming resumes only through a fresh request once the screen is gone.</p>
+     */
+    ATTACHMENT_SCREEN,
+
     /** The game is not in a state where world input is read (a screen is open, the mouse is not grabbed). */
     NO_INPUT_FOCUS,
 
@@ -45,7 +56,10 @@ public enum AimBlockReason {
     public boolean clearsAimIntent() {
         return switch (this) {
             // An inspection cancels the aim intent instead of suspending it, so a latched toggle cannot survive it.
-            case NO_WEAPON, DISABLED, NO_AIMING_BONE, NO_MODEL, NOT_ALIVE, NO_INPUT_FOCUS, INSPECTING -> true;
+            // The Attachments screen does the same: aim must be left cleanly when it opens and must not come back on
+            // its own when it closes.
+            case NO_WEAPON, DISABLED, NO_AIMING_BONE, NO_MODEL, NOT_ALIVE, NO_INPUT_FOCUS, INSPECTING,
+                 ATTACHMENT_SCREEN -> true;
             case NONE, RELOADING, EQUIPPING -> false;
         };
     }

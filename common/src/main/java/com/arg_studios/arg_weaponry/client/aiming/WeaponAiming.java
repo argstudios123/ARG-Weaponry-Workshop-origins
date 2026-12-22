@@ -408,12 +408,20 @@ public final class WeaponAiming {
                 && com.arg_studios.arg_weaponry.attachment.client.render.AttachmentViewAnchors.hasScopeView(item, model,
                         com.arg_studios.arg_weaponry.attachment.persistence.AttachmentStorage.tree(stack));
         boolean hasBone = hasAimingBone(model) || scopeView;
+        // [Attachments screen hook] While the Attachments screen is the current screen it owns the held weapon, so the aim
+        // transition must not start or continue: the refusal blocks the request and clears the aim intent, so an aim the
+        // player had latched is left cleanly (the transition blends out) and cannot come back on its own when the screen
+        // closes. The screen is read from the live state on every tick and never latched, so the refusal ends on the very
+        // tick the screen is gone and aiming works normally again.
+        boolean attachmentScreen = com.arg_studios.arg_weaponry.attachment.client.AttachmentScreenGuard
+                .isScreenOpen(minecraft);
         AimBlockReason reason = AimAllowance.evaluate(player.isAlive(), weaponHeld, focused, aiming, model != null,
                 hasBone,
                 WeaponInspectInput.isInspecting(InteractionHand.MAIN_HAND),
                 WeaponReloadInput.isReloading(InteractionHand.MAIN_HAND),
                 // [DrawHolster hook] The draw/holster window blocks aiming like a reload or an inspection does.
-                com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.isEquipBusy(player));
+                com.arg_studios.arg_weaponry.weapon.equip.DrawHolsterManager.isEquipBusy(player),
+                attachmentScreen);
         if (reason == AimBlockReason.NO_AIMING_BONE && item != null) {
             reportOnce(item, "[ARG] The weapon '{}' has no '{}' bone and no installed attachment supplies a '{}' bone;"
                             + " aim-down-sights is refused instead of applying an invented sight offset",

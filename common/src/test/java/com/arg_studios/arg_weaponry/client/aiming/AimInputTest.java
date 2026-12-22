@@ -198,5 +198,29 @@ class AimInputTest {
         assertTrue(AimInput.blocksSprint(false, false, true, false, true));
     }
 
+    @Test
+    void anAttachmentScreenRefusalCancelsAHeldAimAndDropsAToggledOne() {
+        // Hold mode: the button that was aiming stops aiming on the tick the screen becomes the current screen, and the
+        // same button aims again once the screen is gone - no suppression outlives the screen.
+        AimInput hold = new AimInput();
+        assertTrue(hold.update(true, false, AimBlockReason.NONE), "the player is aiming");
+        assertFalse(hold.update(true, false, AimBlockReason.ATTACHMENT_SCREEN),
+                "the Attachments screen cancels the aim while it is open");
+        assertFalse(hold.suppressedUntilRelease(),
+                "the aim is cancelled by the screen rule, not suppressed until a release");
+        assertTrue(hold.update(true, false, AimBlockReason.NONE),
+                "so a still-held button aims again as soon as the screen is gone");
+
+        // Toggle mode: the latch is cleared, so the aim cannot come back on its own when the screen closes.
+        AimInput toggle = new AimInput();
+        assertTrue(toggle.update(true, true, AimBlockReason.NONE), "the toggle latches the aim");
+        assertFalse(toggle.update(false, true, AimBlockReason.ATTACHMENT_SCREEN),
+                "the Attachments screen cancels it");
+        assertFalse(toggle.latched(), "and the latch is cleared, not suspended");
+        assertFalse(toggle.update(false, true, AimBlockReason.NONE),
+                "so aiming stays off after the screen closes");
+        assertTrue(toggle.update(true, true, AimBlockReason.NONE), "until the player asks again");
+    }
+
 
 }
